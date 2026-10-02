@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class Company(Base):
     __tablename__ = "md_companies"
+    __table_args__ = {"schema": "masterdata", "extend_existing": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(20), unique=True, index=True, nullable=False)
@@ -14,7 +15,7 @@ class Company(Base):
     tax_id: Mapped[Optional[str]] = mapped_column(String(50))
     registration_no: Mapped[Optional[str]] = mapped_column(String(50))
     is_group_parent: Mapped[bool] = mapped_column(Boolean, default=False)
-    parent_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("md_companies.id"))
+    parent_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("masterdata.md_companies.id"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 class CompanySchema(BaseModel):

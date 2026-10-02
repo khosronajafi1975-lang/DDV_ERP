@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class DocumentSequence(Base):
     __tablename__ = "md_document_sequences"
+    __table_args__ = {"schema": "masterdata", "extend_existing": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     document_type: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)

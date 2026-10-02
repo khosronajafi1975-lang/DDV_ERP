@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class Currency(Base):
     __tablename__ = "md_currencies"
+    __table_args__ = {"schema": "masterdata", "extend_existing": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(3), unique=True, index=True, nullable=False)  # ISO 4217

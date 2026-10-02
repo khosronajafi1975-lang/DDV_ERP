@@ -1,11 +1,11 @@
 # D:\DDV_ERP\src\infrastructure\database\registry.py
 
 import logging
-from DDV_ERP.src.infrastructure.database.base import Base
+from src.infrastructure.database.base import Base
 
 # Tier-1 and Core Master Data Modules
-from DDV_ERP.src.masterdata.base import lookups, units
-from DDV_ERP.src.masterdata.finance import (
+from src.masterdata.base import lookups, units
+from src.masterdata.finance import (
     accounts,
     banks,
     cost_centers,
@@ -13,7 +13,7 @@ from DDV_ERP.src.masterdata.finance import (
     payment_methods,
     tax_codes,
 )
-from DDV_ERP.src.masterdata.geography import (
+from src.masterdata.geography import (
     airports,
     borders,
     cities,
@@ -26,7 +26,7 @@ from DDV_ERP.src.masterdata.geography import (
     zipcodes,
     zones,
 )
-from DDV_ERP.src.masterdata.logistics import (
+from src.masterdata.logistics import (
     cargo_types,
     container_types,
     core_models as log_core,
@@ -45,8 +45,8 @@ from DDV_ERP.src.masterdata.logistics import (
     units as log_units,
     vehicle_types,
 )
-from DDV_ERP.src.masterdata.numbering import sequences
-from DDV_ERP.src.masterdata.organization import (
+from src.masterdata.numbering import sequences
+from src.masterdata.organization import (
     companies,
     company_types,
     departments,
@@ -55,15 +55,15 @@ from DDV_ERP.src.masterdata.organization import (
     permissions,
     roles,
 )
-from DDV_ERP.src.masterdata.templates import document_templates
-from DDV_ERP.src.masterdata.validators import master_validators
+from src.masterdata.templates import document_templates
+from src.masterdata.validators import master_validators
 
 logger = logging.getLogger(__name__)
 
 
 def register_models() -> None:
     """Registers all declarative ORM models by importing their module definitions.
-    
+
     Ensures that Base.metadata contains complete DDL mappings for
     Finance, Logistics, Geography, Organization, and Numbering domains.
     """
