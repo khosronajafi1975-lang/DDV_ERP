@@ -1,4 +1,4 @@
-﻿import sys
+import sys
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -12,33 +12,28 @@ def seed():
     with session_manager.session_scope() as session:
         print("[1/2] Seeding masterdata.md_units...")
         units_data = [
-            ("KG", "کیلوگرم", "وزن"),
-            ("TON", "تن", "وزن"),
-            ("CBM", "متر مکعب", "حجم"),
-            ("PKG", "بسته / کارتن", "بسته‌بندی"),
-            ("PAL", "پالت", "بسته‌بندی"),
-            ("TEU", "کانتینر ۲۰ فوت", "تجهیزات"),
-            ("FEU", "کانتینر ۴۰ فوت", "تجهیزات"),
+            {"code": "KG", "name_fa": "کیلوگرم", "name_en": "Kilogram", "unit_type": "WEIGHT", "base_conversion_rate": 1.0, "is_active": True},
+            {"code": "TON", "name_fa": "تن", "name_en": "Metric Ton", "unit_type": "WEIGHT", "base_conversion_rate": 1000.0, "is_active": True},
+            {"code": "CBM", "name_fa": "متر مکعب", "name_en": "Cubic Meter", "unit_type": "VOLUME", "base_conversion_rate": 1.0, "is_active": True},
+            {"code": "PKG", "name_fa": "بسته / کارتن", "name_en": "Package", "unit_type": "PACKAGE", "base_conversion_rate": 1.0, "is_active": True},
+            {"code": "PAL", "name_fa": "پالت", "name_en": "Pallet", "unit_type": "PACKAGE", "base_conversion_rate": 1.0, "is_active": True},
+            {"code": "TEU", "name_fa": "کانتینر ۲۰ فوت", "name_en": "Twenty-foot Equivalent Unit", "unit_type": "CONTAINER", "base_conversion_rate": 1.0, "is_active": True},
+            {"code": "FEU", "name_fa": "کانتینر ۴۰ فوت", "name_en": "Forty-foot Equivalent Unit", "unit_type": "CONTAINER", "base_conversion_rate": 2.0, "is_active": True},
         ]
 
-        # Check existing columns for md_units
-        unit_cols = [
-            r[0] for r in session.execute(text("""
-                SELECT column_name 
-                FROM information_schema.columns 
-                WHERE table_schema = 'masterdata' AND table_name = 'md_units';
-            """)).fetchall()
-        ]
-
-        if "code" in unit_cols and "name" in unit_cols:
-            for code, name, category in units_data:
-                extra_col = ", category" if "category" in unit_cols else ""
-                extra_val = f", '{category}'" if "category" in unit_cols else ""
-                session.execute(text(f"""
-                    INSERT INTO masterdata.md_units (code, name{extra_col})
-                    VALUES (:code, :name{extra_val})
-                    ON CONFLICT DO NOTHING;
-                """), {"code": code, "name": name})
+        for unit in units_data:
+            existing = session.execute(
+                text("SELECT id FROM masterdata.md_units WHERE code = :code"),
+                {"code": unit["code"]}
+            ).fetchone()
+            if not existing:
+                session.execute(text("""
+                    INSERT INTO masterdata.md_units (code, name_fa, name_en, unit_type, base_conversion_rate, is_active)
+                    VALUES (:code, :name_fa, :name_en, :unit_type, :base_conversion_rate, :is_active)
+                """), unit)
+                print(f" -> Inserted unit: {unit['code']} ({unit['name_fa']})")
+            else:
+                print(f" -> Unit {unit['code']} already exists.")
 
         print("[2/2] Seeding public.inquiry_cases...")
         cases_data = [
