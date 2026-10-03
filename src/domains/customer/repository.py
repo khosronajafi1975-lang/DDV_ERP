@@ -1,34 +1,49 @@
-# -*- coding: utf-8 -*-
-from typing import List, Optional
+"""
+Enterprise Customer Repository - Strictly Injected Session
+"""
+
+from typing import Optional, List, Sequence
+from uuid import UUID
+from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 from src.domains.customer.models import Customer
-from src.infrastructure.database.base import Base
 
 class CustomerRepository:
-    def __init__(self, session_factory=None, db_manager=None):
-        self.session_factory = session_factory
-        if db_manager and hasattr(db_manager, "session_factory"):
-            self.session_factory = db_manager.session_factory
-            if hasattr(db_manager, "engine") and db_manager.engine:
-                Base.metadata.create_all(bind=db_manager.engine, tables=[Customer.__table__])
+    def __init__(self, session: Session):
+        if not isinstance(session, Session):
+            raise TypeError("CustomerRepository requires an active sqlalchemy.orm.Session instance.")
+        self.session = session
 
-    def get_session(self) -> Session:
-        if self.session_factory:
-            return self.session_factory()
-        raise RuntimeError("Database session factory is not configured.")
+    def get_by_id(self, customer_id: UUID) -> Optional[Customer]:
+        return self.session.get(Customer, customer_id)
 
-    def list_all(self) -> List[Customer]:
-        with self.get_session() as session:
-            return session.query(Customer).order_by(Customer.id.desc()).all()
+    def get_by_code(self, customer_code: str) -> Optional[Customer]:
+        stmt = select(Customer).where(Customer.customer_code == customer_code)
+        return self.session.execute(stmt).scalars().first()
 
-    def create(self, **kwargs) -> Customer:
-        with self.get_session() as session:
-            customer = Customer(**kwargs)
-            session.add(customer)
-            session.commit()
-            session.refresh(customer)
-            return customer
+    def search_active(self, query_str: str, limit: int = 50) -> Sequence[Customer]:
+        pattern = f"%{query_str}%"
+        stmt = (
+            select(Customer)
+            .where(
+                Customer.is_active.is_(True),
+                or_(
+                    Customer.customer_code.ilike(pattern),
+                    Customer.company_name.ilike(pattern),
+                    Customer.national_id.ilike(pattern)
+                )
+            )
+            .order_by(Customer.created_at.desc(), Customer.id.desc())
+            .limit(limit)
+        )
+        return self.session.execute(stmt).scalars().all()
 
-    def count(self) -> int:
-        with self.get_session() as session:
-            return session.query(Customer).count()
+    def add(self, customer: Customer) -> Customer:
+        self.session.add(customer)
+        self.session.flush()
+        return customer
+
+    def update(self, customer: Customer) -> Customer:
+        merged = self.session.merge(customer)
+        self.session.flush()
+        return merged
