@@ -1,5 +1,5 @@
-"""
-Database Session and Unit of Work Governance
+﻿"""
+Database Session Management and Unit of Work Governance
 """
 
 from contextlib import contextmanager
@@ -56,3 +56,6 @@ def get_session() -> Generator[Session, None, None]:
     manager = get_session_manager()
     with manager.session_scope() as session:
         yield session
+
+# Standard module-level alias for session_scope
+session_scope = get_session
