@@ -1,480 +1,490 @@
-﻿from decimal import Decimal
-from datetime import datetime
-from PySide6.QtCore import Qt, Signal
+# -*- coding: utf-8 -*-
+"""
+DDV_ERP - Shipping Inquiry & File Registration View (DG01)
+طراحی شده بر اساس الگوی رسمی نگار ترابر زرین
+"""
+
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, 
-    QLineEdit, QComboBox, QPushButton, QTableWidget, QTableWidgetItem, 
-    QHeaderView, QMessageBox, QFrame, QScrollArea, QAbstractItemView, QListView
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
+    QComboBox, QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
+    QCheckBox, QFrame, QScrollArea, QDateEdit, QTextEdit, QSizePolicy,
+    QAbstractItemView
 )
-from sqlalchemy import text
-from src.infrastructure.database.session import get_session_manager
+from PySide6.QtCore import Qt, QDate, Signal
+from PySide6.QtGui import QFont, QColor, QIcon
 
-COMBO_STYLE = """
-QComboBox {
-    background-color: #FFFFFF;
-    color: #1E293B;
-    border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 13px;
-    min-height: 24px;
-}
-QComboBox:hover {
-    border-color: #3B82F6;
-}
-QComboBox::drop-down {
-    subcontrol-origin: padding;
-    subcontrol-position: top left;
-    width: 25px;
-    border-right-width: 1px;
-    border-right-color: #E2E8F0;
-    border-right-style: solid;
-}
-QComboBox QAbstractItemView {
-    background-color: #FFFFFF;
-    color: #0F172A;
-    selection-background-color: #E2E8F0;
-    selection-color: #0F172A;
-    border: 1px solid #CBD5E1;
-    outline: none;
-    padding: 4px;
-}
-"""
 
-LINE_EDIT_STYLE = """
-QLineEdit {
-    background-color: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 13px;
-    min-height: 24px;
-}
-QLineEdit:focus {
-    border-color: #3B82F6;
-}
-QLineEdit:read-only {
-    background-color: #F8FAFC;
-    color: #64748B;
-}
-"""
+class SectionCard(QFrame):
+    """کارت کانتینر استاندارد با حاشیه، سایه ملایم و هدر مشخص"""
+    def __init__(self, title: str, icon_text: str = "📄", parent=None):
+        super().__init__(parent)
+        self.setObjectName("SectionCard")
+        self.setStyleSheet("""
+            #SectionCard {
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-radius: 10px;
+                margin-bottom: 12px;
+            }
+        """)
+        self.main_layout = QVBoxLayout(self)
+        self.main_layout.setContentsMargins(16, 14, 16, 16)
+        self.main_layout.setSpacing(12)
+
+        # Header
+        header_layout = QHBoxLayout()
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        
+        self.title_lbl = QLabel(f"{icon_text}  {title}")
+        self.title_lbl.setStyleSheet("""
+            font-size: 13px;
+            font-weight: bold;
+            color: #1E293B;
+        """)
+        header_layout.addWidget(self.title_lbl)
+        header_layout.addStretch()
+        
+        self.main_layout.addLayout(header_layout)
+        
+        # Divider
+        divider = QFrame()
+        divider.setFrameShape(QFrame.HLine)
+        divider.setStyleSheet("color: #F1F5F9; background-color: #F1F5F9; max-height: 1px;")
+        self.main_layout.addWidget(divider)
+
+    def add_layout(self, layout):
+        self.main_layout.addLayout(layout)
+
 
 class ShippingInquiryView(QWidget):
+    """ویو کامل ثبت استعلام و پرونده حمل بر اساس طرح داشبورد"""
+    
     inquiry_saved = Signal(dict)
-
+    
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setLayoutDirection(Qt.RightToLeft)
         self._init_ui()
-        self._load_masterdata()
-        self._generate_case_number()
 
     def _init_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(15, 15, 15, 15)
-        main_layout.setSpacing(12)
+        root_layout = QVBoxLayout(self)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        container = QWidget()
-        container.setLayoutDirection(Qt.RightToLeft)
-        c_layout = QVBoxLayout(container)
-        c_layout.setSpacing(15)
+        # --- ۱. نوار ابزار و هدر بالای صفحه ---
+        top_bar = self._build_top_bar()
+        root_layout.addWidget(top_bar)
 
-        # ---------------- 1. Action Header ----------------
-        header_card = QFrame()
-        header_card.setStyleSheet("background: #FFFFFF; border-radius: 8px; border: 1px solid #E2E8F0;")
-        h_layout = QHBoxLayout(header_card)
-        h_layout.setContentsMargins(15, 10, 15, 10)
+        # --- ۲. بدنه اصلی (اسکرول‌خور) شامل فرم و کارت خلاصه سمت راست ---
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.NoFrame)
+        scroll_area.setStyleSheet("background-color: #F8FAFC;")
 
-        self.btn_save = QPushButton("ذخیره")
-        self.btn_save.setStyleSheet("background: #1D4ED8; color: white; padding: 7px 22px; border-radius: 6px; font-weight: bold;")
-        self.btn_save.clicked.connect(self._save_inquiry)
+        content_widget = QWidget()
+        content_layout = QHBoxLayout(content_widget)
+        content_layout.setContentsMargins(16, 16, 16, 16)
+        content_layout.setSpacing(16)
 
-        self.btn_save_continue = QPushButton("ذخیره و ادامه")
-        self.btn_save_continue.setStyleSheet("background: white; color: #1D4ED8; border: 1px solid #1D4ED8; padding: 7px 18px; border-radius: 6px; font-weight: bold;")
+        # ستون سمت چپ: کارت‌های اطلاعاتی فرم (عرض بیشتر)
+        form_column = QVBoxLayout()
+        form_column.setSpacing(12)
+        
+        form_column.addWidget(self._build_general_info_card())
+        form_column.addWidget(self._build_customer_card())
+        form_column.addWidget(self._build_route_card())
+        form_column.addWidget(self._build_cargo_info_card())
+        form_column.addWidget(self._build_dimensions_table_card())
+        form_column.addWidget(self._build_adr_card())
+        form_column.addWidget(self._build_attachments_card())
+        
+        # ستون سمت راست: خلاصه پرونده (عرض ثابت / کمکی)
+        summary_column = QVBoxLayout()
+        summary_column.addWidget(self._build_summary_card())
+        summary_column.addStretch()
 
-        self.btn_cancel = QPushButton("انصراف")
-        self.btn_cancel.setStyleSheet("background: white; color: #EF4444; border: 1px solid #EF4444; padding: 7px 18px; border-radius: 6px; font-weight: bold;")
-        self.btn_cancel.clicked.connect(self._reset_form)
+        content_layout.addLayout(form_column, stretch=75)
+        content_layout.addLayout(summary_column, stretch=25)
 
-        h_layout.addWidget(self.btn_save)
-        h_layout.addWidget(self.btn_save_continue)
-        h_layout.addWidget(self.btn_cancel)
-        h_layout.addStretch()
+        scroll_area.setWidget(content_widget)
+        root_layout.addWidget(scroll_area)
 
-        self.txt_case_number = QLineEdit()
-        self.txt_case_number.setReadOnly(True)
-        self.txt_case_number.setStyleSheet("font-weight: bold; color: #1D4ED8; background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 6px; padding: 6px 15px; font-size: 14px;")
-        h_layout.addWidget(QLabel("شماره پرونده:"))
-        h_layout.addWidget(self.txt_case_number)
+        # --- ۳. نوار پایین (Footer) دکمه‌های عملیاتی ---
+        bottom_bar = self._build_bottom_bar()
+        root_layout.addWidget(bottom_bar)
 
-        c_layout.addWidget(header_card)
+    # ----------------------------------------------------------------------
+    # متدهای ساخت بخش‌های مختلف بر اساس تصاویر
+    # ----------------------------------------------------------------------
 
-        # ---------------- 2. Basic Information ----------------
-        grid_card1 = QFrame()
-        grid_card1.setStyleSheet("background: #FFFFFF; border-radius: 8px; border: 1px solid #E2E8F0; padding: 10px;")
-        grid1 = QGridLayout(grid_card1)
-        grid1.setHorizontalSpacing(15)
-        grid1.setVerticalSpacing(10)
+    def _build_top_bar(self) -> QWidget:
+        widget = QFrame()
+        widget.setStyleSheet("background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; padding: 6px 16px;")
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(12, 8, 12, 8)
 
-        # Row 0
-        self.cmb_manager = self._create_combobox()
-        self.cmb_manager.addItems(["رضا صادقی", "علی محمدی", "سارا حسینی"])
-        self.txt_inquiry_no = QLineEdit()
-        self.txt_inquiry_no.setStyleSheet(LINE_EDIT_STYLE)
-        self.txt_inquiry_no.setPlaceholderText("INQ-1404-0128")
+        # سمت راست: عنوان و مسیر
+        title_box = QVBoxLayout()
+        title_lbl = QLabel("ثبت پرونده حمل (استعلام جدید)")
+        title_lbl.setStyleSheet("font-size: 15px; font-weight: bold; color: #0F172A;")
+        bread_lbl = QLabel("داشبورد  >  مدیریت پرونده‌ها  >  ثبت استعلام جدید")
+        bread_lbl.setStyleSheet("font-size: 11px; color: #64748B;")
+        title_box.addWidget(title_lbl)
+        title_box.addWidget(bread_lbl)
+        layout.addLayout(title_box)
 
-        self.txt_created_date = QLineEdit(datetime.now().strftime("%Y/%m/%d"))
-        self.txt_created_date.setReadOnly(True)
-        self.txt_created_date.setStyleSheet(LINE_EDIT_STYLE)
+        layout.addStretch()
 
-        self.cmb_customer = self._create_combobox()
-        self.cmb_customer.currentIndexChanged.connect(self._on_customer_changed)
+        # سمت چپ: دکمه‌های ذخیره سریع هدر
+        btn_save = QPushButton("💾  ذخیره")
+        btn_save.setStyleSheet("""
+            background-color: #2563EB; color: white; font-weight: bold;
+            border-radius: 6px; padding: 8px 16px; font-size: 12px;
+        """)
+        
+        btn_save_next = QPushButton("ذخیره و ادامه")
+        btn_save_next.setStyleSheet("""
+            background-color: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;
+            border-radius: 6px; padding: 8px 14px; font-size: 12px; font-weight: bold;
+        """)
 
-        self.txt_customer_code = QLineEdit()
-        self.txt_customer_code.setReadOnly(True)
-        self.txt_customer_code.setStyleSheet(LINE_EDIT_STYLE)
+        layout.addWidget(btn_save_next)
+        layout.addWidget(btn_save)
+        return widget
 
-        grid1.addWidget(QLabel("مسئول پرونده *"), 0, 0)
-        grid1.addWidget(self.cmb_manager, 0, 1)
-        grid1.addWidget(QLabel("شماره استعلام"), 0, 2)
-        grid1.addWidget(self.txt_inquiry_no, 0, 3)
-        grid1.addWidget(QLabel("تاریخ ایجاد"), 0, 4)
-        grid1.addWidget(self.txt_created_date, 0, 5)
-        grid1.addWidget(QLabel("نام صاحب کالا / مشتری *"), 0, 6)
-        grid1.addWidget(self.cmb_customer, 0, 7)
-        grid1.addWidget(QLabel("کد مشتری *"), 0, 8)
-        grid1.addWidget(self.txt_customer_code, 0, 9)
+    def _build_general_info_card(self) -> QWidget:
+        card = SectionCard("اطلاعات اصلی و وضعیت پرونده", "📋")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
 
-        # Row 1
-        self.cmb_status = self._create_combobox()
-        self.cmb_status.addItems(["فعال", "پیش‌نویس", "تعلیق", "بسته‌شده"])
+        # ردیف ۱
+        grid.addWidget(self._create_field_label("شماره پرونده"), 0, 0)
+        txt_file_no = QLineEdit("SF-1404-00387")
+        txt_file_no.setReadOnly(True)
+        txt_file_no.setStyleSheet("background-color: #F1F5F9; color: #475569;")
+        grid.addWidget(txt_file_no, 1, 0)
 
-        self.cmb_incoterms = self._create_combobox()
-        self.cmb_incoterms.addItems(["FOB", "CIF", "EXW", "DAP", "FCA", "CFR", "DDP"])
+        grid.addWidget(self._create_field_label("شماره استعلام", required=True), 0, 1)
+        grid.addWidget(QLineEdit("INQ-1404-0128"), 1, 1)
 
-        self.cmb_shipping_type = self._create_combobox()
-        self.cmb_shipping_type.addItems(["FCL", "LCL", "Bulk", "Break Bulk"])
+        grid.addWidget(self._create_field_label("تاریخ ایجاد"), 0, 2)
+        grid.addWidget(QLineEdit(QDate.currentDate().toString("yyyy/MM/dd")), 1, 2)
 
-        self.cmb_transport_mode = self._create_combobox()
-        self.cmb_transport_mode.addItems(["دریایی", "هوایی", "جاده‌ای", "ریلی", "چندوجهی"])
+        grid.addWidget(self._create_field_label("وضعیت پرونده"), 0, 3)
+        cb_status = QComboBox()
+        cb_status.addItems(["در حال استعلام", "پیش‌فاکتور صادر شده", "تأیید شده", "بایگانی"])
+        grid.addWidget(cb_status, 1, 3)
 
-        self.cmb_operation_type = self._create_combobox()
-        self.cmb_operation_type.addItems(["واردات", "صادرات", "ترانزیت داخلی", "ترانزیت خارجی"])
+        # ردیف ۲
+        grid.addWidget(self._create_field_label("مسئول پرونده", required=True), 2, 0)
+        cb_owner = QComboBox()
+        cb_owner.addItems(["علی محمدی", "سارا احمدی", "خسرو نجفی"])
+        grid.addWidget(cb_owner, 3, 0)
 
-        grid1.addWidget(QLabel("وضعیت پرونده *"), 1, 0)
-        grid1.addWidget(self.cmb_status, 1, 1)
-        grid1.addWidget(QLabel("اینکوترمز *"), 1, 2)
-        grid1.addWidget(self.cmb_incoterms, 1, 3)
-        grid1.addWidget(QLabel("رویه حمل *"), 1, 4)
-        grid1.addWidget(self.cmb_shipping_type, 1, 5)
-        grid1.addWidget(QLabel("نوع حمل *"), 1, 6)
-        grid1.addWidget(self.cmb_transport_mode, 1, 7)
-        grid1.addWidget(QLabel("نوع عملیات *"), 1, 8)
-        grid1.addWidget(self.cmb_operation_type, 1, 9)
+        grid.addWidget(self._create_field_label("کارشناس فروش"), 2, 1)
+        cb_sales = QComboBox()
+        cb_sales.addItems(["سارا احمدی", "علی محمدی"])
+        grid.addWidget(cb_sales, 3, 1)
 
-        c_layout.addWidget(grid_card1)
+        grid.addWidget(self._create_field_label("مرحله پرونده"), 2, 2)
+        cb_stage = QComboBox()
+        cb_stage.addItems(["استعلام اولیه", "بررسی نرخ", "نهایی"])
+        grid.addWidget(cb_stage, 3, 2)
 
-        # ---------------- 3. Cargo Information ----------------
-        grid_card2 = QFrame()
-        grid_card2.setStyleSheet("background: #FFFFFF; border-radius: 8px; border: 1px solid #E2E8F0; padding: 10px;")
-        grid2 = QGridLayout(grid_card2)
-        grid2.setHorizontalSpacing(15)
-        grid2.setVerticalSpacing(10)
+        grid.addWidget(self._create_field_label("اولویت"), 2, 3)
+        cb_prio = QComboBox()
+        cb_prio.addItems(["عادی", "متوسط", "فوری (High)", "بحرانی"])
+        grid.addWidget(cb_prio, 3, 3)
 
-        lbl_c_title = QLabel("اطلاعات کالا")
-        lbl_c_title.setStyleSheet("font-weight: bold; font-size: 14px; color: #334155;")
-        grid2.addWidget(lbl_c_title, 0, 0, 1, 8)
+        card.add_layout(grid)
+        return card
 
-        self.txt_goods_desc = QLineEdit()
-        self.txt_goods_desc.setStyleSheet(LINE_EDIT_STYLE)
-        self.txt_goods_desc_en = QLineEdit()
-        self.txt_goods_desc_en.setStyleSheet(LINE_EDIT_STYLE)
-        self.txt_hs_code = QLineEdit()
-        self.txt_hs_code.setStyleSheet(LINE_EDIT_STYLE)
-        self.cmb_unit = self._create_combobox()
+    def _build_customer_card(self) -> QWidget:
+        card = SectionCard("اطلاعات مشتری و طرف‌های قرارداد", "👤")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
 
-        grid2.addWidget(QLabel("شرح کالا (تجاری) *"), 1, 0)
-        grid2.addWidget(self.txt_goods_desc, 1, 1)
-        grid2.addWidget(QLabel("نام انگلیسی"), 1, 2)
-        grid2.addWidget(self.txt_goods_desc_en, 1, 3)
-        grid2.addWidget(QLabel("کد کالا (HS Code) *"), 1, 4)
-        grid2.addWidget(self.txt_hs_code, 1, 5)
-        grid2.addWidget(QLabel("واحد اندازه‌گیری *"), 1, 6)
-        grid2.addWidget(self.cmb_unit, 1, 7)
+        grid.addWidget(self._create_field_label("کد مشتری", required=True), 0, 0)
+        grid.addWidget(QLineEdit("CUS-000245"), 1, 0)
 
-        self.txt_gross_weight = QLineEdit("0.00")
-        self.txt_gross_weight.setStyleSheet(LINE_EDIT_STYLE)
-        self.txt_cbm_summary = QLineEdit("0.000")
-        self.txt_cbm_summary.setReadOnly(True)
-        self.txt_cbm_summary.setStyleSheet(LINE_EDIT_STYLE)
-        self.txt_vol_weight = QLineEdit("0.00")
-        self.txt_vol_weight.setReadOnly(True)
-        self.txt_vol_weight.setStyleSheet(LINE_EDIT_STYLE)
+        grid.addWidget(self._create_field_label("نام مشتری", required=True), 0, 1)
+        grid.addWidget(QLineEdit("شرکت پیشرو تجارت پارس"), 1, 1)
 
-        self.cmb_package_type = self._create_combobox()
-        self.cmb_package_type.addItems(["پالت", "کارتن", "بشکه", "کانتینر", "کیسه", "بسته"])
+        grid.addWidget(self._create_field_label("صاحب کالا"), 0, 2)
+        grid.addWidget(QLineEdit("مشابه مشتری"), 1, 2)
 
-        grid2.addWidget(QLabel("وزن ناخالص (Net/Gross)"), 2, 0)
-        grid2.addWidget(self.txt_gross_weight, 2, 1)
-        grid2.addWidget(QLabel("حجم تقریبی (CBM)"), 2, 2)
-        grid2.addWidget(self.txt_cbm_summary, 2, 3)
-        grid2.addWidget(QLabel("وزن حجمی"), 2, 4)
-        grid2.addWidget(self.txt_vol_weight, 2, 5)
-        grid2.addWidget(QLabel("نوع بسته‌بندی"), 2, 6)
-        grid2.addWidget(self.cmb_package_type, 2, 7)
+        grid.addWidget(self._create_field_label("نوع عملیات"), 0, 3)
+        cb_op = QComboBox()
+        cb_op.addItems(["صادرات", "واردات", "ترانزیت خارجی", "ترانزیت داخلی"])
+        grid.addWidget(cb_op, 1, 3)
 
-        # Buttons for Calculation
-        btn_box = QHBoxLayout()
-        self.btn_calc_cbm = QPushButton("محاسبه CBM کالا")
-        self.btn_calc_cbm.setStyleSheet("background: #0284C7; color: white; padding: 6px 14px; border-radius: 6px;")
-        self.btn_calc_cbm.clicked.connect(self._recalculate_all)
+        card.add_layout(grid)
+        return card
 
-        self.btn_calc_vol = QPushButton("محاسبه وزن حجمی (هوایی)")
-        self.btn_calc_vol.setStyleSheet("background: #0D9488; color: white; padding: 6px 14px; border-radius: 6px;")
-        self.btn_calc_vol.clicked.connect(self._recalculate_all)
+    def _build_route_card(self) -> QWidget:
+        card = SectionCard("اطلاعات حمل، مسیر و شرایط تجاری", "🚢")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
 
-        btn_box.addWidget(self.btn_calc_cbm)
-        btn_box.addWidget(self.btn_calc_vol)
-        btn_box.addStretch()
-        grid2.addLayout(btn_box, 3, 0, 1, 8)
+        grid.addWidget(self._create_field_label("نوع حمل", required=True), 0, 0)
+        cb_mode = QComboBox()
+        cb_mode.addItems(["دریایی (Sea)", "هوایی (Air)", "زمینی (Road)", "ریلی (Rail)", "ترکیبی (Multimodal)"])
+        grid.addWidget(cb_mode, 1, 0)
 
-        c_layout.addWidget(grid_card2)
+        grid.addWidget(self._create_field_label("رویه حمل"), 0, 1)
+        cb_type = QComboBox()
+        cb_type.addItems(["FCL (کانتینر دربست)", "LCL (خرده بار)", "فله (Bulk)"])
+        grid.addWidget(cb_type, 1, 1)
 
-        # ---------------- 4. Dimensions & Calculations Table ----------------
-        tbl_card = QFrame()
-        tbl_card.setStyleSheet("background: #FFFFFF; border-radius: 8px; border: 1px solid #E2E8F0; padding: 10px;")
-        tbl_layout = QVBoxLayout(tbl_card)
+        grid.addWidget(self._create_field_label("مبدأ حمل (کشور / شهر / بندر)", required=True), 0, 2)
+        grid.addWidget(QLineEdit("شانگهای - چین (CNSHA)"), 1, 2)
 
-        tbl_top_bar = QHBoxLayout()
-        lbl_tbl_title = QLabel("ابعاد و محاسبات بار")
-        lbl_tbl_title.setStyleSheet("font-weight: bold; font-size: 14px; color: #334155;")
-        tbl_top_bar.addWidget(lbl_tbl_title)
-        tbl_top_bar.addStretch()
+        grid.addWidget(self._create_field_label("مقصد حمل (کشور / بندر)", required=True), 0, 3)
+        grid.addWidget(QLineEdit("بندرعباس - ایران (IRBND)"), 1, 3)
 
-        self.btn_add_row = QPushButton("+ افزودن ردیف")
-        self.btn_add_row.setStyleSheet("background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; padding: 5px 12px; border-radius: 6px; font-weight: bold;")
-        self.btn_add_row.clicked.connect(self._add_dimension_row)
+        grid.addWidget(self._create_field_label("شرایط اینکوترمز (Incoterms)", required=True), 2, 0)
+        cb_inco = QComboBox()
+        cb_inco.addItems(["FOB", "CIF", "CFR", "EXW", "FCA", "DDP", "CPT"])
+        grid.addWidget(cb_inco, 3, 0)
 
-        self.btn_del_row = QPushButton("حذف انتخاب شده")
-        self.btn_del_row.setStyleSheet("background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; padding: 5px 12px; border-radius: 6px;")
-        self.btn_del_row.clicked.connect(self._remove_selected_row)
+        grid.addWidget(self._create_field_label("وسیله حمل پیشنهادی"), 2, 1)
+        grid.addWidget(QLineEdit("کشتی کانتینری"), 3, 1)
 
-        tbl_top_bar.addWidget(self.btn_add_row)
-        tbl_top_bar.addWidget(self.btn_del_row)
-        tbl_layout.addLayout(tbl_top_bar)
+        card.add_layout(grid)
+        return card
 
-        self.table = QTableWidget(0, 8)
-        self.table.setHorizontalHeaderLabels([
-            "نوع بسته‌بندی", "تعداد (واحد)", "طول (cm)", "عرض (cm)", "ارتفاع (cm)", "وزن واحد (kg)", "CBM کل", "وزن حجمی (kg)"
+    def _build_cargo_info_card(self) -> QWidget:
+        card = SectionCard("اطلاعات کالا و جزئیات هزینه‌ها", "📦")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
+
+        grid.addWidget(self._create_field_label("کد کالا (HS Code)"), 0, 0)
+        grid.addWidget(QLineEdit("3901.20.90"), 1, 0)
+
+        grid.addWidget(self._create_field_label("برند کالا"), 0, 1)
+        grid.addWidget(QLineEdit("Lupolen"), 1, 1)
+
+        grid.addWidget(self._create_field_label("نام انگلیسی کالا"), 0, 2)
+        grid.addWidget(QLineEdit("Linear Low Density Polyethylene"), 1, 2)
+
+        grid.addWidget(self._create_field_label("شرح کالا (فارسی)", required=True), 0, 3)
+        grid.addWidget(QLineEdit("پلی اتیلن سبک خطی"), 1, 3)
+
+        # چک‌باکس‌های خدمات و عملیات
+        chk_layout = QHBoxLayout()
+        chk_layout.addWidget(QCheckBox("فریت / کرایه حمل"))
+        chk_layout.addWidget(QCheckBox("ترخیص گمرکی"))
+        chk_layout.addWidget(QCheckBox("بیمه باربری"))
+        chk_layout.addWidget(QCheckBox("هزینه‌های مبدا (Local)"))
+        chk_layout.addWidget(QCheckBox("کالای خطرناک (ADR)"))
+        chk_layout.addWidget(QCheckBox("نیاز به مجوز استاندارد"))
+        chk_layout.addStretch()
+
+        grid.addLayout(chk_layout, 2, 0, 1, 4)
+
+        card.add_layout(grid)
+        return card
+
+    def _build_dimensions_table_card(self) -> QWidget:
+        card = SectionCard("محاسبات ابعاد، تعداد و اوزان (Cargo Dimensions & CBM)", "📐")
+        vbox = QVBoxLayout()
+
+        table = QTableWidget(2, 9)
+        table.setHorizontalHeaderLabels([
+            "ردیف", "نوع بسته", "تعداد بسته", "طول (cm)", "عرض (cm)", "ارتفاع (cm)", "CBM هر واحد", "CBM کل", "وزن کل (kg)"
         ])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.cellChanged.connect(self._on_table_cell_changed)
-        tbl_layout.addWidget(self.table)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.setAlternatingRowColors(True)
+        table.setStyleSheet("""
+            QTableWidget {
+                border: 1px solid #E2E8F0;
+                gridline-color: #F1F5F9;
+                font-size: 11px;
+            }
+            QHeaderView::section {
+                background-color: #F8FAFC;
+                color: #475569;
+                font-weight: bold;
+                padding: 6px;
+                border: 1px solid #E2E8F0;
+            }
+        """)
 
-        c_layout.addWidget(tbl_card)
+        # نمونه داده اولیه
+        sample_data = [
+            ("1", "کارتن", "50", "20", "20", "2.5", "0.0100", "0.1000", "25.00"),
+            ("2", "پالت", "70", "40", "35", "8.0", "0.1120", "0.5600", "40.00"),
+        ]
+        for row, row_vals in enumerate(sample_data):
+            for col, val in enumerate(row_vals):
+                item = QTableWidgetItem(val)
+                item.setTextAlignment(Qt.AlignCenter)
+                table.setItem(row, col, item)
 
-        scroll.setWidget(container)
-        main_layout.addWidget(scroll)
+        vbox.addWidget(table)
 
-        # Add initial sample row
-        self._add_dimension_row(count=10, l=120, w=80, h=100, unit_w=50)
+        # دکمه افزودن ردیف و باکس جمع کل
+        bottom_row = QHBoxLayout()
+        btn_add_row = QPushButton("+  افزودن ردیف ابعاد")
+        btn_add_row.setStyleSheet("""
+            background-color: #F1F5F9; color: #0F172A; border: 1px solid #CBD5E1;
+            border-radius: 6px; padding: 6px 14px; font-size: 11px; font-weight: bold;
+        """)
+        bottom_row.addWidget(btn_add_row)
+        bottom_row.addStretch()
 
-    def _create_combobox(self):
-        cb = QComboBox()
-        cb.setView(QListView())
-        cb.setStyleSheet(COMBO_STYLE)
-        return cb
+        # نمایش کارت‌های خلاصه‌محاسبات زیر جدول
+        lbl_cbm = QLabel("حجم کل (CBM): <b>0.6600 m³</b>")
+        lbl_net_w = QLabel("وزن خالص: <b>25,000 kg</b>")
+        lbl_vol_w = QLabel("وزن حجمی (هوایی): <b>35,200 kg</b>")
+        lbl_cbm.setStyleSheet("background: #EFF6FF; padding: 6px 12px; border-radius: 6px; color: #1E40AF;")
+        lbl_net_w.setStyleSheet("background: #F0FDF4; padding: 6px 12px; border-radius: 6px; color: #166534;")
+        lbl_vol_w.setStyleSheet("background: #FEF3C7; padding: 6px 12px; border-radius: 6px; color: #92400E;")
 
-    def _generate_case_number(self):
-        try:
-            session_mgr = get_session_manager()
-            with session_mgr.session_scope() as session:
-                cnt = session.execute(text("SELECT count(*) FROM inquiry_cases")).scalar() or 0
-                now_str = datetime.now().strftime("%y%m")
-                self.txt_case_number.setText(f"SF-{now_str}-{cnt + 1:04d}")
-        except Exception:
-            self.txt_case_number.setText(f"SF-1404-{datetime.now().strftime('%S%f')[:4]}")
+        bottom_row.addWidget(lbl_cbm)
+        bottom_row.addWidget(lbl_net_w)
+        bottom_row.addWidget(lbl_vol_w)
 
-    def _load_masterdata(self):
-        """بارگذاری داده‌های واقعی از جداول پایگاه‌داده"""
-        try:
-            session_mgr = get_session_manager()
-            with session_mgr.session_scope() as session:
-                # بارگذاری واحدها
-                try:
-                    units = session.execute(text("SELECT code, name_fa FROM masterdata.md_units WHERE is_active = true")).fetchall()
-                except Exception:
-                    units = session.execute(text("SELECT code, name FROM md_units")).fetchall()
-                
-                self.cmb_unit.clear()
-                for u in units:
-                    self.cmb_unit.addItem(f"{u[1]} ({u[0]})", u[0])
-                if not units:
-                    self.cmb_unit.addItems(["کیلوگرم (KG)", "تن (TON)", "کارتن (CTN)", "پالت (PLT)"])
+        vbox.addLayout(bottom_row)
+        card.add_layout(vbox)
+        return card
 
-                # بارگذاری مشتریان از طرف‌های تجاری یا جداول مربوطه
-                try:
-                    custs = session.execute(text("SELECT code, name FROM masterdata.md_companies LIMIT 50")).fetchall()
-                except Exception:
-                    custs = []
+    def _build_adr_card(self) -> QWidget:
+        card = SectionCard("جزئیات کالاهای خطرناک (ADR / IMO Regulations)", "⚠️")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
 
-                self.cmb_customer.clear()
-                if custs:
-                    for c in custs:
-                        self.cmb_customer.addItem(str(c[1]), str(c[0]))
-                else:
-                    self.cmb_customer.addItem("شرکت پتروشیمی خلیج فارس", "CUS-1001")
-                    self.cmb_customer.addItem("شرکت بین‌المللی هوندا پارت", "CUS-1002")
-                    self.cmb_customer.addItem("فولاد مبارکه اصفهان", "CUS-1003")
-                    self.cmb_customer.addItem("صنایع غذایی میهن", "CUS-1004")
-        except Exception as e:
-            print(f"MasterData Load Fallback: {e}")
-            self.cmb_unit.addItems(["کیلوگرم (KG)", "تن (TON)", "کارتن (CTN)"])
-            self.cmb_customer.addItem("مشتری نمونه ۱", "CUS-001")
+        grid.addWidget(self._create_field_label("کلاس IMO"), 0, 0)
+        cb_imo = QComboBox()
+        cb_imo.addItems(["Class 3 (Flammable Liquids)", "Class 8 (Corrosive)", "Class 9 (Miscellaneous)"])
+        grid.addWidget(cb_imo, 1, 0)
 
-        self._on_customer_changed(0)
+        grid.addWidget(self._create_field_label("UN Number"), 0, 1)
+        grid.addWidget(QLineEdit("1263"), 1, 1)
 
-    def _on_customer_changed(self, index):
-        code = self.cmb_customer.currentData()
-        if not code and self.cmb_customer.count() > 0:
-            code = "CUS-000245"
-        self.txt_customer_code.setText(str(code) if code else "")
+        grid.addWidget(self._create_field_label("گروه بسته‌بندی (PG)"), 0, 2)
+        cb_pg = QComboBox()
+        cb_pg.addItems(["PG I", "PG II", "PG III"])
+        grid.addWidget(cb_pg, 1, 2)
 
-    def _add_dimension_row(self, count=1, l=0, w=0, h=0, unit_w=0):
-        row = self.table.rowCount()
-        self.table.blockSignals(True)
-        self.table.insertRow(row)
+        grid.addWidget(self._create_field_label("نام صحیح حمل (PSN)"), 0, 3)
+        grid.addWidget(QLineEdit("PAINT / FLAMMABLE LIQUID"), 1, 3)
 
-        pkg_cmb = self._create_combobox()
-        pkg_cmb.addItems(["کارتن", "پالت", "بشکه", "جعبه"])
-        self.table.setCellWidget(row, 0, pkg_cmb)
+        card.add_layout(grid)
+        return card
 
-        self.table.setItem(row, 1, QTableWidgetItem(str(count)))
-        self.table.setItem(row, 2, QTableWidgetItem(str(l)))
-        self.table.setItem(row, 3, QTableWidgetItem(str(w)))
-        self.table.setItem(row, 4, QTableWidgetItem(str(h)))
-        self.table.setItem(row, 5, QTableWidgetItem(str(unit_w)))
+    def _build_attachments_card(self) -> QWidget:
+        card = SectionCard("پیوست اسناد و مدارک پرونده", "📎")
+        layout = QVBoxLayout()
 
-        item_cbm = QTableWidgetItem("0.000")
-        item_cbm.setFlags(item_cbm.flags() ^ Qt.ItemIsEditable)
-        self.table.setItem(row, 6, item_cbm)
+        badges_layout = QHBoxLayout()
+        for doc_type in ["📄 ثبت سفارش (PO)", "📋 اینویس (Invoice)", "📦 پکینگ لیست (PL)", "📑 پیش‌فاکتور (PI)", "🛡️ گواهی MSDS"]:
+            btn_badge = QPushButton(f"+ {doc_type}")
+            btn_badge.setStyleSheet("""
+                background-color: #F8FAFC; border: 1px dashed #94A3B8; color: #334155;
+                padding: 6px 10px; border-radius: 6px; font-size: 11px;
+            """)
+            badges_layout.addWidget(btn_badge)
+        badges_layout.addStretch()
 
-        item_vol = QTableWidgetItem("0.00")
-        item_vol.setFlags(item_vol.flags() ^ Qt.ItemIsEditable)
-        self.table.setItem(row, 7, item_vol)
+        layout.addLayout(badges_layout)
+        card.add_layout(layout)
+        return card
 
-        self.table.blockSignals(False)
-        self._recalculate_row(row)
+    def _build_summary_card(self) -> QWidget:
+        """کارت ثابت خلاصه وضعیت سمت چپ یا راست (بر اساس تصاویر)"""
+        frame = QFrame()
+        frame.setObjectName("SummaryBox")
+        frame.setStyleSheet("""
+            #SummaryBox {
+                background-color: #FFFFFF;
+                border: 1px solid #CBD5E1;
+                border-radius: 10px;
+                padding: 16px;
+            }
+        """)
+        layout = QVBoxLayout(frame)
+        layout.setSpacing(12)
 
-    def _remove_selected_row(self):
-        curr_row = self.table.currentRow()
-        if curr_row >= 0:
-            self.table.removeRow(curr_row)
-            self._recalculate_all()
-        else:
-            QMessageBox.information(self, "راهنما", "لطفاً ابتدا ردیف مورد نظر را برای حذف انتخاب نمایید.")
+        title = QLabel("📊  خلاصه پرونده")
+        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B;")
+        layout.addWidget(title)
 
-    def _on_table_cell_changed(self, row, col):
-        if col in (1, 2, 3, 4, 5):
-            self._recalculate_row(row)
-            self._recalculate_all()
+        # استیکر وضعیت
+        status_tag = QLabel("استعلام جاری: SF-1404-00387")
+        status_tag.setAlignment(Qt.AlignCenter)
+        status_tag.setStyleSheet("""
+            background-color: #DBEAFE; color: #1E40AF; font-weight: bold;
+            padding: 8px; border-radius: 6px; font-size: 12px;
+        """)
+        layout.addWidget(status_tag)
 
-    def _recalculate_row(self, row):
-        try:
-            qty = Decimal(self.table.item(row, 1).text() or "0")
-            length = Decimal(self.table.item(row, 2).text() or "0")
-            width = Decimal(self.table.item(row, 3).text() or "0")
-            height = Decimal(self.table.item(row, 4).text() or "0")
+        # فیلدهای خلاصه
+        fields = [
+            ("مشتری:", "شرکت پیشرو تجارت پارس"),
+            ("نوع حمل:", "دریایی (FCL)"),
+            ("مبدأ:", "شانگهای - چین"),
+            ("مقصد:", "بندرعباس - ایران"),
+            ("وضعیت:", "🟡 در حال ثبت"),
+            ("مسئول:", "علی محمدی"),
+            ("تاریخ ایجاد:", "1404/04/28")
+        ]
 
-            # CBM = (L * W * H / 1,000,000) * Qty
-            cbm = (length * width * height / Decimal(1000000)) * qty
-            # Air Volumetric Weight = (L * W * H / 6,000) * Qty
-            vol_wt = (length * width * height / Decimal(6000)) * qty
+        for k, v in fields:
+            row = QHBoxLayout()
+            lbl_k = QLabel(k)
+            lbl_k.setStyleSheet("color: #64748B; font-size: 11px;")
+            lbl_v = QLabel(v)
+            lbl_v.setStyleSheet("color: #0F172A; font-weight: bold; font-size: 11px;")
+            row.addWidget(lbl_k)
+            row.addStretch()
+            row.addWidget(lbl_v)
+            layout.addLayout(row)
 
-            self.table.blockSignals(True)
-            self.table.item(row, 6).setText(f"{cbm:.3f}")
-            self.table.item(row, 7).setText(f"{vol_wt:.2f}")
-            self.table.blockSignals(False)
-        except Exception:
-            pass
+        layout.addStretch()
+        return frame
 
-    def _recalculate_all(self):
-        total_cbm = Decimal("0.000")
-        total_vol_wt = Decimal("0.00")
-        total_gross_wt = Decimal("0.00")
+    def _build_bottom_bar(self) -> QWidget:
+        widget = QFrame()
+        widget.setStyleSheet("background-color: #FFFFFF; border-top: 1px solid #E2E8F0; padding: 10px 16px;")
+        layout = QHBoxLayout(widget)
 
-        for r in range(self.table.rowCount()):
-            self._recalculate_row(r)
-            try:
-                total_cbm += Decimal(self.table.item(r, 6).text() or "0")
-                total_vol_wt += Decimal(self.table.item(r, 7).text() or "0")
-                qty = Decimal(self.table.item(r, 1).text() or "0")
-                u_wt = Decimal(self.table.item(r, 5).text() or "0")
-                total_gross_wt += qty * u_wt
-            except Exception:
-                continue
+        help_lbl = QLabel("* موارد دارای ستاره قرمز الزامی است.")
+        help_lbl.setStyleSheet("color: #EF4444; font-size: 11px;")
+        layout.addWidget(help_lbl)
 
-        self.txt_cbm_summary.setText(f"{total_cbm:.3f}")
-        self.txt_vol_weight.setText(f"{total_vol_wt:.2f}")
-        if total_gross_wt > 0:
-            self.txt_gross_weight.setText(f"{total_gross_wt:.2f}")
+        layout.addStretch()
 
-    def _reset_form(self):
-        self._generate_case_number()
-        self.txt_goods_desc.clear()
-        self.txt_goods_desc_en.clear()
-        self.txt_hs_code.clear()
-        self.txt_inquiry_no.clear()
-        self.table.setRowCount(0)
-        self._add_dimension_row(1, 100, 100, 100, 20)
-        self._recalculate_all()
+        btn_cancel = QPushButton("انصراف")
+        btn_cancel.setStyleSheet("""
+            background-color: #FFFFFF; color: #DC2626; border: 1px solid #FCA5A5;
+            border-radius: 6px; padding: 8px 20px; font-weight: bold;
+        """)
 
-    def _save_inquiry(self):
-        if not self.txt_goods_desc.text().strip():
-            QMessageBox.warning(self, "خطای اعتبارسنجی", "لطفاً شرح کالا را تکمیل فرمایید.")
-            return
+        btn_save_draft = QPushButton("ذخیره و جدید")
+        btn_save_draft.setStyleSheet("""
+            background-color: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;
+            border-radius: 6px; padding: 8px 20px; font-weight: bold;
+        """)
 
-        payload = {
-            "case_number": self.txt_case_number.text(),
-            "customer_name": self.cmb_customer.currentText(),
-            "customer_code": self.txt_customer_code.text(),
-            "inquiry_no": self.txt_inquiry_no.text(),
-            "transport_mode": self.cmb_transport_mode.currentText(),
-            "incoterms": self.cmb_incoterms.currentText(),
-            "goods_desc": self.txt_goods_desc.text(),
-            "total_cbm": self.txt_cbm_summary.text(),
-            "gross_weight": self.txt_gross_weight.text(),
-            "volumetric_weight": self.txt_vol_weight.text(),
-        }
+        btn_save = QPushButton("💾  ذخیره پرونده")
+        btn_save.setStyleSheet("""
+            background-color: #2563EB; color: #FFFFFF; border-radius: 6px;
+            padding: 8px 26px; font-weight: bold; font-size: 12px;
+        """)
 
-        try:
-            session_mgr = get_session_manager()
-            with session_mgr.session_scope() as session:
-                session.execute(
-                    text("""
-                        INSERT INTO inquiry_cases 
-                        (case_number, customer_name, transport_mode, incoterms, status, cargo_description, total_cbm, gross_weight)
-                        VALUES (:case_no, :cust, :mode, :inco, :st, :cargo, :cbm, :gw)
-                    """),
-                    {
-                        "case_no": payload["case_number"],
-                        "cust": payload["customer_name"],
-                        "mode": payload["transport_mode"],
-                        "inco": payload["incoterms"],
-                        "st": self.cmb_status.currentText(),
-                        "cargo": payload["goods_desc"],
-                        "cbm": Decimal(payload["total_cbm"]),
-                        "gw": Decimal(payload["gross_weight"]) if payload["gross_weight"] else Decimal("0")
-                    }
-                )
+        layout.addWidget(btn_cancel)
+        layout.addWidget(btn_save_draft)
+        layout.addWidget(btn_save)
+        return widget
 
-            QMessageBox.information(self, "موفقیت", f"پرونده با شماره {payload['case_number']} با موفقیت در پایگاه‌داده ثبت شد.")
-            self.inquiry_saved.emit(payload)
-            self._reset_form()
-        except Exception as ex:
-            QMessageBox.critical(self, "خطا در ثبت پایگاه داده", f"ثبت پرونده با خطا مواجه شد:\n{str(ex)}")
+    def _create_field_label(self, text: str, required: bool = False) -> QLabel:
+        req_mark = "<span style='color:red;'> *</span>" if required else ""
+        lbl = QLabel(f"{text}{req_mark}")
+        lbl.setStyleSheet("font-size: 11px; font-weight: 500; color: #475569;")
+        return lbl
