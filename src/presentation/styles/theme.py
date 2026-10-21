@@ -136,14 +136,28 @@ PREFERRED_FONT_FAMILIES: Final[tuple[str, ...]] = (
     "Arial",
 )
 
+#: فونتی که در محیط‌های بدون نمایشگر (که پایگاه فونت Qt خالی است) به‌عنوان
+#: نام فونت اعلام می‌شود تا سیستم‌عامل آن را هنگام رندر واقعی resolve کند.
+HEADLESS_FALLBACK_FAMILY: Final[str] = "Tahoma"
+
 
 def resolve_ui_font(point_size: int = 10) -> QFont:
     """بهترین فونت موجودِ پشتیبان فارسی را برمی‌گرداند.
 
     اگر هیچ‌کدام از فونت‌های ترجیحی نصب نباشد، به فونت پیش‌فرض Qt
     برمی‌گردد — اما هرگز نام فونتِ ناموجود را برنمی‌گرداند.
+
+    در محیط‌های بدون نمایشگر (offscreen/CI) پایگاه فونت Qt **خالی** است؛ در
+    آن حالت نام فونت خالی برنمی‌گردانیم، بلکه یک فونت استانداردِ
+    پشتیبانِ فارسی انتخاب می‌شود تا هنگام رندر واقعی، سیستم‌عامل آن را
+    resolve کند.
     """
     available = set(QFontDatabase.families())
+
+    if not available:
+        # محیط headless: پایگاه فونت در دسترس نیست.
+        return QFont(HEADLESS_FALLBACK_FAMILY, point_size)
+
     for family in PREFERRED_FONT_FAMILIES:
         if family in available:
             return QFont(family, point_size)

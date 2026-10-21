@@ -546,7 +546,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """برگشت به وضعیت قبل."""
-    op.execute("DROP SCHEMA IF EXISTS masterdata CASCADE")
     op.drop_table("branches", schema="masterdata")
     op.drop_table("locations", schema="masterdata")
     op.drop_table("md_units", schema="masterdata")
@@ -557,3 +556,10 @@ def downgrade() -> None:
     op.drop_table("md_companies", schema="masterdata")
     op.drop_table("hs_codes", schema="masterdata")
     op.drop_table("countries", schema="masterdata")
+    for _type_name in (
+        "location_type_enum",
+        "unit_type_enum",
+        "transport_mode_category_enum",
+    ):
+        op.execute(f"DROP TYPE IF EXISTS {_type_name}")
+    op.execute("DROP SCHEMA IF EXISTS masterdata CASCADE")

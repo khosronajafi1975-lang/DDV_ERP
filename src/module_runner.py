@@ -47,6 +47,8 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "code",
+        nargs="?",
+        default=None,
         help="کد ماژول، مثلاً DG01 یا DG16. برای فهرست کامل: --list",
     )
     parser.add_argument(
@@ -54,7 +56,10 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         action="store_true",
         help="نمایش فهرست ماژول‌های در دسترس و خروج.",
     )
-    return parser.parse_args(list(argv) if argv is not None else None)
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    if not args.list and not args.code:
+        parser.error("کد ماژول الزامی است (یا از --list برای فهرست کامل استفاده کنید).")
+    return args
 
 
 def main(argv: Sequence[str] | None = None) -> int:

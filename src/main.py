@@ -115,7 +115,7 @@ def build_application(argv: list[str] | None = None) -> tuple[QApplication, Main
 
     font: QFont = resolve_ui_font(10)
     app.setFont(font)
-    logger.info("فونت رابط کاربری: %s", font.family())
+    logger.info("فونت رابط کاربری: %s", font.family() or "پیش‌فرض سیستم‌عامل")
 
     db_manager = init_database()
     window = MainWindow(db_manager)

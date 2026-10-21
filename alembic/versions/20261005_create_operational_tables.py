@@ -671,3 +671,9 @@ def downgrade() -> None:
     op.drop_table("inquiry_quote_lines")
     op.drop_table("inquiry_cargo_dimensions")
     op.drop_table("inquiry_cases")
+    for _type_name in (
+        "inquiry_status_enum",
+        "shipment_status_enum",
+        "shipment_operation_type_enum",
+    ):
+        op.execute(f"DROP TYPE IF EXISTS {_type_name}")
