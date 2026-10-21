@@ -4,11 +4,13 @@
 #     pip install -e ".[dev]"
 #
 # NOTE on the async stack:
-#   src/infrastructure/database/session.py creates an async engine at import
-#   time (create_async_engine with the postgresql+asyncpg dialect).  That makes
-#   "greenlet" (shipped by the SQLAlchemy[asyncio] extra) and "asyncpg" genuine
-#   runtime requirements of the current code base.  They can be dropped together
-#   with the async engine in the P2-07 work order (single DatabaseManager).
+#   The asynchronous engine that used to be built at import time in
+#   src/infrastructure/database/session.py was removed (work order P2-07 /
+#   R-single-engine). It forced "greenlet" (SQLAlchemy[asyncio] extra) and
+#   "asyncpg" to be runtime requirements of every process, including the test
+#   suite and the CLI tools, even though no code used them. The database layer
+#   is now strictly synchronous; if async access is ever required it must be
+#   implemented lazily in a dedicated module and re-add its dependencies then.
 #
 # NOTE on python-dotenv:
 #   config/database.py, config/security.py, config/features.py and
@@ -20,10 +22,9 @@
 PySide6>=6.6,<7
 
 # --- Persistence / ORM ----------------------------------------------------
-SQLAlchemy[asyncio]>=2.0.25,<3.0
+SQLAlchemy>=2.0.25,<3.0
 alembic>=1.13,<2.0
 psycopg2-binary>=2.9.9,<3.0
-asyncpg>=0.29,<1.0
 
 # --- Configuration / validation -------------------------------------------
 pydantic>=2.5,<3.0

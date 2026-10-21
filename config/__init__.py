@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """نقطهٔ تجمیع پیکربندی سامانهٔ D.D.Vala ERP.
 
 تمام تنظیمات از این نقطه قابل دسترسی هستند. پیش از این، تنها ۸ نماد
@@ -10,7 +9,7 @@ from __future__ import annotations
 
 from config.application import ApplicationConfig, application_config
 from config.constants import Constants, constants
-from config.database import DatabaseConfig, db_config, database_config
+from config.database import DatabaseConfig, database_config, db_config
 from config.environment import EnvironmentType, get_environment
 from config.exceptions import (
     ConfigurationError,

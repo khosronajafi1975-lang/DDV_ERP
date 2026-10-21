@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Logging Configuration Module - DDV ERP.
 
 Synchronized with centralized storage paths.
@@ -34,9 +33,7 @@ class LoggingConfig(BaseSettings):
     log_filename: str = "ddv_erp.log"
     max_bytes: int = Field(default=10 * 1024 * 1024, description="10 MB")
     backup_count: int = Field(default=5)
-    log_format: str = Field(
-        default="%(asctime)s [%(levelname)s] %(name)s (%(filename)s:%(lineno)d): %(message)s"
-    )
+    log_format: str = Field(default="%(asctime)s [%(levelname)s] %(name)s (%(filename)s:%(lineno)d): %(message)s")
 
 
 logging_config = LoggingConfig()

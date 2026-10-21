@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """اجرای مستقل یک ماژول DG (بدون پنجرهٔ اصلی).
 
 پیش از این، ۲۲ اسکریپت ریشه (``run_dg01.py`` ... ``run_dg21.py`` و
@@ -17,7 +16,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
@@ -41,7 +40,7 @@ def build_view(entry: ModuleEntry) -> object:
     return view_class()
 
 
-def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="run_dg",
         description="اجرای مستقل یکی از ماژول‌های DG سامانهٔ D.D.Vala ERP.",
@@ -58,7 +57,7 @@ def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     return parser.parse_args(list(argv) if argv is not None else None)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """نقطهٔ ورود راه‌انداز ماژول."""
     args = _parse_args(argv)
 

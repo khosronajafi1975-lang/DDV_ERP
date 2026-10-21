@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """نمای «محتوایی در دسترس نیست» برای ماژول‌های بدون پیاده‌سازی.
 
 این ویجت جایگزین دو پیاده‌سازی تکراری و مردهٔ ``PlaceholderPage`` در
@@ -50,10 +49,7 @@ class ModulePlaceholderView(QFrame):
         title_label.setObjectName("placeholderTitle")
         title_label.setAlignment(Qt.AlignCenter)
 
-        body_label = QLabel(
-            "این ماژول در مرحلهٔ جاری توسعهٔ پروژه قرار دارد و هنوز "
-            "پیاده‌سازی نشده است."
-        )
+        body_label = QLabel("این ماژول در مرحلهٔ جاری توسعهٔ پروژه قرار دارد و هنوز پیاده‌سازی نشده است.")
         body_label.setObjectName("placeholderBody")
         body_label.setAlignment(Qt.AlignCenter)
         body_label.setWordWrap(True)

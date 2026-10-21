@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """تعریف محیط‌های اجرایی سامانه — تنها منبع حقیقت.
 
 پیش از این، دو نماد هم‌نام ``EnvironmentType`` در کد وجود داشت:
@@ -41,7 +40,7 @@ class EnvironmentType(str, Enum):
         return self is EnvironmentType.TESTING
 
     @classmethod
-    def from_any(cls, raw: str | None) -> "EnvironmentType":
+    def from_any(cls, raw: str | None) -> EnvironmentType:
         """تبدیل نام محیط به enum، با پذیرش نام‌های قدیمی.
 
         مقادیر ``development``/``production``/``staging``/``testing`` که در

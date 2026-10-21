@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """رجیستری canonical ماژول‌های DG (Domain Groups).
 
 این ماژول **تنها** منبع حقیقت نگاشت «کد ماژول ← مسیر پایتون ← نام کلاس ویو» است.
@@ -27,7 +26,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from importlib import import_module
-from typing import Dict, Tuple
 
 from PySide6.QtWidgets import QMainWindow, QWidget
 
@@ -61,7 +59,7 @@ MAIN_MODULE = ModuleEntry(
 
 
 #: تمام ماژول‌های DG به ترتیب شماره.
-MODULES: Tuple[ModuleEntry, ...] = (
+MODULES: tuple[ModuleEntry, ...] = (
     ModuleEntry("DG01", "مدیریت پرونده‌های حمل", "src.modules.dg01_shipment.views", "ShipmentManagementView"),
     ModuleEntry(
         "DG02",
@@ -187,7 +185,7 @@ MODULES: Tuple[ModuleEntry, ...] = (
 
 
 #: نگاشت کد به مدخل، برای دسترسی O(1).
-MODULE_BY_CODE: Dict[str, ModuleEntry] = {entry.code: entry for entry in MODULES}
+MODULE_BY_CODE: dict[str, ModuleEntry] = {entry.code: entry for entry in MODULES}
 
 
 def load_view_class(entry: ModuleEntry) -> type:
@@ -202,9 +200,7 @@ def load_view_class(entry: ModuleEntry) -> type:
     try:
         return getattr(module, entry.class_name)
     except AttributeError as exc:  # pragma: no cover - مسیر خطای پیکربندی
-        raise ImportError(
-            f"کلاس {entry.class_name!r} در ماژول {entry.module_path!r} تعریف نشده است."
-        ) from exc
+        raise ImportError(f"کلاس {entry.class_name!r} در ماژول {entry.module_path!r} تعریف نشده است.") from exc
 
 
 def validate_registry() -> list[str]:

@@ -1,673 +1,259 @@
-﻿# -*- coding: utf-8 -*-
+"""پنجرهٔ اصلی و داشبورد اجرایی سامانهٔ D.D.Vala ERP.
+
+این ماژول **تنها** پوستهٔ (Shell) سامانه است. پیش از این، چهار پوستهٔ رقیب
+(``main_window``، ``navigation_shell``، ``sidebar`` و ``run_desktop.py``) وجود
+داشت که هیچ‌کدام با دیگری کار نمی‌کرد.
+
+قانون R5 رعایت می‌شود: داشبورد اجرایی هیچ عدد ساختگی نمایش نمی‌دهد؛ داده‌ها
+از ``DashboardQueryService`` خوانده می‌شوند و در نبود داده، حالت خالی نمایش
+داده می‌شود.
 """
-D.D.Vala ERP - Main Window & Executive Dashboard
-طراحی دقیق و منطبق بر تصویر مرجع (داشبورد اصلی -01-(3).webp)
-شامل ۲۱ ماژول مصوب در سایدبار راست‌چین و ماژول DG21 با عنوان «داشبورد فرماندهی»
-"""
+
 from __future__ import annotations
 
 import logging
-import sys
-from typing import Dict, Any, List, Tuple
 
-from PySide6.QtCore import Qt, Signal, QRectF, QPointF
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QFrame, QScrollArea, QStackedWidget,
-    QLineEdit, QComboBox, QSizePolicy
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
+from src.presentation.dashboard_base import BaseDashboardView
 from src.presentation.module_registry import (
     MAIN_MODULE,
-    MODULES,
     MODULE_BY_CODE,
-    ModuleEntry,
+    MODULES,
     load_view_class,
 )
-from src.presentation.widgets import ModuleLoadErrorView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import KpiCard, ModuleLoadErrorView
 
 logger = logging.getLogger("DDV_ERP.Presentation.MainWindow")
 
+__all__ = ["ExecutiveDashboardView", "SystemSidebar", "MainWindow"]
 
-class StatusDonutChart(QWidget):
-    def __init__(self, items: List[Tuple[str, int, str]], total_count: int = 1248, parent=None):
-        super().__init__(parent)
-        self.items = items
-        self.total_count = total_count
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+class ExecutiveDashboardView(BaseDashboardView):
+    """داشبورد اجرایی: نمای کلی وضعیت سامانه از داده‌های واقعی."""
 
-        rect = self.rect()
-        size = min(rect.width(), rect.height()) - 16
-        if size <= 20:
+    module_code = "DG-MAIN"
+
+    #: هنگام کلیک روی «دسترسی سریع»، کد ماژول درخواست می‌شود.
+    navigate_requested = Signal(str)
+
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        self._build()
+
+    def _build(self) -> None:
+        """ساخت چیدمان داشبورد."""
+        palette = theme.palette
+        self._content_layout.addWidget(
+            self.build_header(
+                "داشبورد اجرایی",
+                "نمای کلی وضعیت سامانهٔ حمل و نقل بین‌المللی",
+            )
+        )
+
+        snapshot = self.load_snapshot()
+        if snapshot is None or not snapshot.has_data:
+            reason = (
+                snapshot.unavailable_reason
+                if snapshot is not None
+                else "ارائه‌دهندهٔ داده در دسترس نیست."
+            )
+            self._content_layout.addWidget(self.build_empty_state(reason))
             return
 
-        chart_rect = QRectF((rect.width() - size) / 2, (rect.height() - size) / 2, size, size)
-        total_val = sum(item[1] for item in self.items) or 1
-
-        start_angle = 90.0 * 16
-        for _, val, color_hex in self.items:
-            span_angle = -(val / total_val) * 360.0 * 16
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(color_hex))
-            painter.drawPie(chart_rect, int(start_angle), int(span_angle))
-            start_angle += span_angle
-
-        hole_size = size * 0.58
-        hole_rect = QRectF((rect.width() - hole_size) / 2, (rect.height() - hole_size) / 2, hole_size, hole_size)
-        painter.setBrush(QColor("#ffffff"))
-        painter.drawEllipse(hole_rect)
-
-        font_num = QFont("Shabnam", 12)
-        font_num.setBold(True)
-        painter.setFont(font_num)
-        painter.setPen(QColor("#0f172a"))
-        painter.drawText(QRectF(hole_rect.x(), hole_rect.y() + hole_size * 0.25, hole_rect.width(), 20), Qt.AlignCenter, f"{self.total_count:,}")
-
-        font_lbl = QFont("Shabnam", 9)
-        painter.setFont(font_lbl)
-        painter.setPen(QColor("#64748b"))
-        painter.drawText(QRectF(hole_rect.x(), hole_rect.y() + hole_size * 0.55, hole_rect.width(), 16), Qt.AlignCenter, "پرونده")
-
-
-class RevenueExpenseLineChart(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.months = ["آذر", "دی", "بهمن", "اسفند", "فروردین", "اردیبهشت"]
-        self.revenue_pts = [190, 480, 720, 890, 1100, 1280]
-        self.expense_pts = [140, 320, 460, 610, 720, 896]
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-
-        w, h = self.width(), self.height()
-        left_pad, right_pad = 20, 45
-        top_pad, bottom_pad = 15, 25
-
-        plot_w = w - left_pad - right_pad
-        plot_h = h - top_pad - bottom_pad
-        if plot_w <= 10 or plot_h <= 10:
-            return
-
-        y_ticks = [0, 200, 400, 600, 800, 1000, 1200, 1400]
-        font_axis = QFont("Shabnam", 8)
-        painter.setFont(font_axis)
-
-        for val in y_ticks:
-            y_pos = top_pad + plot_h - (val / 1400.0) * plot_h
-            painter.setPen(QPen(QColor("#edf2f7"), 1, Qt.SolidLine))
-            painter.drawLine(left_pad, int(y_pos), w - right_pad, int(y_pos))
-            painter.setPen(QColor("#94a3b8"))
-            painter.drawText(QRectF(w - right_pad + 6, y_pos - 8, 35, 16), Qt.AlignLeft | Qt.AlignVCenter, str(val))
-
-        step_x = plot_w / (len(self.months) - 1)
-        for i, month in enumerate(self.months):
-            x_pos = left_pad + (len(self.months) - 1 - i) * step_x
-            painter.setPen(QColor("#64748b"))
-            painter.drawText(QRectF(x_pos - 25, h - bottom_pad + 5, 50, 18), Qt.AlignCenter, month)
-
-        def draw_line(series, color_hex):
-            pts = []
-            for i, val in enumerate(series):
-                x = left_pad + (len(series) - 1 - i) * step_x
-                y = top_pad + plot_h - (val / 1400.0) * plot_h
-                pts.append(QPointF(x, y))
-
-            painter.setPen(QPen(QColor(color_hex), 2))
-            for i in range(len(pts) - 1):
-                painter.drawLine(pts[i], pts[i + 1])
-
-            for p in pts:
-                painter.setBrush(QColor("#ffffff"))
-                painter.setPen(QPen(QColor(color_hex), 2))
-                painter.drawEllipse(p, 3.5, 3.5)
-
-        draw_line(self.revenue_pts, "#22c55e")
-        draw_line(self.expense_pts, "#ef4444")
-
-
-class ExecutiveDashboardView(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setup_ui()
-
-    def setup_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(16, 12, 16, 16)
-        root.setSpacing(12)
-
-        top_bar = QHBoxLayout()
-        welcome_vbox = QVBoxLayout()
-        lbl_welcome = QLabel("خوش آمدید، مدیر سیستم")
-        lbl_welcome.setStyleSheet("font-size: 15px; font-weight: bold; color: #0f172a;")
-        lbl_last_login = QLabel("آخرین ورود: ۱۴۰۳/۰۳/۲۸  ۱۰:۳۰")
-        lbl_last_login.setStyleSheet("font-size: 11px; color: #64748b;")
-        welcome_vbox.addWidget(lbl_welcome)
-        welcome_vbox.addWidget(lbl_last_login)
-        top_bar.addLayout(welcome_vbox)
-
-        top_bar.addStretch()
-
-        search_box = QFrame()
-        search_box.setStyleSheet("background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 2px 10px;")
-        sb_lay = QHBoxLayout(search_box)
-        sb_lay.setContentsMargins(4, 2, 4, 2)
-        lbl_s_icon = QLabel("🔍")
-        lbl_s_icon.setStyleSheet("border:none; color: #94a3b8; font-size: 12px;")
-        txt_search = QLineEdit()
-        txt_search.setPlaceholderText("جستجو در سیستم...")
-        txt_search.setStyleSheet("border: none; background: transparent; font-size: 12px; min-width: 160px;")
-        sb_lay.addWidget(txt_search)
-        sb_lay.addWidget(lbl_s_icon)
-        top_bar.addWidget(search_box)
-
-        top_bar.addWidget(self.create_icon_badge_button("🔔", "5", "#ef4444"))
-        top_bar.addWidget(self.create_icon_badge_button("✉️", "3", "#0284c7"))
-
-        btn_lang = QPushButton("🌐")
-        btn_lang.setFixedSize(36, 36)
-        btn_lang.setStyleSheet("border: 1px solid #e2e8f0; border-radius: 8px; background: white; font-size: 14px;")
-        top_bar.addWidget(btn_lang)
-
-        user_frame = QFrame()
-        user_frame.setStyleSheet("background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 2px 8px;")
-        u_lay = QHBoxLayout(user_frame)
-        u_lay.setContentsMargins(4, 2, 4, 2)
-        u_avatar = QLabel("👤")
-        u_avatar.setFixedSize(24, 24)
-        u_avatar.setAlignment(Qt.AlignCenter)
-        u_avatar.setStyleSheet("background: #e2e8f0; border-radius: 12px;")
-        u_name = QLabel("مدیر سیستم ˅")
-        u_name.setStyleSheet("font-size: 12px; font-weight: bold; color: #1e293b;")
-        u_lay.addWidget(u_avatar)
-        u_lay.addWidget(u_name)
-        top_bar.addWidget(user_frame)
-
-        btn_apps = QPushButton("⊞")
-        btn_apps.setFixedSize(36, 36)
-        btn_apps.setStyleSheet("background: #0284c7; color: white; border-radius: 8px; font-size: 18px; border: none;")
-        top_bar.addWidget(btn_apps)
-
-        root.addLayout(top_bar)
-
-        kpi_layout = QHBoxLayout()
-        kpi_layout.setSpacing(12)
-        kpi_layout.addWidget(self.create_gradient_kpi_card("تعداد پرونده‌ها", "1,248", "▲ ۲.۳ ٪ نسبت به ماه قبل", "📁", "#0284c7", "#0369a1"))
-        kpi_layout.addWidget(self.create_gradient_kpi_card("درآمد کل (ریال)", "1,245.8", "▲ ۱۸.۷ ٪ نسبت به ماه قبل", "$", "#10b981", "#059669", "میلیارد"))
-        kpi_layout.addWidget(self.create_gradient_kpi_card("هزینه کل (ریال)", "896.4", "▲ ۶.۲ ٪ نسبت به ماه قبل", "—", "#f97316", "#ea580c", "میلیارد"))
-        kpi_layout.addWidget(self.create_gradient_kpi_card("سود خالص (ریال)", "349.4", "▲ ۲۴.۸ ٪ نسبت به ماه قبل", "📈", "#8b5cf6", "#6d28d9", "میلیارد"))
-        kpi_layout.addWidget(self.create_gradient_kpi_card("نرخ دلار (تومان)", "59,850", "▲ ۱.۲ ٪ نسبت به روز قبل", "💵", "#06b6d4", "#0891b2"))
-        root.addLayout(kpi_layout)
-
-        mid_layout = QHBoxLayout()
-        mid_layout.setSpacing(12)
-        mid_layout.addWidget(self.build_revenue_chart_card(), stretch=38)
-        mid_layout.addWidget(self.build_shipment_status_card(), stretch=34)
-        mid_layout.addWidget(self.build_activities_card(), stretch=28)
-        root.addLayout(mid_layout, stretch=1)
-
-        bottom_layout = QHBoxLayout()
-        bottom_layout.setSpacing(12)
-        bottom_layout.addWidget(self.build_alerts_widget(), stretch=1)
-        bottom_layout.addWidget(self.build_treasury_widget(), stretch=1)
-        bottom_layout.addWidget(self.build_docs_widget(), stretch=1)
-        bottom_layout.addWidget(self.build_customs_widget(), stretch=1)
-        bottom_layout.addWidget(self.build_shipments_widget(), stretch=1)
-        root.addLayout(bottom_layout)
-
-    def create_icon_badge_button(self, icon: str, badge: str, badge_color: str) -> QWidget:
-        box = QWidget()
-        box.setFixedSize(38, 38)
-        btn = QPushButton(icon, box)
-        btn.setGeometry(0, 0, 36, 36)
-        btn.setStyleSheet("border: 1px solid #e2e8f0; border-radius: 8px; background: white; font-size: 14px;")
-
-        lbl_b = QLabel(badge, box)
-        lbl_b.setGeometry(20, 0, 16, 16)
-        lbl_b.setAlignment(Qt.AlignCenter)
-        lbl_b.setStyleSheet(f"background-color: {badge_color}; color: white; border-radius: 8px; font-size: 9px; font-weight: bold;")
-        return box
-
-    def create_gradient_kpi_card(self, title: str, value: str, subtitle: str, icon: str,
-                                 grad_start: str, grad_end: str, unit: str = "") -> QFrame:
-        card = QFrame()
-        card.setFixedHeight(100)
-        card.setStyleSheet(f"QFrame {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {grad_start}, stop:1 {grad_end}); border-radius: 12px; }}")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 10, 14, 10)
-        lay.setSpacing(4)
-
-        top_h = QHBoxLayout()
-        lbl_t = QLabel(title)
-        lbl_t.setStyleSheet("color: rgba(255, 255, 255, 0.9); font-size: 11px;")
-        lbl_ic = QLabel(icon)
-        lbl_ic.setFixedSize(28, 28)
-        lbl_ic.setAlignment(Qt.AlignCenter)
-        lbl_ic.setStyleSheet("background: rgba(255, 255, 255, 0.2); border-radius: 14px; color: white; font-size: 12px; font-weight: bold;")
-        top_h.addWidget(lbl_t)
-        top_h.addStretch()
-        top_h.addWidget(lbl_ic)
-        lay.addLayout(top_h)
-
-        val_h = QHBoxLayout()
-        lbl_v = QLabel(value)
-        lbl_v.setStyleSheet("color: #ffffff; font-size: 19px; font-weight: bold;")
-        val_h.addWidget(lbl_v)
-        if unit:
-            lbl_u = QLabel(unit)
-            lbl_u.setStyleSheet("color: rgba(255, 255, 255, 0.85); font-size: 10px; margin-top: 5px;")
-            val_h.addWidget(lbl_u)
-        val_h.addStretch()
-        lay.addLayout(val_h)
-
-        lbl_s = QLabel(subtitle)
-        lbl_s.setStyleSheet("color: rgba(255, 255, 255, 0.8); font-size: 9px;")
-        lay.addWidget(lbl_s)
-        return card
-
-    def build_revenue_chart_card(self) -> QFrame:
-        card = QFrame()
-        card.setStyleSheet("background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 12, 14, 12)
-
-        header = QHBoxLayout()
-        lbl_title = QLabel("نمودار درآمد و هزینه")
-        lbl_title.setStyleSheet("font-size: 13px; font-weight: bold; color: #0f172a;")
-        header.addWidget(lbl_title)
-        header.addStretch()
-
-        l_rev = QLabel("━ درآمد")
-        l_rev.setStyleSheet("color: #22c55e; font-size: 11px; font-weight: bold;")
-        l_exp = QLabel("━ هزینه")
-        l_exp.setStyleSheet("color: #ef4444; font-size: 11px; font-weight: bold; margin-right: 8px;")
-        header.addWidget(l_rev)
-        header.addWidget(l_exp)
-
-        cb = QComboBox()
-        cb.addItems(["۶ ماه اخیر", "سال جاری"])
-        cb.setStyleSheet("border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px 8px; font-size: 10px; background: white;")
-        header.addWidget(cb)
-        lay.addLayout(header)
-
-        unit_lbl = QLabel("میلیارد ریال")
-        unit_lbl.setStyleSheet("color: #94a3b8; font-size: 9px;")
-        lay.addWidget(unit_lbl)
-
-        chart = RevenueExpenseLineChart()
-        lay.addWidget(chart, stretch=1)
-        return card
-
-    def build_shipment_status_card(self) -> QFrame:
-        card = QFrame()
-        card.setStyleSheet("background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 12, 14, 10)
-
-        lbl_title = QLabel("وضعیت پرونده‌ها")
-        lbl_title.setStyleSheet("font-size: 13px; font-weight: bold; color: #0f172a;")
-        lay.addWidget(lbl_title)
-
-        body = QHBoxLayout()
-        donut_items = [
-            ("جدید", 214, "#38bdf8"),
-            ("در حال بررسی", 156, "#facc15"),
-            ("در حال اجرا", 412, "#f97316"),
-            ("در انتظار اسناد", 128, "#0284c7"),
-            ("در انتظار پرداخت", 98, "#a855f7"),
-            ("تکمیل شده", 184, "#22c55e"),
-            ("بسته شده", 56, "#b91c1c")
-        ]
-
-        chart = StatusDonutChart(donut_items, total_count=1248)
-        body.addWidget(chart, stretch=5)
-
-        v_legend = QVBoxLayout()
-        v_legend.setSpacing(4)
-        for label, val, color in donut_items:
-            row = QHBoxLayout()
-            dot = QLabel("■")
-            dot.setStyleSheet(f"color: {color}; font-size: 11px;")
-            l = QLabel(label)
-            l.setStyleSheet("color: #64748b; font-size: 10px;")
-            v = QLabel(str(val))
-            v.setStyleSheet("color: #0f172a; font-size: 11px; font-weight: bold;")
-            row.addWidget(dot)
-            row.addWidget(l)
-            row.addStretch()
-            row.addWidget(v)
-            v_legend.addLayout(row)
-
-        body.addLayout(v_legend, stretch=4)
-        lay.addLayout(body, stretch=1)
-
-        btn_more = QPushButton("مشاهده همه پرونده‌ها >")
-        btn_more.setStyleSheet("color: #0284c7; background: transparent; border: none; font-size: 11px; font-weight: bold;")
-        lay.addWidget(btn_more, alignment=Qt.AlignCenter)
-        return card
-
-    def build_activities_card(self) -> QFrame:
-        card = QFrame()
-        card.setStyleSheet("background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 12, 14, 10)
-        lay.setSpacing(8)
-
-        lbl_title = QLabel("آخرین فعالیت‌ها")
-        lbl_title.setStyleSheet("font-size: 13px; font-weight: bold; color: #0f172a;")
-        lay.addWidget(lbl_title)
-
-        acts = [
-            ("📁", "#0284c7", "پرونده جدید شماره ۱۴۰۳/۰۳/۲۸-۱۴۰۳ ایجاد شد", "۱۰:۱۵"),
-            ("🚚", "#f97316", "حمل جدید برای پرونده ۱۱۲۲ ثبت شد", "۲ ساعت قبل"),
-            ("📄", "#38bdf8", "فاکتور شماره ۱۴۰۳/۰۳/۲۵۶ صادر شد", "۳ ساعت قبل"),
-            ("💰", "#22c55e", "پرداخت به مبلغ ۲,۵۰۰,۰۰۰,۰۰۰ ریال ثبت شد", "۴ ساعت قبل"),
-            ("📍", "#a855f7", "موقعیت جدید برای حمل TRK-221 ثبت شد", "۵ ساعت قبل")
-        ]
-
-        for icon, col, desc, tm in acts:
-            row = QHBoxLayout()
-            ic_lbl = QLabel(icon)
-            ic_lbl.setStyleSheet(f"font-size: 13px; color: {col};")
-            d_lbl = QLabel(desc)
-            d_lbl.setStyleSheet("color: #334155; font-size: 10px;")
-            t_lbl = QLabel(tm)
-            t_lbl.setStyleSheet("color: #94a3b8; font-size: 9px;")
-            row.addWidget(ic_lbl)
-            row.addWidget(d_lbl)
-            row.addStretch()
-            row.addWidget(t_lbl)
-            lay.addLayout(row)
-
-        lay.addStretch()
-        btn_more = QPushButton("مشاهده همه فعالیت‌ها >")
-        btn_more.setStyleSheet("color: #0284c7; background: transparent; border: none; font-size: 11px; font-weight: bold;")
-        lay.addWidget(btn_more, alignment=Qt.AlignCenter)
-        return card
-
-    def build_alerts_widget(self) -> QFrame:
-        card = self.create_mini_panel_base("اعلان‌های مهم", "🔔", "مشاهده همه اعلان‌ها >")
-        lay = card.layout()
-        items = [
-            ("وظایف من", "۱۲", "#ef4444"),
-            ("اسناد در انتظار", "۷", "#f97316"),
-            ("پرداخت‌های معوق", "۵", "#dc2626"),
-            ("حمل‌های تاخیر دار", "۳", "#b91c1c")
-        ]
-        for title, count, bg in items:
-            row = QHBoxLayout()
-            t = QLabel(title)
-            t.setStyleSheet("color: #475569; font-size: 11px;")
-            b = QLabel(count)
-            b.setAlignment(Qt.AlignCenter)
-            b.setFixedSize(22, 18)
-            b.setStyleSheet(f"background: {bg}; color: white; border-radius: 9px; font-size: 10px; font-weight: bold;")
-            row.addWidget(t)
-            row.addStretch()
-            row.addWidget(b)
-            lay.insertLayout(lay.count() - 2, row)
-        return card
-
-    def build_treasury_widget(self) -> QFrame:
-        card = self.create_mini_panel_base("صندوق‌ها", "🏦", "مشاهده همه صندوق‌ها >")
-        lay = card.layout()
-        items = [
-            ("صندوق ریالی", "18,450,000,000"),
-            ("صندوق ارزی", "285,650 USD"),
-            ("صندوق یورو", "125,300 EUR"),
-            ("صندوق درهم", "92,150 AED")
-        ]
-        for title, val in items:
-            row = QHBoxLayout()
-            t = QLabel(title)
-            t.setStyleSheet("color: #475569; font-size: 11px;")
-            v = QLabel(val)
-            v.setStyleSheet("color: #0f172a; font-size: 11px; font-weight: bold;")
-            row.addWidget(t)
-            row.addStretch()
-            row.addWidget(v)
-            lay.insertLayout(lay.count() - 2, row)
-        return card
-
-    def build_docs_widget(self) -> QFrame:
-        card = self.create_mini_panel_base("وضعیت اسناد", "📄", "مشاهده همه اسناد >")
-        lay = card.layout()
-        items = [
-            ("اسناد کامل", "312", "#dcfce7", "#15803d"),
-            ("اسناد ناقص", "128", "#fef3c7", "#b45309"),
-            ("در انتظار دریافت", "85", "#e0f2fe", "#0369a1"),
-            ("منقضی شده", "12", "#fee2e2", "#b91c1c")
-        ]
-        for title, count, bg, fg in items:
-            row = QHBoxLayout()
-            t = QLabel(title)
-            t.setStyleSheet("color: #475569; font-size: 11px;")
-            b = QLabel(count)
-            b.setAlignment(Qt.AlignCenter)
-            b.setFixedSize(30, 18)
-            b.setStyleSheet(f"background: {bg}; color: {fg}; border-radius: 4px; font-size: 10px; font-weight: bold;")
-            row.addWidget(t)
-            row.addStretch()
-            row.addWidget(b)
-            lay.insertLayout(lay.count() - 2, row)
-        return card
-
-    def build_customs_widget(self) -> QFrame:
-        card = self.create_mini_panel_base("وضعیت ترخیص", "👮", "مشاهده همه اظهارنامه‌ها >")
-        lay = card.layout()
-        items = [
-            ("در حال ترخیص", "42", "#fef3c7", "#b45309"),
-            ("در انتظار مدارک", "18", "#fef3c7", "#b45309"),
-            ("ترخیص شده", "97", "#dcfce7", "#15803d"),
-            ("رد شده", "3", "#fee2e2", "#b91c1c")
-        ]
-        for title, count, bg, fg in items:
-            row = QHBoxLayout()
-            t = QLabel(title)
-            t.setStyleSheet("color: #475569; font-size: 11px;")
-            b = QLabel(count)
-            b.setAlignment(Qt.AlignCenter)
-            b.setFixedSize(26, 18)
-            b.setStyleSheet(f"background: {bg}; color: {fg}; border-radius: 4px; font-size: 10px; font-weight: bold;")
-            row.addWidget(t)
-            row.addStretch()
-            row.addWidget(b)
-            lay.insertLayout(lay.count() - 2, row)
-        return card
-
-    def build_shipments_widget(self) -> QFrame:
-        card = self.create_mini_panel_base("وضعیت حمل‌ها", "🚚", "مشاهده همه حمل‌ها >")
-        lay = card.layout()
-        items = [
-            ("حمل دریایی", "78", "#e0f2fe", "#0369a1"),
-            ("حمل در انتظار", "23", "#fef3c7", "#b45309"),
-            ("حمل تکمیل شده", "156", "#dcfce7", "#15803d"),
-            ("حمل لغو شده", "5", "#fee2e2", "#b91c1c")
-        ]
-        for title, count, bg, fg in items:
-            row = QHBoxLayout()
-            t = QLabel(title)
-            t.setStyleSheet("color: #475569; font-size: 11px;")
-            b = QLabel(count)
-            b.setAlignment(Qt.AlignCenter)
-            b.setFixedSize(28, 18)
-            b.setStyleSheet(f"background: {bg}; color: {fg}; border-radius: 4px; font-size: 10px; font-weight: bold;")
-            row.addWidget(t)
-            row.addStretch()
-            row.addWidget(b)
-            lay.insertLayout(lay.count() - 2, row)
-        return card
-
-    def create_mini_panel_base(self, title: str, icon: str, link_text: str) -> QFrame:
-        card = QFrame()
-        card.setStyleSheet("background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(12, 10, 12, 10)
-        lay.setSpacing(6)
-
-        th = QHBoxLayout()
-        t = QLabel(title)
-        t.setStyleSheet("font-size: 12px; font-weight: bold; color: #0f172a;")
-        ic = QLabel(icon)
-        th.addWidget(t)
-        th.addStretch()
-        th.addWidget(ic)
-        lay.addLayout(th)
-
-        lay.addStretch()
-        btn = QPushButton(link_text)
-        btn.setStyleSheet("color: #0284c7; background: transparent; border: none; font-size: 10px; font-weight: bold;")
-        lay.addWidget(btn, alignment=Qt.AlignCenter)
-        return card
-
-
-# نگاشت «کد ماژول ← مسیر ← نام کلاس» اکنون تنها در
-# src/presentation/module_registry.py تعریف می‌شود (رجیستری canonical).
-# فهرست قبلیِ ثابت ۲۱ از ۲۲ مسیر ناموجود داشت و باعث می‌شد هیچ ماژولی باز نشود.
-OFFICIAL_MODULES: list[tuple[str, str, str, str]] = [
-    (entry.code, entry.title, entry.module_path, entry.class_name)
-    for entry in (MAIN_MODULE, *MODULES)
-]
+        kpi_row = QHBoxLayout()
+        kpi_row.setSpacing(theme.spacing.md)
+        for metric in snapshot.metrics:
+            kpi_row.addWidget(
+                KpiCard(title=metric.label, value=metric.value, trend_text=metric.trend_text),
+                1,
+            )
+        self._content_layout.addLayout(kpi_row)
+
+        panels = QHBoxLayout()
+        panels.setSpacing(theme.spacing.md)
+
+        quick_access = QFrame()
+        quick_access.setObjectName("quickAccessPanel")
+        quick_access.setStyleSheet(
+            f"""
+            QFrame#quickAccessPanel {{
+                background-color: {palette.surface};
+                border: 1px solid {palette.border};
+                border-radius: {theme.radius.xl}px;
+            }}
+            QLabel#panelTitle {{
+                color: {palette.text_primary};
+                font-size: {theme.typography.subtitle}px;
+                font-weight: 700;
+            }}
+            """
+        )
+        quick_layout = QVBoxLayout(quick_access)
+        quick_layout.setContentsMargins(
+            theme.spacing.lg, theme.spacing.lg, theme.spacing.lg, theme.spacing.lg
+        )
+        quick_layout.setSpacing(theme.spacing.sm)
+
+        panel_title = QLabel("دسترسی سریع")
+        panel_title.setObjectName("panelTitle")
+        quick_layout.addWidget(panel_title)
+
+        for entry in MODULES[:6]:
+            button = QPushButton(f"{entry.code} — {entry.title}")
+            button.setLayoutDirection(Qt.RightToLeft)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setStyleSheet(
+                f"""
+                QPushButton {{
+                    text-align: right;
+                    padding: {theme.spacing.sm}px {theme.spacing.md}px;
+                    border: 1px solid {palette.border};
+                    border-radius: {theme.radius.md}px;
+                    color: {palette.text_primary};
+                    background-color: {palette.surface};
+                    font-size: {theme.typography.caption}px;
+                }}
+                QPushButton:hover {{
+                    border-color: {palette.sky_500};
+                    color: {palette.sky_600};
+                }}
+                """
+            )
+            button.clicked.connect(
+                lambda _checked=False, code=entry.code: self.navigate_requested.emit(code)
+            )
+            quick_layout.addWidget(button)
+
+        quick_layout.addStretch(1)
+        panels.addWidget(quick_access, 1)
+        self._content_layout.addLayout(panels)
 
 
 class SystemSidebar(QFrame):
+    """سایدبار راست‌چین ماژول‌های DG."""
+
     module_selected = Signal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setFixedWidth(280)
         self.setObjectName("systemSidebar")
+        self.setFixedWidth(280)
         self.setLayoutDirection(Qt.RightToLeft)
-        self.setStyleSheet("""
-            QFrame#systemSidebar {
-                background-color: #0b1a30;
+        self.buttons: dict[str, QPushButton] = {}
+        self._build()
+
+    def _build(self) -> None:
+        """ساخت دکمه‌های ماژول از رجیستری canonical."""
+        palette = theme.palette
+        self.setStyleSheet(
+            f"""
+            QFrame#systemSidebar {{
+                background-color: {palette.navy_900};
                 border: none;
-            }
-        """)
-        self.buttons: Dict[str, QPushButton] = {}
-        self.setup_ui()
-
-    def setup_ui(self):
-        vbox = QVBoxLayout(self)
-        vbox.setContentsMargins(12, 16, 12, 12)
-        vbox.setSpacing(6)
-
-        brand_box = QHBoxLayout()
-        brand_box.setSpacing(10)
-
-        logo_icon = QLabel("🌐")
-        logo_icon.setStyleSheet("font-size: 26px; color: #eab308; background: transparent;")
-
-        brand_text = QVBoxLayout()
-        brand_text.setSpacing(2)
-
-        b_title = QLabel("D.D.Vala")
-        b_title.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        b_title.setStyleSheet("color: #ffffff; font-size: 18px; font-weight: bold; letter-spacing: 1px; background: transparent;")
-
-        b_sub = QLabel("حمل و نقل بین‌المللی")
-        b_sub.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        b_sub.setStyleSheet("color: #94a3b8; font-size: 11px; background: transparent;")
-
-        brand_text.addWidget(b_title)
-        brand_text.addWidget(b_sub)
-
-        # چیدمان راست‌به‌چپ سربرگ برند
-        brand_box.addWidget(logo_icon)
-        brand_box.addLayout(brand_text)
-        brand_box.addStretch()
-
-        vbox.addLayout(brand_box)
-        vbox.addSpacing(10)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setLayoutDirection(Qt.RightToLeft)
-        scroll.setStyleSheet("""
-            QScrollArea { border: none; background: transparent; }
-            QWidget#qt_scrollarea_viewport { background: transparent; }
-            QScrollBar:vertical { width: 4px; background: transparent; }
-            QScrollBar::handle:vertical { background: #334155; border-radius: 2px; }
-        """)
+            }}
+            """
+        )
 
         container = QWidget()
         container.setLayoutDirection(Qt.RightToLeft)
         container.setStyleSheet("background: transparent;")
 
-        c_layout = QVBoxLayout(container)
-        c_layout.setContentsMargins(0, 0, 0, 0)
-        c_layout.setSpacing(3)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
 
         for entry in (MAIN_MODULE, *MODULES):
-            code = entry.code
-            btn = QPushButton(entry.title)
-            btn.setCheckable(True)
-            btn.setLayoutDirection(Qt.RightToLeft)
-            btn.setCursor(Qt.PointingHandCursor)
-            btn.setStyleSheet("""
-                QPushButton {
+            button = QPushButton(entry.title)
+            button.setCheckable(True)
+            button.setLayoutDirection(Qt.RightToLeft)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setStyleSheet(
+                f"""
+                QPushButton {{
                     background-color: transparent;
-                    color: #ffffff;
+                    color: {palette.text_inverse};
                     text-align: right;
                     padding-right: 16px;
                     padding-left: 10px;
                     padding-top: 9px;
                     padding-bottom: 9px;
-                    border-radius: 8px;
-                    font-size: 13px;
+                    border-radius: {theme.radius.md}px;
+                    font-size: {theme.typography.body}px;
                     font-weight: 500;
                     border: none;
-                }
-                QPushButton:hover {
-                    background-color: #1e293b;
-                    color: #ffffff;
-                }
-                QPushButton:checked {
-                    background-color: #0284c7;
-                    color: #ffffff;
+                }}
+                QPushButton:hover {{
+                    background-color: {palette.slate_800};
+                    color: {palette.text_inverse};
+                }}
+                QPushButton:checked {{
+                    background-color: {palette.sky_600};
+                    color: {palette.text_inverse};
                     font-weight: bold;
-                }
-            """)
-            btn.clicked.connect(lambda checked=False, c=code: self.handle_click(c))
-            c_layout.addWidget(btn)
-            self.buttons[code] = btn
+                }}
+                """
+            )
+            button.clicked.connect(lambda _checked=False, code=entry.code: self.handle_click(code))
+            layout.addWidget(button)
+            self.buttons[entry.code] = button
 
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet(
+            f"""
+            QScrollArea {{ border: none; background-color: {palette.navy_900}; }}
+            QScrollBar:vertical {{ width: 6px; background: transparent; }}
+            QScrollBar::handle:vertical {{ background: {palette.slate_700}; border-radius: 3px; }}
+            """
+        )
         scroll.setWidget(container)
-        vbox.addWidget(scroll)
 
-        if "DG-MAIN" in self.buttons:
-            self.buttons["DG-MAIN"].setChecked(True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(scroll)
 
-    def handle_click(self, code: str):
-        for module_code, btn in self.buttons.items():
-            btn.setChecked(module_code == code)
+    def handle_click(self, code: str) -> None:
+        """فعال‌کردن دکمهٔ انتخاب‌شده و انتشار کد ماژول."""
+        for module_code, button in self.buttons.items():
+            button.setChecked(module_code == code)
         self.module_selected.emit(code)
 
 
 class MainWindow(QMainWindow):
-    """پنجرهٔ اصلی سامانه: سایدبار ۲۱ ماژول DG + ناحیهٔ نمایش ویو."""
+    """پنجرهٔ اصلی: سایدبار ۲۱ ماژول DG + ناحیهٔ نمایش ویو."""
 
-    def __init__(self, db_manager: Any = None, parent=None) -> None:
+    def __init__(self, db_manager: object | None = None, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("D.D.Vala ERP - سامانه جامع حمل و نقل بین‌المللی")
         self.setMinimumSize(1200, 720)
 
         self.db_manager = db_manager
         self.stacked_widget = QStackedWidget()
-        self.loaded_views: Dict[str, QWidget] = {}
+        self.loaded_views: dict[str, QWidget] = {}
 
-        self.setup_layout()
+        self._setup_layout()
 
-    def setup_layout(self):
+    def _setup_layout(self) -> None:
+        """چیدمان اصلی پنجره."""
+        palette = theme.palette
         central = QWidget()
         self.setCentralWidget(central)
-        central.setStyleSheet("background-color: #f0f4f9;")
+        central.setStyleSheet(f"background-color: {palette.app_background};")
 
         root_layout = QHBoxLayout(central)
         root_layout.setContentsMargins(0, 0, 0, 0)
@@ -679,14 +265,35 @@ class MainWindow(QMainWindow):
 
         scroll_area = QScrollArea()
         scroll_area.setWidgetResizable(True)
-        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll_area.setStyleSheet("QScrollArea { border: none; background-color: #f0f4f9; } QScrollBar:vertical { width: 6px; background: transparent; } QScrollBar::handle:vertical { background: #cbd5e1; border-radius: 3px; }")
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        scroll_area.setStyleSheet(
+            f"""
+            QScrollArea {{ border: none; background-color: {palette.app_background}; }}
+            QScrollBar:vertical {{ width: 6px; background: transparent; }}
+            QScrollBar::handle:vertical {{ background: {palette.slate_300}; border-radius: 3px; }}
+            """
+        )
         scroll_area.setWidget(self.stacked_widget)
         root_layout.addWidget(scroll_area, stretch=1)
 
-        dashboard = ExecutiveDashboardView()
+        dashboard = ExecutiveDashboardView(metrics_provider=self._build_metrics_provider())
+        dashboard.navigate_requested.connect(self.navigate_to_module)
         self.stacked_widget.addWidget(dashboard)
-        self.loaded_views["DG-MAIN"] = dashboard
+        self.loaded_views[MAIN_MODULE.code] = dashboard
+
+    def _build_metrics_provider(self):
+        """ساخت ارائه‌دهندهٔ دادهٔ داشبورد (در صورت امکان)."""
+        try:
+            from src.infrastructure.analytics.dashboard_query_service import (
+                DashboardQueryService,
+            )
+            from src.infrastructure.database.session import sync_engine
+
+            return DashboardQueryService(engine_factory=lambda: sync_engine)
+        except Exception as exc:  # noqa: BLE001 - نبود DB نباید مانع باز شدن برنامه شود
+            logger.warning("ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست: %s", exc)
+            return None
 
     def navigate_to_module(self, code: str) -> None:
         """بارگذاری و نمایش ماژول انتخاب‌شده.
@@ -704,8 +311,8 @@ class MainWindow(QMainWindow):
             return
 
         try:
-            view_cls = load_view_class(entry)
-            loaded_widget = view_cls()
+            view_class = load_view_class(entry)
+            loaded_widget = view_class()
         except Exception as exc:  # noqa: BLE001 - خطا باید به کاربر نمایش داده شود
             loaded_widget = ModuleLoadErrorView(entry.code, entry.title, exc)
 
@@ -713,3 +320,13 @@ class MainWindow(QMainWindow):
         self.loaded_views[code] = loaded_widget
         self.stacked_widget.setCurrentWidget(loaded_widget)
 
+
+if __name__ == "__main__":  # pragma: no cover
+    import sys
+
+    from PySide6.QtWidgets import QApplication
+
+    application = QApplication(sys.argv)
+    window = MainWindow()
+    window.showMaximized()
+    sys.exit(application.exec())

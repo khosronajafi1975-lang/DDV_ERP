@@ -1,4 +1,3 @@
-﻿# -*- coding: utf-8 -*-
 """D.D.Vala ERP — نقطهٔ ورود انحصاری سامانه.
 
 این ماژول تنها نقطهٔ ورود اجرایی برنامه است. پیش از این، سه ورودی رقیب
@@ -20,20 +19,19 @@ import logging
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Optional
 
 # اطمینان از قرار گرفتن ریشه پروژه در sys.path (اجرای مستقیم ``python src/main.py``)
 BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QFont  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from config.logging import logging_config
-from src.presentation.main_window import MainWindow
-from src.presentation.styles import resolve_ui_font
+from config.logging import logging_config  # noqa: E402
+from src.presentation.main_window import MainWindow  # noqa: E402
+from src.presentation.styles import resolve_ui_font  # noqa: E402
 
 logger = logging.getLogger("DDV_ERP.Main")
 
@@ -77,7 +75,7 @@ def setup_logging() -> None:
             root.warning("امکان فعال‌سازی لاگ فایل وجود ندارد: %s", exc)
 
 
-def init_database() -> Optional[object]:
+def init_database() -> object | None:
     """راه‌اندازی زیرساخت پایگاه داده.
 
     هرگز جدولی به‌صورت خودسرانه ساخته نمی‌شود (قانون R1): اسکیما در اختیار
@@ -103,7 +101,7 @@ def init_database() -> Optional[object]:
     return db_manager
 
 
-def build_application(argv: list[str] | None = None) -> tuple[QApplication, MainWindow, Optional[object]]:
+def build_application(argv: list[str] | None = None) -> tuple[QApplication, MainWindow, object | None]:
     """ساخت ``QApplication``، پنجرهٔ اصلی و مدیر پایگاه داده."""
     app = QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName("DDV ERP")

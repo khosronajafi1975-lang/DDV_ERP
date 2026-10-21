@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Application Level Settings - DDV ERP."""
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ class ApplicationConfig(BaseSettings):
     request_timeout_seconds: int = Field(default=30)
 
     @model_validator(mode="after")
-    def _guard_secret_key(self) -> "ApplicationConfig":
+    def _guard_secret_key(self) -> ApplicationConfig:
         """کلید امضای نشست در محیط عملیاتی باید صریحاً تنظیم شده باشد.
 
         در محیط توسعه، اگر کلیدی داده نشده باشد، یک کلید موقت و تصادفی
@@ -53,8 +52,7 @@ class ApplicationConfig(BaseSettings):
 
         if get_environment().is_production:
             raise MissingConfigurationError(
-                "DDV_APP_SECRET_KEY در محیط عملیاتی الزامی است. "
-                "بدون آن، سامانه اجرا نمی‌شود."
+                "DDV_APP_SECRET_KEY در محیط عملیاتی الزامی است. بدون آن، سامانه اجرا نمی‌شود."
             )
 
         self.secret_key = secrets.token_urlsafe(48)

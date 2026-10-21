@@ -1,4 +1,3 @@
-﻿# -*- coding: utf-8 -*-
 """Database configuration module for DDV ERP.
 
 Provides environment-aware database configuration with strict safety
@@ -11,7 +10,7 @@ from __future__ import annotations
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from config.environment import DB_NAME_BY_ENVIRONMENT, EnvironmentType, get_environment
+from config.environment import DB_NAME_BY_ENVIRONMENT, EnvironmentType
 from config.exceptions import InvalidConfigurationValueError
 
 __all__ = ["DatabaseConfig", "db_config", "database_config"]

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """بستهٔ استایل و توکن‌های طراحی لایهٔ Presentation."""
 
 from __future__ import annotations

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """نمایش خطای بارگذاری ماژول.
 
 پیش از این، خطای بارگذاری ماژول در ``src/presentation/main_window.py`` با یک
@@ -12,7 +11,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 logger = logging.getLogger("DDV_ERP.Presentation.ErrorView")
 
@@ -78,7 +77,7 @@ class ErrorView(QFrame):
             layout.addWidget(detail_label)
 
     @staticmethod
-    def create(title: str, message: str, detail: str = "") -> "ErrorView":
+    def create(title: str, message: str, detail: str = "") -> ErrorView:
         """ساخت و ثبت یک نمای خطا در لاگ."""
         logger.error("%s | %s | %s", title, message, detail)
         return ErrorView(title, message, detail)

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Security configuration - DDV ERP."""
 
 from __future__ import annotations
@@ -34,12 +33,10 @@ class SecurityConfig(BaseSettings):
     ssl_required: bool = False
 
     @model_validator(mode="after")
-    def _guard_wildcard_hosts(self) -> "SecurityConfig":
+    def _guard_wildcard_hosts(self) -> SecurityConfig:
         """در محیط عملیاتی، میزبان همه‌کاره (``*``) مجاز نیست."""
         if get_environment().is_production and "*" in self.allowed_hosts:
-            raise InvalidConfigurationValueError(
-                "DDV_SEC_ALLOWED_HOSTS نباید شامل '*' باشد در محیط عملیاتی."
-            )
+            raise InvalidConfigurationValueError("DDV_SEC_ALLOWED_HOSTS نباید شامل '*' باشد در محیط عملیاتی.")
         return self
 
 
