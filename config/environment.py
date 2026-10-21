@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import os
-from enum import Enum
+from enum import StrEnum
 from typing import Final
 
 __all__ = [
@@ -21,7 +21,7 @@ __all__ = [
 ]
 
 
-class EnvironmentType(str, Enum):
+class EnvironmentType(StrEnum):
     """محیط‌های اجرایی پشتیبانی‌شده."""
 
     DEVELOPMENT = "dev"

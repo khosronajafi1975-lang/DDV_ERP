@@ -61,7 +61,11 @@ def setup_logging() -> None:
 
     if logging_config.log_to_file:
         try:
+            from config.paths import paths
+
             log_dir = Path(logging_config.log_dir)
+            if not log_dir.is_absolute():
+                log_dir = paths.root_dir / log_dir
             log_dir.mkdir(parents=True, exist_ok=True)
             file_handler = RotatingFileHandler(
                 log_dir / logging_config.log_filename,

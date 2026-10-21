@@ -45,7 +45,7 @@ APP_NAME = "AI Project Exporter"
 APP_VERSION = "1.0.0"
 SCHEMA_VERSION = "1"
 CONFIG_NAME = ".project_exporter.json"
-SELF_RELS = {"project_exporter.py", CONFIG_NAME}
+SELF_RELS = {"project_exporter.py", "tools/project_exporter.py", CONFIG_NAME}
 CHARS_PER_TOKEN = 3.5          # تخمین؛ برای متن فارسی/کد مختلط محافظه‌کارانه است
 FILE_OVERHEAD = 520            # تخمین سربار تگ‌ها برای هر فایل (کاراکتر)
 PART_OVERHEAD = 2400           # تخمین سربار هدر هر قطعه
@@ -1685,7 +1685,7 @@ def main(argv=None) -> int:
     except Exception:
         pass
     ap = argparse.ArgumentParser(description=f"{APP_NAME} {APP_VERSION}")
-    ap.add_argument("--root", help="ریشه‌ی پروژه (پیش‌فرض: پوشه‌ی همین فایل)")
+    ap.add_argument("--root", help="ریشه‌ی پروژه (پیش‌فرض: ریشه‌ی مخزن)")
     ap.add_argument("--format", choices=["xml", "md", "json", "txt", "rag", "files"], help="اجرای بدون GUI با این فرمت")
     ap.add_argument("--out", help="پوشه‌ی خروجی")
     ap.add_argument("--max-tokens", type=int, help="سقف توکن هر قطعه (0 = بدون تقسیم)")
@@ -1702,7 +1702,7 @@ def main(argv=None) -> int:
     ap.add_argument("--list", action="store_true", help="فقط درخت و آمار را چاپ کن")
     ap.add_argument("--cli", action="store_true", help="اجبار حالت خط فرمان")
     args = ap.parse_args(argv)
-    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent
+    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
     if args.format or args.list or args.cli:
         if not args.format and not args.list:
             args.format = "xml"
