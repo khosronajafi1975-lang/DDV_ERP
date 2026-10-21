@@ -1,24 +1,21 @@
 import sys
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QFrame, QScrollArea, QGridLayout, QPushButton, QLineEdit,
     QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox
 )
 
-class DG17SearchManagementDashboardView(QMainWindow):
-    def __init__(self):
-        super().__init__()
-        self.setWindowTitle("DDV ERP - مدیریت جستجوگرها (DG-17)")
-        self.resize(1400, 950)
+class DG17SearchManagementDashboardView(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
         self.setLayoutDirection(Qt.RightToLeft)
         
         self.init_ui()
         
     def init_ui(self):
-        central_widget = QWidget()
-        central_widget.setStyleSheet("background-color: #F8FAFC;")
-        main_layout = QVBoxLayout(central_widget)
+        self.setStyleSheet("background-color: #F8FAFC;")
+        main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(16, 16, 16, 16)
         main_layout.setSpacing(14)
         
@@ -156,7 +153,6 @@ class DG17SearchManagementDashboardView(QMainWindow):
         
         scroll.setWidget(content_widget)
         main_layout.addWidget(scroll)
-        self.setCentralWidget(central_widget)
 
     def build_categories_panel(self):
         panel = QFrame()
@@ -524,9 +520,3 @@ class DG17SearchManagementDashboardView(QMainWindow):
         more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
         layout.addWidget(more_btn)
         return panel
-
-if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = DG17SearchManagementDashboardView()
-    window.show()
-    sys.exit(app.exec())

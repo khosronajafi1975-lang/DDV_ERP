@@ -1,13 +1,35 @@
-PySide6>=6.6.0
-SQLAlchemy>=2.0.25
-alembic>=1.13.0
-psycopg2-binary>=2.9.9
-asyncpg>=0.29.0
-pydantic>=2.5.0
-pydantic-settings>=2.1.0
-fastapi>=0.109.0
-uvicorn>=0.27.0
-pytest>=8.0.0
-qtawesome>=1.3.0
-loguru>=0.7.2
-python-dotenv>=1.0.0
+# DDV ERP - runtime dependencies (pinned to compatible ranges).
+#
+# Dev/test tooling (pytest, pytest-cov, ruff, mypy) lives in the "dev" extra:
+#     pip install -e ".[dev]"
+#
+# NOTE on the async stack:
+#   src/infrastructure/database/session.py creates an async engine at import
+#   time (create_async_engine with the postgresql+asyncpg dialect).  That makes
+#   "greenlet" (shipped by the SQLAlchemy[asyncio] extra) and "asyncpg" genuine
+#   runtime requirements of the current code base.  They can be dropped together
+#   with the async engine in the P2-07 work order (single DatabaseManager).
+#
+# NOTE on python-dotenv:
+#   config/database.py, config/security.py, config/features.py and
+#   config/localization.py all use pydantic-settings with env_file=".env";
+#   pydantic-settings imports "dotenv" unconditionally, so python-dotenv is a
+#   hard runtime dependency and must stay in this file.
+
+# --- GUI toolkit -----------------------------------------------------------
+PySide6>=6.6,<7
+
+# --- Persistence / ORM ----------------------------------------------------
+SQLAlchemy[asyncio]>=2.0.25,<3.0
+alembic>=1.13,<2.0
+psycopg2-binary>=2.9.9,<3.0
+asyncpg>=0.29,<1.0
+
+# --- Configuration / validation -------------------------------------------
+pydantic>=2.5,<3.0
+pydantic-settings>=2.1,<3.0
+python-dotenv>=1.0,<2.0
+typing_extensions>=4.9,<5.0
+
+# --- AI inference ----------------------------------------------------------
+ollama>=0.3,<1.0

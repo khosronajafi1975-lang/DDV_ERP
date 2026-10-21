@@ -1,23 +1,20 @@
 import sys
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QFrame, QScrollArea, QGridLayout, QPushButton, QSizePolicy
 )
 
-class DG16NotificationsTasksDashboardView(QMainWindow):
-    def __init__(self):
-        super().__init__()
-        self.setWindowTitle("DDV ERP - مدیریت اعلان‌ها و وظایف (DG-16)")
-        self.resize(1300, 850)
+class DG16NotificationsTasksDashboardView(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
         self.setLayoutDirection(Qt.RightToLeft)
         
         self.init_ui()
         
     def init_ui(self):
-        central_widget = QWidget()
-        central_widget.setStyleSheet("background-color: #F8FAFC;")
-        main_layout = QVBoxLayout(central_widget)
+        self.setStyleSheet("background-color: #F8FAFC;")
+        main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(20, 20, 20, 20)
         main_layout.setSpacing(16)
         
@@ -147,7 +144,6 @@ class DG16NotificationsTasksDashboardView(QMainWindow):
         
         scroll.setWidget(content_widget)
         main_layout.addWidget(scroll)
-        self.setCentralWidget(central_widget)
         
     def create_card_container(self, title, footer_text, items, is_task=False, is_reminder=False, is_notification=False):
         frame = QFrame()
@@ -251,9 +247,3 @@ class DG16NotificationsTasksDashboardView(QMainWindow):
         layout.addWidget(footer_btn)
         
         return frame
-
-if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = DG16NotificationsTasksDashboardView()
-    window.show()
-    sys.exit(app.exec())

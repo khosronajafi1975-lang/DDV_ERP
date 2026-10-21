@@ -1,21 +1,20 @@
-﻿"""Database configuration module for DDV ERP.
+﻿# -*- coding: utf-8 -*-
+"""Database configuration module for DDV ERP.
 
 Provides environment-aware database configuration with strict safety
 checks preventing development environments from connecting to production
 databases.
 """
 
-from typing import Literal
+from __future__ import annotations
+
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-EnvironmentType = Literal["development", "staging", "production"]
+from config.environment import DB_NAME_BY_ENVIRONMENT, EnvironmentType, get_environment
+from config.exceptions import InvalidConfigurationValueError
 
-ENV_DATABASE_NAMES: dict[EnvironmentType, str] = {
-    "development": "ddvala_erp_dev",
-    "staging": "ddvala_erp_staging",
-    "production": "ddvala_erp_prod",
-}
+__all__ = ["DatabaseConfig", "db_config", "database_config"]
 
 
 class DatabaseConfig(BaseSettings):
@@ -25,12 +24,13 @@ class DatabaseConfig(BaseSettings):
         env_file=".env",
         env_prefix="DDV_DB_",
         env_file_encoding="utf-8",
+        case_sensitive=False,
         extra="ignore",
     )
 
     environment: EnvironmentType = Field(
-        default="development",
-        description="Target runtime environment: development | staging | production",
+        default=EnvironmentType.DEVELOPMENT,
+        description="Target runtime environment: dev | test | stage | prod",
     )
 
     host: str = Field(default="localhost", description="PostgreSQL host")
@@ -50,14 +50,22 @@ class DatabaseConfig(BaseSettings):
     echo: bool = Field(default=False, description="Echo SQL statements (debug)")
     echo_queries: bool = Field(default=False, description="Detailed query logging")
 
+    @field_validator("environment", mode="before")
+    @classmethod
+    def _coerce_environment(cls, value: object) -> EnvironmentType:
+        """پذیرش نام‌های قدیمی محیط (``development``/``production``/…)."""
+        if isinstance(value, EnvironmentType):
+            return value
+        return EnvironmentType.from_any(str(value) if value is not None else None)
+
     @field_validator("name", mode="after")
     @classmethod
-    def apply_default_database_name(cls, v: str, info) -> str:
+    def apply_default_database_name(cls, value: str, info) -> str:
         """Assign default database name if none was provided."""
-        if v and v.strip():
-            return v.strip()
-        env = info.data.get("environment", "development")
-        return ENV_DATABASE_NAMES.get(env, "ddvala_erp_dev")
+        if value and value.strip():
+            return value.strip()
+        environment = info.data.get("environment", EnvironmentType.DEVELOPMENT)
+        return DB_NAME_BY_ENVIRONMENT.get(environment, DB_NAME_BY_ENVIRONMENT[EnvironmentType.DEVELOPMENT])
 
     def model_post_init(self, __context) -> None:
         """Safety checks after initialization."""
@@ -66,13 +74,12 @@ class DatabaseConfig(BaseSettings):
     def _enforce_safety_guards(self) -> None:
         """Prevent development/staging environments from accidentally touching production DB."""
         db_lower = self.name.lower()
-        if self.environment in ("development", "staging"):
-            if "prod" in db_lower and self.environment != "production":
-                raise RuntimeError(
-                    f"[CRITICAL SAFETY GUARD] Environment is '{self.environment}' "
-                    f"but target database name '{self.name}' contains 'prod'. "
-                    f"Refusing to connect to prevent data corruption."
-                )
+        if not self.environment.is_production and "prod" in db_lower:
+            raise InvalidConfigurationValueError(
+                f"[CRITICAL SAFETY GUARD] Environment is '{self.environment.value}' "
+                f"but target database name '{self.name}' contains 'prod'. "
+                f"Refusing to connect to prevent data corruption."
+            )
 
     @property
     def sync_url(self) -> str:

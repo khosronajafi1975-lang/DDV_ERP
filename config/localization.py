@@ -1,3 +1,8 @@
+"""پیکربندی بومی‌سازی و قالب‌های نمایشی سامانه.
+
+این ماژول پیش از این تعریف شده بود ولی هیچ مصرفی نداشت؛ اکنون در
+``config/__init__.py`` منتشر شده و پایهٔ لایهٔ ترجمه است.
+"""
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class LocalizationConfig(BaseSettings):

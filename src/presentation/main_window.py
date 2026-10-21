@@ -6,6 +6,7 @@ D.D.Vala ERP - Main Window & Executive Dashboard
 """
 from __future__ import annotations
 
+import logging
 import sys
 from typing import Dict, Any, List, Tuple
 
@@ -16,6 +17,17 @@ from PySide6.QtWidgets import (
     QLabel, QPushButton, QFrame, QScrollArea, QStackedWidget,
     QLineEdit, QComboBox, QSizePolicy
 )
+
+from src.presentation.module_registry import (
+    MAIN_MODULE,
+    MODULES,
+    MODULE_BY_CODE,
+    ModuleEntry,
+    load_view_class,
+)
+from src.presentation.widgets import ModuleLoadErrorView
+
+logger = logging.getLogger("DDV_ERP.Presentation.MainWindow")
 
 
 class StatusDonutChart(QWidget):
@@ -515,29 +527,12 @@ class ExecutiveDashboardView(QWidget):
         return card
 
 
-OFFICIAL_MODULES = [
-    ("DG-MAIN", "داشبورد اصلی", "src.presentation.main_window", "ExecutiveDashboardView"),
-    ("DG01", "مدیریت پرونده‌ها", "src.modules.dg01_shipment_management.views.main_view", "ShipmentManagementView"),
-    ("DG02", "مدیریت ارتباط با مشتریان (CRM)", "src.modules.dg02_crm.views.customer_view", "CustomerView"),
-    ("DG03", "مدیریت شرکا و نمایندگان", "src.modules.dg03_partners.views.partner_view", "PartnerView"),
-    ("DG04", "مدیریت حمل‌ونقل", "src.modules.dg04_transport.views.transport_view", "TransportView"),
-    ("DG05", "مدیریت کالا", "src.modules.dg05_goods.views.goods_view", "GoodsView"),
-    ("DG06", "مدیریت ناوگان", "src.modules.dg06_fleet.views.fleet_view", "FleetView"),
-    ("DG07", "مدیریت رانندگان", "src.modules.dg07_drivers.views.driver_view", "DriverView"),
-    ("DG08", "مدیریت گمرک و ترخیص", "src.modules.dg08_customs.views.customs_view", "CustomsView"),
-    ("DG09", "مدیریت اسناد", "src.modules.dg09_documents.views.document_view", "DocumentView"),
-    ("DG10", "مدیریت مالی و حسابداری", "src.modules.dg10_finance.views.finance_view", "FinanceView"),
-    ("DG11", "مدیریت خزانه‌داری", "src.modules.dg11_treasury.views.treasury_view", "TreasuryView"),
-    ("DG12", "مدیریت بانک و ارز", "src.modules.dg12_banking.views.banking_view", "BankingView"),
-    ("DG13", "مدیریت رهگیری (Tracking)", "src.modules.dg13_reports.views.report_view", "ReportView"),
-    ("DG14", "مدیریت اعلان‌ها و وظایف", "src.modules.dg14_bi.views.bi_view", "BiView"),
-    ("DG15", "مدیریت گزارشات و BI", "src.modules.dg15_tracking.views.tracking_view", "TrackingView"),
-    ("DG16", "مدیریت تنظیمات سیستم", "src.modules.dg16_notifications.views.notification_view", "NotificationView"),
-    ("DG17", "مدیریت ارتباطات خارجی", "src.modules.dg17_search.views.search_view", "SearchView"),
-    ("DG18", "مدیریت پشتیبان‌گیری", "src.modules.dg18_permissions.views.permission_view", "PermissionView"),
-    ("DG19", "مدیریت دسترسی‌ها", "src.modules.dg19_settings.views.setting_view", "SettingView"),
-    ("DG20", "مدیریت جستجوگرها", "src.modules.dg20_integration.views.integration_view", "IntegrationView"),
-    ("DG21", "داشبورد فرماندهی", "src.modules.dg21_dashboard.views.dashboard_view", "DashboardManagementView"),
+# نگاشت «کد ماژول ← مسیر ← نام کلاس» اکنون تنها در
+# src/presentation/module_registry.py تعریف می‌شود (رجیستری canonical).
+# فهرست قبلیِ ثابت ۲۱ از ۲۲ مسیر ناموجود داشت و باعث می‌شد هیچ ماژولی باز نشود.
+OFFICIAL_MODULES: list[tuple[str, str, str, str]] = [
+    (entry.code, entry.title, entry.module_path, entry.class_name)
+    for entry in (MAIN_MODULE, *MODULES)
 ]
 
 
@@ -609,8 +604,9 @@ class SystemSidebar(QFrame):
         c_layout.setContentsMargins(0, 0, 0, 0)
         c_layout.setSpacing(3)
 
-        for code, title, _, _ in OFFICIAL_MODULES:
-            btn = QPushButton(title)
+        for entry in (MAIN_MODULE, *MODULES):
+            code = entry.code
+            btn = QPushButton(entry.title)
             btn.setCheckable(True)
             btn.setLayoutDirection(Qt.RightToLeft)
             btn.setCursor(Qt.PointingHandCursor)
@@ -655,11 +651,14 @@ class SystemSidebar(QFrame):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
-        super().__init__()
+    """پنجرهٔ اصلی سامانه: سایدبار ۲۱ ماژول DG + ناحیهٔ نمایش ویو."""
+
+    def __init__(self, db_manager: Any = None, parent=None) -> None:
+        super().__init__(parent)
         self.setWindowTitle("D.D.Vala ERP - سامانه جامع حمل و نقل بین‌المللی")
         self.setMinimumSize(1200, 720)
 
+        self.db_manager = db_manager
         self.stacked_widget = QStackedWidget()
         self.loaded_views: Dict[str, QWidget] = {}
 
@@ -689,33 +688,28 @@ class MainWindow(QMainWindow):
         self.stacked_widget.addWidget(dashboard)
         self.loaded_views["DG-MAIN"] = dashboard
 
-    def navigate_to_module(self, code: str):
-        if code == "DG-MAIN":
-            self.stacked_widget.setCurrentWidget(self.loaded_views["DG-MAIN"])
-            return
+    def navigate_to_module(self, code: str) -> None:
+        """بارگذاری و نمایش ماژول انتخاب‌شده.
 
+        خطا هرگز بلعیده نمی‌شود: در صورت شکست بارگذاری، یک نمای خطای صریح به
+        کاربر نشان داده می‌شود و استثنا به‌صورت کامل در لاگ ثبت می‌گردد.
+        """
         if code in self.loaded_views:
             self.stacked_widget.setCurrentWidget(self.loaded_views[code])
             return
 
-        target_info = next((m for m in OFFICIAL_MODULES if m[0] == code), None)
-        if not target_info:
+        entry = MODULE_BY_CODE.get(code)
+        if entry is None:
+            logger.error("کد ماژول ناشناخته دریافت شد: %s", code)
             return
 
-        _, title, module_path, class_name = target_info
         try:
-            mod = __import__(module_path, fromlist=[class_name])
-            view_cls = getattr(mod, class_name)
+            view_cls = load_view_class(entry)
             loaded_widget = view_cls()
-        except Exception:
-            loaded_widget = self.create_placeholder_view(code, title)
+        except Exception as exc:  # noqa: BLE001 - خطا باید به کاربر نمایش داده شود
+            loaded_widget = ModuleLoadErrorView(entry.code, entry.title, exc)
 
         self.stacked_widget.addWidget(loaded_widget)
         self.loaded_views[code] = loaded_widget
         self.stacked_widget.setCurrentWidget(loaded_widget)
-
-    def create_placeholder_view(self, code: str, title: str) -> QWidget:
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; margin: 30px;")
-        vbox
 

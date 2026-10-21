@@ -1,3 +1,4 @@
+"""اطلاعات نسخهٔ سامانه."""
 from typing import NamedTuple
 
 class VersionInfo(NamedTuple):

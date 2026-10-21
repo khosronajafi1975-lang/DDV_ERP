@@ -2,7 +2,7 @@ import sys
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QFrame, QScrollArea, QGridLayout, QPushButton,
     QComboBox, QTableWidget, QTableWidgetItem, QHeaderView
 )
@@ -90,19 +90,16 @@ class MiniWorldMapWidget(QFrame):
             painter.setPen(QPen(QColor("#FFFFFF"), 2))
             painter.drawEllipse(px, py, 11, 11)
 
-class DG20ForeignRelationsDashboardView(QMainWindow):
-    def __init__(self):
-        super().__init__()
-        self.setWindowTitle("DDV ERP - مدیریت ارتباطات خارجی (DG-20)")
-        self.resize(1450, 960)
+class DG20ForeignRelationsDashboardView(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
         self.setLayoutDirection(Qt.RightToLeft)
         
         self.init_ui()
         
     def init_ui(self):
-        central_widget = QWidget()
-        central_widget.setStyleSheet("background-color: #F8FAFC;")
-        main_layout = QVBoxLayout(central_widget)
+        self.setStyleSheet("background-color: #F8FAFC;")
+        main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(14, 14, 14, 14)
         main_layout.setSpacing(12)
         
@@ -135,7 +132,6 @@ class DG20ForeignRelationsDashboardView(QMainWindow):
         
         scroll.setWidget(content_widget)
         main_layout.addWidget(scroll)
-        self.setCentralWidget(central_widget)
 
     def build_header(self):
         header_frame = QFrame()
@@ -552,9 +548,3 @@ class DG20ForeignRelationsDashboardView(QMainWindow):
                 padding: 4px;
             }
         """)
-
-if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = DG20ForeignRelationsDashboardView()
-    window.show()
-    sys.exit(app.exec())

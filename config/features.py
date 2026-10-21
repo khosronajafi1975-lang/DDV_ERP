@@ -1,3 +1,8 @@
+"""پرچم‌های قابلیت (Feature Flags) سامانه.
+
+هر قابلیتی که در حال توسعه است باید پرچم داشته باشد تا امکان خاموش/روشن کردن
+کنترل‌شده وجود داشته باشد.
+"""
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class FeatureFlags(BaseSettings):
