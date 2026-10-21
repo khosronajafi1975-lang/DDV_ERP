@@ -1,249 +1,341 @@
-import sys
+"""DG16 — داشبورد مدیریت اعلان‌ها و وظایف.
+
+پس از فاز ۴ (P4-01..P4-07) این ویو:
+
+* کارت‌های KPI محلی حذف شده‌اند و از کارت مشترک
+  :class:`src.presentation.widgets.KpiCard` (به‌واسطهٔ
+  :meth:`src.presentation.dashboard_base.BaseDashboardView.build_kpi_row`) استفاده
+  می‌شود (قانون R9).
+* هیچ hex literal ندارد؛ همهٔ رنگ‌ها از ``theme.palette`` خوانده می‌شوند (قانون R7).
+* هیچ عدد ساختگی نمایش نمی‌دهد؛ فهرست وظایف/یادآوری‌ها/اعلان‌ها فقط از
+  ``DashboardQueryService`` پر می‌شود و در نبود داده حالت خالی
+  (:class:`EmptyState`) نشان داده می‌شود (قانون R5).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QFrame, QScrollArea, QGridLayout, QPushButton, QSizePolicy
+    QAbstractItemView,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLayout,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
-class DG16NotificationsTasksDashboardView(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setLayoutDirection(Qt.RightToLeft)
-        
-        self.init_ui()
-        
-    def init_ui(self):
-        self.setStyleSheet("background-color: #F8FAFC;")
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(20, 20, 20, 20)
-        main_layout.setSpacing(16)
-        
-        # Scroll Area for flexibility
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("border: none; background: transparent;")
-        
-        content_widget = QWidget()
-        content_layout = QVBoxLayout(content_widget)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(20)
-        
-        # 1. Header Section
-        header_frame = QFrame()
-        header_frame.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 12px;
-                padding: 16px;
-            }
-        """)
-        header_layout = QHBoxLayout(header_frame)
-        
-        title_layout = QVBoxLayout()
-        title_label = QLabel("مدیریت اعلان‌ها و وظایف - DG16")
-        title_label.setStyleSheet("font-size: 20px; font-weight: bold; color: #1E293B; border: none;")
-        
-        breadcrumb_label = QLabel("مدیریت اعلان‌ها و وظایف   <   خانه")
-        breadcrumb_label.setStyleSheet("font-size: 12px; color: #64748B; border: none;")
-        
-        title_layout.addWidget(title_label)
-        title_layout.addWidget(breadcrumb_label)
-        header_layout.addLayout(title_layout)
-        header_layout.addStretch()
-        
-        # Icon placeholder for header
-        icon_lbl = QLabel("🔔")
-        icon_lbl.setStyleSheet("font-size: 32px; background: #EEF2FF; padding: 10px; border-radius: 10px; border: none;")
-        header_layout.addWidget(icon_lbl)
-        
-        content_layout.addWidget(header_frame)
-        
-        # Subtitle description
-        desc_label = QLabel("مدیریت متمرکز اعلان‌های سیستم، یادآوری‌ها، وظایف و پیام‌های داخلی.")
-        desc_label.setStyleSheet("font-size: 13px; color: #475569; margin-bottom: 5px;")
-        content_layout.addWidget(desc_label)
-        
-        # 2. Top KPI Cards (5 Cards)
-        kpi_layout = QHBoxLayout()
-        kpi_layout.setSpacing(12)
-        
-        kpi_data = [
-            ("اعلان‌های جدید", "24", "جدید", "#3B82F6", "#EFF6FF"),
-            ("وظایف من", "18", "در انتظار", "#F59E0B", "#FEF3C7"),
-            ("یادآوری‌های امروز", "12", "موعد امروز", "#10B981", "#ECFDF5"),
-            ("پیام‌های داخلی", "7", "جدید", "#8B5CF6", "#F5F3FF"),
-            ("اطلاعیه‌های سیستمی", "5", "جدید", "#EC4899", "#FDF2F8")
-        ]
-        
-        for title, val, badge, color, bg in kpi_data:
-            card = QFrame()
-            card.setStyleSheet(f"""
-                QFrame {{
-                    background-color: #FFFFFF;
-                    border: 1px solid #E2E8F0;
-                    border-radius: 10px;
-                    padding: 12px;
-                }}
-            """)
-            card_layout = QVBoxLayout(card)
-            card_layout.setSpacing(6)
-            
-            t_lbl = QLabel(title)
-            t_lbl.setStyleSheet("font-size: 12px; color: #64748B; border: none;")
-            
-            mid_lay = QHBoxLayout()
-            v_lbl = QLabel(val)
-            v_lbl.setStyleSheet(f"font-size: 22px; font-weight: bold; color: {color}; border: none;")
-            
-            badge_lbl = QLabel(badge)
-            badge_lbl.setStyleSheet(f"font-size: 10px; background-color: {bg}; color: {color}; padding: 3px 8px; border-radius: 6px; border: none;")
-            
-            mid_lay.addWidget(v_lbl)
-            mid_lay.addStretch()
-            mid_lay.addWidget(badge_lbl)
-            
-            card_layout.addWidget(t_lbl)
-            card_layout.addLayout(mid_lay)
-            kpi_layout.addWidget(card)
-            
-        content_layout.addLayout(kpi_layout)
-        
-        # 3. Third Row (3 Columns: My Tasks, Reminders, System Notifications)
-        columns_layout = QHBoxLayout()
-        columns_layout.setSpacing(16)
-        
-        # Column 1: My Recent Tasks
-        col1 = self.create_card_container("وظایف اخیر من", "مشاهده همه وظایف <", [
-            ("بررسی پیش‌فاکتور شماره QT-1404-125", "1404/04/30", "بالا", "#FEE2E2", "#DC2626"),
-            ("تأیید پرداخت هزینه حمل قابل SH-1404-089", "1404/04/30", "متوسط", "#FEF3C7", "#D97706"),
-            ("ارسال اسناد به گمرک بندرعباس", "1404/04/19", "بالا", "#FEE2E2", "#DC2626"),
-            ("پیگیری رسیدن کانتینر MSKU-1234567", "1404/04/18", "پایین", "#ECFDF5", "#059669"),
-            ("تأیید فاکتور فروش INV-1404-196", "1404/04/18", "متوسط", "#FEF3C7", "#D97706")
-        ], is_task=True)
-        
-        # Column 2: Upcoming Reminders
-        col2 = self.create_card_container("یادآوری‌های آینده", "مشاهده همه یادآوری‌ها <", [
-            ("تمدید بیمه نامه ناوگان", "1404/04/25", "📅"),
-            ("تمدید مجوز ترانزیت", "1404/04/26", "📅"),
-            ("جلسه با مشتری شرکت الف", "1404/04/27", "📅")
-        ], is_reminder=True)
-        
-        # Column 3: System Notifications
-        col3 = self.create_card_container("اعلان‌های سیستم", "مشاهده همه اعلان‌ها <", [
-            ("به‌روزرسانی نرخ ارز", "1404/04/20 09:30", "🔔"),
-            ("تغییر وضعیت پرونده SH-1404-05", "1404/04/20 06:40", "🔔"),
-            ("اطلاعیه قطعی سامانه گمرک", "1404/04/19 17:15", "🔔")
-        ], is_notification=True)
-        
-        columns_layout.addWidget(col1, 1)
-        columns_layout.addWidget(col2, 1)
-        columns_layout.addWidget(col3, 1)
-        
-        content_layout.addLayout(columns_layout)
-        
-        scroll.setWidget(content_widget)
-        main_layout.addWidget(scroll)
-        
-    def create_card_container(self, title, footer_text, items, is_task=False, is_reminder=False, is_notification=False):
+from src.core.contracts.dashboard_metrics import (
+    NO_DATA_AVAILABLE,
+    DashboardMetricsProvider,
+    DashboardSnapshot,
+    MetricPoint,
+)
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
+
+logger = logging.getLogger("DDV_ERP.Presentation.DG16")
+
+__all__ = ["DG16NotificationsTasksDashboardView"]
+
+_TITLE = "مدیریت اعلان‌ها و وظایف — DG16"
+_SUBTITLE = "اعلان‌های سیستم، یادآوری‌ها، وظایف و پیام‌های داخلی"
+
+_ACCENTS: tuple[str, ...] = (
+    theme.palette.sky_600,
+    theme.palette.blue_600,
+    theme.palette.green_600,
+    theme.palette.amber_500,
+    theme.palette.red_600,
+    theme.palette.slate_600,
+)
+
+_PANEL_QSS = f"""
+QFrame#dg16Panel {{
+    background-color: {theme.palette.surface};
+    border: 1px solid {theme.palette.border};
+    border-radius: {theme.radius.lg}px;
+}}
+QLabel#panelHeading {{
+    color: {theme.palette.text_primary};
+    font-size: {theme.typography.body_large}px;
+    font-weight: 700;
+}}
+QLabel#panelCaption {{
+    color: {theme.palette.text_secondary};
+    font-size: {theme.typography.caption}px;
+}}
+"""
+
+_ROW_QSS = f"""
+QFrame#metricRow {{
+    background-color: {theme.palette.slate_50};
+    border: 1px solid {theme.palette.slate_200};
+    border-radius: {theme.radius.sm}px;
+}}
+QLabel#metricRowTitle {{
+    color: {theme.palette.text_secondary};
+    font-size: {theme.typography.caption}px;
+}}
+QLabel#metricRowValue {{
+    color: {theme.palette.text_primary};
+    font-size: {theme.typography.body}px;
+    font-weight: 700;
+}}
+"""
+
+_TABLE_QSS = f"""
+QTableWidget {{
+    background-color: transparent;
+    border: none;
+    gridline-color: {theme.palette.slate_200};
+    font-size: {theme.typography.body}px;
+    color: {theme.palette.text_primary};
+}}
+QHeaderView::section {{
+    background-color: {theme.palette.slate_50};
+    color: {theme.palette.text_secondary};
+    border: none;
+    border-bottom: 1px solid {theme.palette.border};
+    padding: {theme.spacing.xs}px;
+    font-weight: 700;
+}}
+QTableWidget::item {{
+    padding: {theme.spacing.xs}px;
+}}
+"""
+
+_BUTTON_QSS = f"""
+QPushButton {{
+    background-color: {theme.palette.sky_600};
+    color: {theme.palette.text_inverse};
+    border: none;
+    border-radius: {theme.radius.md}px;
+    padding: {theme.spacing.sm}px {theme.spacing.lg}px;
+    font-size: {theme.typography.body}px;
+    font-weight: 700;
+}}
+QPushButton:hover {{
+    background-color: {theme.palette.sky_700};
+}}
+"""
+
+
+def _default_metrics_provider() -> DashboardMetricsProvider:
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+    from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+    from src.infrastructure.database.engine import get_engine
+
+    return DashboardQueryService(get_engine)
+
+
+class DG16NotificationsTasksDashboardView(BaseDashboardView):
+    """داشبورد مدیریت اعلان‌ها و وظایف (DG16)."""
+
+    module_code = "DG16"
+
+    def __init__(
+        self,
+        metrics_provider: DashboardMetricsProvider | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(metrics_provider, parent)
+        if self._metrics_provider is None:
+            try:
+                self._metrics_provider = _default_metrics_provider()
+            except Exception as exc:  # noqa: BLE001 - نبود DB نباید UI را بشکند
+                logger.warning("ساخت ارائه‌دهندهٔ دادهٔ DG16 ناموفق بود: %s", exc)
+
+        self._kpi_layout: QVBoxLayout
+        self._tasks_layout: QVBoxLayout
+        self._reminders_layout: QVBoxLayout
+        self._notifications_layout: QVBoxLayout
+        self._build_ui()
+        self.refresh()
+
+    # ------------------------------------------------------------------
+    # ساخت رابط کاربری
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        """ساخت اسکلت داشبورد: سربرگ، شاخص‌ها و سه ستون محتوا."""
+        self._content_layout.addWidget(self._build_header_row())
+
+        kpi_area = QWidget()
+        self._kpi_layout = QVBoxLayout(kpi_area)
+        self._kpi_layout.setContentsMargins(0, 0, 0, 0)
+        self._kpi_layout.setSpacing(theme.spacing.sm)
+        self._content_layout.addWidget(kpi_area)
+
+        columns = QHBoxLayout()
+        columns.setSpacing(theme.spacing.lg)
+
+        tasks_frame, self._tasks_layout = self._build_panel("وظایف اخیر من")
+        columns.addWidget(tasks_frame, 1)
+
+        reminders_frame, self._reminders_layout = self._build_panel("یادآوری‌های آینده")
+        columns.addWidget(reminders_frame, 1)
+
+        notifications_frame, self._notifications_layout = self._build_panel("اعلان‌های سیستم")
+        columns.addWidget(notifications_frame, 1)
+
+        self._content_layout.addLayout(columns)
+        self._content_layout.addStretch(1)
+
+    def _build_header_row(self) -> QWidget:
+        """سربرگ استاندارد به‌همراه دکمهٔ نوسازی داده."""
+        container = QWidget()
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.md)
+        layout.addWidget(self.build_header(_TITLE, _SUBTITLE), 1)
+
+        refresh_button = QPushButton("نوسازی داده‌ها")
+        refresh_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh_button.setStyleSheet(_BUTTON_QSS)
+        refresh_button.clicked.connect(self.refresh)
+        layout.addWidget(refresh_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        return container
+
+    def _build_panel(self, title: str) -> tuple[QWidget, QVBoxLayout]:
+        """کارت بخش با بدنهٔ قابل‌پرکردن."""
         frame = QFrame()
-        frame.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 10px;
-            }
-        """)
+        frame.setObjectName("dg16Panel")
+        frame.setStyleSheet(_PANEL_QSS)
+
         layout = QVBoxLayout(frame)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
-        
-        # Header title inside card
-        t_lbl = QLabel(title)
-        t_lbl.setStyleSheet("font-size: 15px; font-weight: bold; color: #1E293B; border: none;")
-        layout.addWidget(t_lbl)
-        
-        sep = QFrame()
-        sep.setFrameShape(QFrame.HLine)
-        sep.setStyleSheet("background-color: #F1F5F9; border: none; max-height: 1px;")
-        layout.addWidget(sep)
-        
-        # Items list
-        for item in items:
-            item_box = QFrame()
-            item_box.setStyleSheet("background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px;")
-            ib_layout = QHBoxLayout(item_box)
-            ib_layout.setContentsMargins(8, 6, 8, 6)
-            
-            if is_task:
-                text, date, priority, bg_c, fg_c = item
-                lbl = QLabel(text)
-                lbl.setStyleSheet("font-size: 12px; color: #334155; border: none;")
-                ib_layout.addWidget(lbl)
-                ib_layout.addStretch()
-                
-                date_lbl = QLabel(date)
-                date_lbl.setStyleSheet("font-size: 11px; color: #64748B; border: none;")
-                ib_layout.addWidget(date_lbl)
-                
-                prio_lbl = QLabel(priority)
-                prio_lbl.setStyleSheet(f"font-size: 10px; background-color: {bg_c}; color: {fg_c}; padding: 2px 6px; border-radius: 4px; border: none;")
-                ib_layout.addWidget(prio_lbl)
-                
-            elif is_reminder:
-                text, date, icon = item
-                lbl_icon = QLabel(icon)
-                lbl_icon.setStyleSheet("font-size: 16px; border: none;")
-                ib_layout.addWidget(lbl_icon)
-                
-                text_layout = QVBoxLayout()
-                text_layout.setSpacing(2)
-                l1 = QLabel(text)
-                l1.setStyleSheet("font-size: 12px; font-weight: bold; color: #1E293B; border: none;")
-                l2 = QLabel(date)
-                l2.setStyleSheet("font-size: 11px; color: #64748B; border: none;")
-                text_layout.addWidget(l1)
-                text_layout.addWidget(l2)
-                ib_layout.addLayout(text_layout)
-                ib_layout.addStretch()
-                
-            elif is_notification:
-                text, time_str, icon = item
-                lbl_icon = QLabel(icon)
-                lbl_icon.setStyleSheet("font-size: 16px; border: none;")
-                ib_layout.addWidget(lbl_icon)
-                
-                text_layout = QVBoxLayout()
-                text_layout.setSpacing(2)
-                l1 = QLabel(text)
-                l1.setStyleSheet("font-size: 12px; font-weight: bold; color: #1E293B; border: none;")
-                l2 = QLabel(time_str)
-                l2.setStyleSheet("font-size: 11px; color: #64748B; border: none;")
-                text_layout.addWidget(l1)
-                text_layout.addWidget(l2)
-                ib_layout.addLayout(text_layout)
-                ib_layout.addStretch()
-                
-            layout.addWidget(item_box)
-            
-        layout.addStretch()
-        
-        # Footer link
-        footer_btn = QPushButton(footer_text)
-        footer_btn.setCursor(Qt.PointingHandCursor)
-        footer_btn.setStyleSheet("""
-            QPushButton {
-                background-color: transparent;
-                color: #2563EB;
-                border: none;
-                font-size: 12px;
-                font-weight: bold;
-                text-align: right;
-            }
-            QPushButton:hover {
-                color: #1D4ED8;
-            }
-        """)
-        layout.addWidget(footer_btn)
-        
-        return frame
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
+
+        heading = QLabel(title)
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+        return frame, layout
+
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh(self) -> None:
+        """دریافت دوبارهٔ snapshot و بازسازی بخش‌های داده‌محور."""
+        snapshot = self.load_snapshot()
+        self._apply_snapshot(snapshot)
+
+    def _apply_snapshot(self, snapshot: DashboardSnapshot | None) -> None:
+        """نمایش شاخص‌های واقعی یا حالت خالی."""
+        metrics: Sequence[MetricPoint] = ()
+        reason = NO_DATA_AVAILABLE
+        if snapshot is not None:
+            reason = snapshot.unavailable_reason or NO_DATA_AVAILABLE
+            if snapshot.has_data:
+                metrics = snapshot.metrics
+
+        self._clear_layout(self._kpi_layout)
+        if metrics:
+            row = self.build_kpi_row(metrics)
+            if isinstance(row, QWidget):
+                self._kpi_layout.addWidget(row)
+            else:
+                self._kpi_layout.addLayout(row)
+        else:
+            self._kpi_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._tasks_layout)
+        if metrics:
+            self._tasks_layout.addWidget(self._build_metrics_table(metrics))
+        else:
+            self._tasks_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._reminders_layout)
+        if metrics:
+            self._reminders_layout.addWidget(self._build_metric_list(metrics))
+        else:
+            self._reminders_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._notifications_layout)
+        if metrics:
+            self._notifications_layout.addWidget(self._build_metric_cards(metrics))
+        else:
+            self._notifications_layout.addWidget(self.build_empty_state(reason))
+
+    def _build_metric_list(self, metrics: Sequence[MetricPoint]) -> QWidget:
+        """فهرست سادهٔ «عنوان ← مقدار» از شاخص‌های snapshot."""
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.xs)
+
+        for metric in metrics:
+            row = QFrame()
+            row.setObjectName("metricRow")
+            row.setStyleSheet(_ROW_QSS)
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(theme.spacing.sm, theme.spacing.xs, theme.spacing.sm, theme.spacing.xs)
+            row_layout.setSpacing(theme.spacing.sm)
+
+            title_label = QLabel(metric.label)
+            title_label.setObjectName("metricRowTitle")
+            row_layout.addWidget(title_label, 1)
+
+            value_label = QLabel(f"{metric.value} {metric.unit}".strip())
+            value_label.setObjectName("metricRowValue")
+            row_layout.addWidget(value_label, 0, Qt.AlignmentFlag.AlignVCenter)
+
+            layout.addWidget(row)
+        layout.addStretch(1)
+        return container
+
+    def _build_metric_cards(self, metrics: Sequence[MetricPoint]) -> QWidget:
+        """کارت‌های کوتاه برای هر شاخص snapshot."""
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.xs)
+
+        for index, metric in enumerate(metrics):
+            card = SectionCard(
+                title=metric.label,
+                description=f"{metric.value} {metric.unit}".strip(),
+                accent=_ACCENTS[index % len(_ACCENTS)],
+            )
+            layout.addWidget(card)
+        layout.addStretch(1)
+        return container
+
+    def _build_metrics_table(self, metrics: Sequence[MetricPoint]) -> QTableWidget:
+        """جدول وظایف بر پایهٔ snapshot."""
+        headers = ("شاخص", "مقدار", "واحد")
+        table = QTableWidget(len(metrics), len(headers))
+        table.setHorizontalHeaderLabels(list(headers))
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setStyleSheet(_TABLE_QSS)
+
+        for row, metric in enumerate(metrics):
+            for column, text in enumerate((metric.label, metric.value, metric.unit or "—")):
+                item = QTableWidgetItem(text)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(row, column, item)
+        return table
+
+    # ------------------------------------------------------------------
+    # کمکی‌ها
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _clear_layout(layout: QLayout) -> None:
+        """حذف ویجت‌های قبلی از یک چیدمان."""
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+            elif item.layout() is not None:
+                DG16NotificationsTasksDashboardView._clear_layout(item.layout())

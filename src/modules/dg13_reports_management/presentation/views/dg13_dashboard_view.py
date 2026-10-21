@@ -1,480 +1,348 @@
-# -*- coding: utf-8 -*-
-"""
-D.D.Vala ERP - DG13: Reports Management Dashboard View
-طراحی کاملاً منطبق و دقیق با تصویر مرجع DG-13 (چیدمان راست‌چین RTL)
+"""DG13 — داشبورد مدیریت گزارشات.
+
+پس از فاز ۴ (P4-01..P4-07) این ویو:
+
+* هیچ ویجت تکراری تعریف نمی‌کند؛ کارت‌ها از :mod:`src.presentation.widgets`
+  و سربرگ/کارت KPI از :class:`src.presentation.dashboard_base.BaseDashboardView`
+  می‌آیند (قانون R9).
+* هیچ hex literal ندارد؛ همهٔ رنگ‌ها از ``theme.palette`` خوانده می‌شوند (قانون R7).
+* هیچ عدد ساختگی نمایش نمی‌دهد؛ همهٔ شاخص‌ها فقط از ``DashboardQueryService``
+  می‌آیند و در نبود داده، حالت خالی (:class:`EmptyState`) با دلیل اعلام‌شدهٔ
+  snapshot نشان داده می‌شود (قانون R5).
 """
 
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-    QGridLayout, QScrollArea, QTableWidget, QTableWidgetItem,
-    QHeaderView, QPushButton
-)
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLayout,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from src.core.contracts.dashboard_metrics import (
+    NO_DATA_AVAILABLE,
+    DashboardMetricsProvider,
+    DashboardSnapshot,
+    MetricPoint,
+)
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
+
+logger = logging.getLogger("DDV_ERP.Presentation.DG13")
+
+__all__ = ["DG13ReportsView", "ReportsDashboardView"]
+
+_TITLE = "مدیریت گزارش‌ها — DG13"
+_SUBTITLE = "طراحی، تولید و مدیریت گزارش‌های تحلیلی، مالی، عملیاتی و سفارشی"
+
+#: دسته‌بندی‌های گزارش — شرح ثابتِ قابلیت‌ها (بدون شمارشِ ساختگی).
+_REPORT_CATEGORIES: tuple[tuple[str, str, str], ...] = (
+    ("گزارش‌های مالی و حسابداری", "سود و زیان، مانده بدهکاران و گردش نقدی", "📑"),
+    ("گزارش‌های عملیاتی حمل و نقل", "عملکرد ناوگان، رانندگان و ترخیص", "🚛"),
+    ("گزارش‌های مشتریان و فروش", "سهم مشتریان، فروش و بازگشت مشتری", "👤"),
+    ("گزارش‌های گمرکی و ترخیص", "اظهارنامه، تاخیر ترخیص و هزینه‌های گمرکی", "⚙️"),
+    ("گزارش‌های ناوگان و رانندگان", "میانگین زمان حمل و وضعیت فنی", "🚚"),
+    ("گزارش‌های اسناد و مکاتبات", "چرخهٔ اسناد و بایگانی مکاتبات", "📄"),
+    ("گزارش‌های انبار و کالا", "موجودی، گردش و کنترل کالا", "📦"),
+    ("گزارش‌های مدیریتی و KPI", "شاخص‌های کلیدی عملکرد و روندها", "📊"),
+)
+
+#: ابزارهای گزارش — شرح ثابتِ قابلیت‌ها (بدون دادهٔ ساختگی).
+_REPORT_ACTIONS: tuple[tuple[str, str, str], ...] = (
+    ("دریافت گزارش‌ها", "دانلود گزارش‌های آماده", "📥"),
+    ("اشتراک‌گذاری", "ارسال و اشتراک گزارش", "🔗"),
+    ("خروجی گزارش‌ها", "قالب‌های مختلف خروجی", "📤"),
+    ("زمان‌بندی گزارش", "تعریف زمان‌بندی اجرا", "🕒"),
+    ("ویرایش گزارش", "ویرایش گزارش موجود", "✏️"),
+    ("گزارش سفارشی", "طراحی گزارش دلخواه", "📑"),
+    ("گزارش جدید", "ایجاد گزارش جدید", "➕"),
+)
+
+_ACCENTS: tuple[str, ...] = (
+    theme.palette.sky_600,
+    theme.palette.blue_600,
+    theme.palette.green_600,
+    theme.palette.amber_500,
+    theme.palette.red_600,
+    theme.palette.slate_600,
+)
+
+_PANEL_QSS = f"""
+QFrame#dg13Panel {{
+    background-color: {theme.palette.surface};
+    border: 1px solid {theme.palette.border};
+    border-radius: {theme.radius.lg}px;
+}}
+QLabel#panelHeading {{
+    color: {theme.palette.text_primary};
+    font-size: {theme.typography.body_large}px;
+    font-weight: 700;
+}}
+QLabel#panelCaption {{
+    color: {theme.palette.text_secondary};
+    font-size: {theme.typography.caption}px;
+}}
+"""
+
+_TABLE_QSS = f"""
+QTableWidget {{
+    background-color: transparent;
+    border: none;
+    gridline-color: {theme.palette.slate_200};
+    font-size: {theme.typography.body}px;
+    color: {theme.palette.text_primary};
+}}
+QHeaderView::section {{
+    background-color: {theme.palette.slate_50};
+    color: {theme.palette.text_secondary};
+    border: none;
+    border-bottom: 1px solid {theme.palette.border};
+    padding: {theme.spacing.xs}px;
+    font-weight: 700;
+}}
+QTableWidget::item {{
+    padding: {theme.spacing.xs}px;
+}}
+"""
+
+_BUTTON_QSS = f"""
+QPushButton {{
+    background-color: {theme.palette.sky_600};
+    color: {theme.palette.text_inverse};
+    border: none;
+    border-radius: {theme.radius.md}px;
+    padding: {theme.spacing.sm}px {theme.spacing.lg}px;
+    font-size: {theme.typography.body}px;
+    font-weight: 700;
+}}
+QPushButton:hover {{
+    background-color: {theme.palette.sky_700};
+}}
+"""
 
 
-class KpiMetricCard(QFrame):
-    """کارت‌های شاخص KPI بالای صفحه (۵ عدد)"""
-    def __init__(self, title: str, main_val: str, sub_val: str, icon_symbol: str, parent=None):
-        super().__init__(parent)
-        self.setFixedHeight(95)
-        self.setObjectName("kpiMetricCard")
+def _default_metrics_provider() -> DashboardMetricsProvider:
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+    from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+    from src.infrastructure.database.engine import get_engine
 
-        layout = QHBoxLayout(self)
-        layout.setDirection(QHBoxLayout.RightToLeft)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(10)
-
-        vbox = QVBoxLayout()
-        vbox.setSpacing(3)
-        vbox.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-
-        lbl_title = QLabel(title)
-        lbl_title.setAlignment(Qt.AlignRight)
-        lbl_title.setStyleSheet("font-size: 11px; color: #475569; font-weight: 600;")
-        vbox.addWidget(lbl_title)
-
-        lbl_val = QLabel(main_val)
-        lbl_val.setAlignment(Qt.AlignRight)
-        lbl_val.setStyleSheet("font-size: 16px; font-weight: 800; color: #0F172A;")
-        vbox.addWidget(lbl_val)
-
-        if sub_val:
-            lbl_sub = QLabel(sub_val)
-            lbl_sub.setAlignment(Qt.AlignRight)
-            lbl_sub.setStyleSheet("font-size: 11px; color: #64748B; font-weight: 600;")
-            vbox.addWidget(lbl_sub)
-
-        layout.addLayout(vbox, stretch=1)
-
-        lbl_icon = QLabel(icon_symbol)
-        lbl_icon.setFixedSize(40, 40)
-        lbl_icon.setAlignment(Qt.AlignCenter)
-        lbl_icon.setStyleSheet("""
-            background-color: #F8FAFC;
-            color: #2563EB;
-            font-size: 20px;
-            border-radius: 8px;
-            border: 1px solid #E2E8F0;
-        """)
-        layout.addWidget(lbl_icon)
-
-        self.setStyleSheet("""
-            #kpiMetricCard {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 12px;
-            }
-        """)
+    return DashboardQueryService(get_engine)
 
 
-class ActionBottomCard(QFrame):
-    """کارت‌های ابزار سریع پایین صفحه (۷ کارت)"""
-    def __init__(self, title: str, subtitle: str, icon_symbol: str, parent=None):
-        super().__init__(parent)
-        self.setFixedHeight(105)
-        self.setObjectName("actionBottomCard")
-        self.setCursor(Qt.PointingHandCursor)
+class DG13ReportsView(BaseDashboardView):
+    """داشبورد مدیریت گزارش‌ها (DG13)."""
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(4)
-        layout.setAlignment(Qt.AlignCenter)
+    module_code = "DG13"
 
-        lbl_icon = QLabel(icon_symbol)
-        lbl_icon.setAlignment(Qt.AlignCenter)
-        lbl_icon.setStyleSheet("font-size: 24px; color: #1D4ED8; background: transparent;")
-        layout.addWidget(lbl_icon)
+    def __init__(
+        self,
+        metrics_provider: DashboardMetricsProvider | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(metrics_provider, parent)
+        if self._metrics_provider is None:
+            try:
+                self._metrics_provider = _default_metrics_provider()
+            except Exception as exc:  # noqa: BLE001 - نبود DB نباید UI را بشکند
+                logger.warning("ساخت ارائه‌دهندهٔ دادهٔ DG13 ناموفق بود: %s", exc)
 
-        lbl_title = QLabel(title)
-        lbl_title.setAlignment(Qt.AlignCenter)
-        lbl_title.setStyleSheet("font-size: 12px; font-weight: 800; color: #0F172A; background: transparent;")
-        layout.addWidget(lbl_title)
+        self._kpi_layout: QVBoxLayout
+        self._reports_layout: QVBoxLayout
+        self._build_ui()
+        self.refresh()
 
-        lbl_sub = QLabel(subtitle)
-        lbl_sub.setAlignment(Qt.AlignCenter)
-        lbl_sub.setStyleSheet("font-size: 10px; color: #64748B; background: transparent;")
-        layout.addWidget(lbl_sub)
+    # ------------------------------------------------------------------
+    # ساخت رابط کاربری
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        """ساخت اسکلت داشبورد: سربرگ، شاخص‌ها، فهرست گزارش‌ها و ابزارها."""
+        self._content_layout.addWidget(self._build_header_row())
 
-        self.setStyleSheet("""
-            #actionBottomCard {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 10px;
-            }
-            #actionBottomCard:hover {
-                border: 1px solid #3B82F6;
-                background-color: #F8FAFC;
-            }
-        """)
+        kpi_area = QWidget()
+        self._kpi_layout = QVBoxLayout(kpi_area)
+        self._kpi_layout.setContentsMargins(0, 0, 0, 0)
+        self._kpi_layout.setSpacing(theme.spacing.sm)
+        self._content_layout.addWidget(kpi_area)
 
+        body = QHBoxLayout()
+        body.setSpacing(theme.spacing.lg)
 
-class DG13ReportsView(QWidget):
-    """ویو کامل داشبورد مدیریت گزارش‌ها DG-13"""
-    def __init__(self, db_manager=None, parent=None):
-        super().__init__(parent)
-        self.db_manager = db_manager
-        self.setLayoutDirection(Qt.RightToLeft)
-        self.init_ui()
+        reports_frame, self._reports_layout = self._build_reports_panel()
+        body.addWidget(reports_frame, 5)
 
-    def init_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        body.addWidget(self._build_categories_panel(), 3)
+        self._content_layout.addLayout(body)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setStyleSheet("background-color: #F8FAFC;")
+        self._content_layout.addWidget(self._build_actions_panel())
+        self._content_layout.addStretch(1)
 
-        content_widget = QWidget()
-        layout = QVBoxLayout(content_widget)
-        layout.setContentsMargins(28, 20, 28, 28)
-        layout.setSpacing(16)
+    def _build_header_row(self) -> QWidget:
+        """سربرگ استاندارد به‌همراه دکمهٔ نوسازی داده."""
+        container = QWidget()
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.md)
+        layout.addWidget(self.build_header(_TITLE, _SUBTITLE), 1)
 
-        # ==================== ۱. هدر و اعلان ====================
-        header_container = QWidget()
-        header_layout = QHBoxLayout(header_container)
-        header_layout.setDirection(QHBoxLayout.RightToLeft)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(20)
+        refresh_button = QPushButton("نوسازی داده‌ها")
+        refresh_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh_button.setStyleSheet(_BUTTON_QSS)
+        refresh_button.clicked.connect(self.refresh)
+        layout.addWidget(refresh_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        return container
 
-        # آیکون سمت راست هدر
-        icon_box = QFrame()
-        icon_box.setFixedSize(70, 70)
-        icon_box.setStyleSheet("""
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
-        """)
-        ib_layout = QVBoxLayout(icon_box)
-        ib_layout.setContentsMargins(0, 0, 0, 0)
-        lbl_report_icon = QLabel("📑📊")
-        lbl_report_icon.setAlignment(Qt.AlignCenter)
-        lbl_report_icon.setStyleSheet("font-size: 28px; color: #1D4ED8;")
-        ib_layout.addWidget(lbl_report_icon)
-        header_layout.addWidget(icon_box)
+    def _build_reports_panel(self) -> tuple[QWidget, QVBoxLayout]:
+        """کارت «فهرست گزارش‌ها» که محتوای آن از snapshot پر می‌شود."""
+        frame = QFrame()
+        frame.setObjectName("dg13Panel")
+        frame.setStyleSheet(_PANEL_QSS)
 
-        # عناوین وسط هدر
-        center_vbox = QVBoxLayout()
-        center_vbox.setSpacing(4)
-        center_vbox.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
 
-        lbl_title = QLabel("مدیریت گزارش‌ها - DG13")
-        lbl_title.setStyleSheet("font-size: 22px; font-weight: 800; color: #0F172A;")
+        heading = QLabel("فهرست گزارش‌ها")
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
 
-        lbl_nav = QLabel("داشبورد   ›   مدیریت گزارش‌ها   🏠")
-        lbl_nav.setStyleSheet("font-size: 11px; color: #64748B; font-weight: 600;")
+        caption = QLabel("شاخص‌های گزارش از پایگاه دادهٔ عملیاتی خوانده می‌شوند.")
+        caption.setObjectName("panelCaption")
+        layout.addWidget(caption)
+        return frame, layout
 
-        center_vbox.addWidget(lbl_title)
-        center_vbox.addWidget(lbl_nav)
+    def _build_categories_panel(self) -> QWidget:
+        """کارت دسته‌بندی گزارش‌ها (شرح ثابت، بدون شمارش ساختگی)."""
+        frame = QFrame()
+        frame.setObjectName("dg13Panel")
+        frame.setStyleSheet(_PANEL_QSS)
 
-        # نوار اعلان آبی اطلاعات
-        info_strip = QFrame()
-        info_strip.setStyleSheet("""
-            background-color: #EFF6FF;
-            border: 1px solid #BFDBFE;
-            border-radius: 8px;
-        """)
-        info_strip_layout = QHBoxLayout(info_strip)
-        info_strip_layout.setDirection(QHBoxLayout.RightToLeft)
-        info_strip_layout.setContentsMargins(12, 6, 12, 6)
-        info_strip_layout.setSpacing(8)
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
 
-        lbl_i = QLabel("ℹ️")
-        lbl_i.setStyleSheet("font-size: 14px; background: transparent;")
-        lbl_info_text = QLabel("طراحی، تولید و مدیریت گزارش‌های تحلیلی، مالی، عملیاتی، نظارتی و سفارشی در قالب‌های استاندارد.")
-        lbl_info_text.setStyleSheet("font-size: 11px; color: #1E3A8A; font-weight: 600; background: transparent;")
+        heading = QLabel("دسته‌بندی گزارش‌ها")
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
 
-        info_strip_layout.addWidget(lbl_i)
-        info_strip_layout.addWidget(lbl_info_text, stretch=1)
-        center_vbox.addWidget(info_strip)
+        grid = QGridLayout()
+        grid.setSpacing(theme.spacing.sm)
+        for index, (title, description, icon) in enumerate(_REPORT_CATEGORIES):
+            card = SectionCard(
+                title=title,
+                description=description,
+                icon=icon,
+                accent=_ACCENTS[index % len(_ACCENTS)],
+            )
+            grid.addWidget(card, index // 2, index % 2)
+        layout.addLayout(grid)
+        layout.addStretch(1)
+        return frame
 
-        header_layout.addLayout(center_vbox, stretch=1)
+    def _build_actions_panel(self) -> QWidget:
+        """نوار ابزارهای گزارش (بدون دکمه‌های بی‌اثر)."""
+        frame = QFrame()
+        frame.setObjectName("dg13Panel")
+        frame.setStyleSheet(_PANEL_QSS)
 
-        # بنر گرافیکی سیستم مانیتورینگ سمت چپ هدر
-        left_graphic = QFrame()
-        left_graphic.setFixedSize(270, 115)
-        left_graphic.setStyleSheet("""
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #EFF6FF, stop:1 #DBEAFE);
-            border: 1px solid #BFDBFE;
-            border-radius: 14px;
-        """)
-        lg_layout = QVBoxLayout(left_graphic)
-        lg_layout.setAlignment(Qt.AlignCenter)
-        lg_layout.setSpacing(4)
-        lg_icon = QLabel("🖥️ 📊 📈 📋")
-        lg_icon.setAlignment(Qt.AlignCenter)
-        lg_icon.setStyleSheet("font-size: 26px; background: transparent;")
-        lg_text = QLabel("BI & Advanced Analytics")
-        lg_text.setAlignment(Qt.AlignCenter)
-        lg_text.setStyleSheet("font-size: 11px; font-weight: 800; color: #1E40AF; background: transparent;")
-        lg_layout.addWidget(lg_icon)
-        lg_layout.addWidget(lg_text)
-        header_layout.addWidget(left_graphic)
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
 
-        layout.addWidget(header_container)
+        heading = QLabel("ابزارهای گزارش")
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
 
-        # ==================== ۲. کارت‌های KPI بالا (۵ کارت افقی) ====================
-        kpi_layout = QHBoxLayout()
-        kpi_layout.setDirection(QHBoxLayout.RightToLeft)
-        kpi_layout.setSpacing(12)
+        grid = QGridLayout()
+        grid.setSpacing(theme.spacing.sm)
+        for index, (title, description, icon) in enumerate(_REPORT_ACTIONS):
+            card = SectionCard(
+                title=title,
+                description=description,
+                icon=icon,
+                accent=_ACCENTS[index % len(_ACCENTS)],
+            )
+            grid.addWidget(card, index // 4, index % 4)
+        layout.addLayout(grid)
+        return frame
 
-        kpis = [
-            ("تعداد گزارش‌های اجرا شده", "22", "امروز", "📥"),
-            ("آخرین به‌روزرسانی داده‌ها", "1404/04/20", "10:15", "⌛"),
-            ("گزارش‌های زمان‌بندی شده", "34", "گزارش", "📅"),
-            ("گزارش‌های سفارشی", "48", "گزارش", "👤"),
-            ("گزارش‌های استاندارد", "126", "گزارش", "📋"),
-        ]
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh(self) -> None:
+        """دریافت دوبارهٔ snapshot و بازسازی بخش‌های داده‌محور."""
+        snapshot = self.load_snapshot()
+        self._apply_snapshot(snapshot)
 
-        for title, main_v, sub_v, icn in kpis:
-            card = KpiMetricCard(title, main_v, sub_v, icn)
-            kpi_layout.addWidget(card, stretch=1)
+    def _apply_snapshot(self, snapshot: DashboardSnapshot | None) -> None:
+        """نمایش شاخص‌های واقعی یا حالت خالی."""
+        metrics: Sequence[MetricPoint] = ()
+        reason = NO_DATA_AVAILABLE
+        if snapshot is not None:
+            reason = snapshot.unavailable_reason or NO_DATA_AVAILABLE
+            if snapshot.has_data:
+                metrics = snapshot.metrics
 
-        layout.addLayout(kpi_layout)
+        self._clear_layout(self._kpi_layout)
+        if metrics:
+            row = self.build_kpi_row(metrics)
+            if isinstance(row, QWidget):
+                self._kpi_layout.addWidget(row)
+            else:
+                self._kpi_layout.addLayout(row)
+        else:
+            self._kpi_layout.addWidget(self.build_empty_state(reason))
 
-        # ==================== ۳. بدنه اصلی ۳ ستونه ====================
-        body_layout = QHBoxLayout()
-        body_layout.setDirection(QHBoxLayout.RightToLeft)
-        body_layout.setSpacing(14)
+        self._clear_layout(self._reports_layout)
+        if metrics:
+            self._reports_layout.addWidget(self._build_metrics_table(metrics))
+        else:
+            self._reports_layout.addWidget(self.build_empty_state(reason))
 
-        # -------- ستون ۱ (راست): گزارش‌های زمان‌بندی شده --------
-        col_scheduled = QFrame()
-        col_scheduled.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px;")
-        cs_layout = QVBoxLayout(col_scheduled)
-        cs_layout.setContentsMargins(14, 14, 14, 14)
-        cs_layout.setSpacing(10)
-
-        # هدر ستون
-        cs_head = QHBoxLayout()
-        cs_head.setDirection(QHBoxLayout.RightToLeft)
-        lbl_cs_title = QLabel("گزارش‌های زمان‌بندی شده")
-        lbl_cs_title.setStyleSheet("font-size: 13px; font-weight: 800; color: #0F172A;")
-        lbl_cs_link = QLabel("مشاهده همه")
-        lbl_cs_link.setStyleSheet("font-size: 11px; color: #2563EB; font-weight: 700; cursor: pointer;")
-        cs_head.addWidget(lbl_cs_title)
-        cs_head.addStretch()
-        cs_head.addWidget(lbl_cs_link)
-        cs_layout.addLayout(cs_head)
-
-        # لیست ۴ تایی زمان‌بندی
-        scheduled_items = [
-            ("گزارش سود و زیان ماهانه", "ماهیانه - روز ۵ هر ماه", "PDF"),
-            ("گزارش عملکرد ناوگان", "هفتگی - روزهای شنبه", "Excel"),
-            ("گزارش بدهکاران و بستانکاران", "ماهیانه - روز ۱۰ هر ماه", "PDF"),
-            ("گزارش ترخیص در جریان", "روزانه - ساعت ۰۸:۰۰", "Excel"),
-        ]
-
-        for tit, timing, badge in scheduled_items:
-            item_frame = QFrame()
-            item_frame.setStyleSheet("background-color: #F8FAFC; border: 1px solid #F1F5F9; border-radius: 8px;")
-            if_layout = QHBoxLayout(item_frame)
-            if_layout.setDirection(QHBoxLayout.RightToLeft)
-            if_layout.setContentsMargins(8, 8, 8, 8)
-            if_layout.setSpacing(8)
-
-            icon_sch = QLabel("📅")
-            icon_sch.setFixedSize(30, 30)
-            icon_sch.setAlignment(Qt.AlignCenter)
-            icon_sch.setStyleSheet("font-size: 16px; background-color: #EFF6FF; border-radius: 6px;")
-
-            t_vbox = QVBoxLayout()
-            t_vbox.setSpacing(2)
-            l_t = QLabel(tit)
-            l_t.setStyleSheet("font-size: 11px; font-weight: 700; color: #0F172A;")
-            l_tm = QLabel(timing)
-            l_tm.setStyleSheet("font-size: 10px; color: #64748B;")
-            t_vbox.addWidget(l_t)
-            t_vbox.addWidget(l_tm)
-
-            badge_lbl = QLabel(badge)
-            b_bg = "#FEE2E2" if badge == "PDF" else "#DCFCE7"
-            b_fg = "#DC2626" if badge == "PDF" else "#16A34A"
-            badge_lbl.setStyleSheet(f"background-color: {b_bg}; color: {b_fg}; font-size: 9px; font-weight: 800; border-radius: 4px; padding: 2px 6px;")
-
-            if_layout.addWidget(icon_sch)
-            if_layout.addLayout(t_vbox, stretch=1)
-            if_layout.addWidget(badge_lbl)
-            cs_layout.addWidget(item_frame)
-
-        cs_layout.addStretch()
-
-        # دکمه فوتر
-        btn_manage_sched = QLabel("⚙️  مدیریت زمان‌بندی گزارش‌ها")
-        btn_manage_sched.setAlignment(Qt.AlignCenter)
-        btn_manage_sched.setStyleSheet("font-size: 11px; font-weight: 700; color: #2563EB; padding: 6px;")
-        cs_layout.addWidget(btn_manage_sched)
-
-        body_layout.addWidget(col_scheduled, stretch=3)
-
-        # -------- ستون ۲ (وسط): آخرین گزارش‌های اجرا شده --------
-        col_recent = QFrame()
-        col_recent.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px;")
-        cr_layout = QVBoxLayout(col_recent)
-        cr_layout.setContentsMargins(14, 14, 14, 14)
-        cr_layout.setSpacing(10)
-
-        lbl_cr_title = QLabel("آخرین گزارش‌های اجرا شده")
-        lbl_cr_title.setAlignment(Qt.AlignCenter)
-        lbl_cr_title.setStyleSheet("font-size: 13px; font-weight: 800; color: #0F172A;")
-        cr_layout.addWidget(lbl_cr_title)
-
-        # جدول گزارش‌ها
-        table = QTableWidget(5, 5)
-        table.setHorizontalHeaderLabels(["وضعیت", "تاریخ اجرا", "نحوه اجرا", "دسته‌بندی", "عنوان گزارش"])
+    def _build_metrics_table(self, metrics: Sequence[MetricPoint]) -> QTableWidget:
+        """جدول شاخص‌های گزارش بر پایهٔ snapshot."""
+        headers = ("شاخص", "مقدار", "واحد")
+        table = QTableWidget(len(metrics), len(headers))
+        table.setHorizontalHeaderLabels(list(headers))
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         table.verticalHeader().setVisible(False)
-        table.setFrameShape(QFrame.NoFrame)
-        table.setShowGrid(False)
-        table.setStyleSheet("""
-            QTableWidget {
-                background-color: transparent;
-                border: none;
-                font-size: 11px;
-            }
-            QHeaderView::section {
-                background-color: #F8FAFC;
-                color: #64748B;
-                font-weight: 700;
-                font-size: 11px;
-                border: none;
-                border-bottom: 1px solid #E2E8F0;
-                padding: 6px;
-            }
-            QTableWidget::item {
-                border-bottom: 1px solid #F1F5F9;
-                padding: 6px;
-            }
-        """)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setStyleSheet(_TABLE_QSS)
 
-        recent_data = [
-            ("سود و زیان شرکت (ماهانه)", "مالی", "PDF", "خروجی PDF", "1404/04/20 10:15"),
-            ("گزارش عملکرد حمل و نقل", "عملیاتی", "Excel", "خروجی Excel", "1404/04/20 09:45"),
-            ("موجودی کالا در انبارها", "انبار و کالا", "Online", "نمایش آنلاین", "1404/04/20 09:30"),
-            ("گزارش فاکتورهای فروش", "مالی", "PDF", "خروجی PDF", "1404/04/20 08:50"),
-            ("گزارش ترخیص پایان یافته", "گمرکی", "Excel", "خروجی Excel", "1404/04/20 08:20"),
-        ]
+        for row, metric in enumerate(metrics):
+            for column, text in enumerate((metric.label, metric.value, metric.unit or "—")):
+                item = QTableWidgetItem(text)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(row, column, item)
+        return table
 
-        for r, (tit, cat, m_type, m_txt, dt) in enumerate(recent_data):
-            # عنوان گزارش
-            it_tit = QTableWidgetItem(tit)
-            it_tit.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            table.setItem(r, 4, it_tit)
-
-            # دسته‌بندی
-            it_cat = QTableWidgetItem(cat)
-            it_cat.setTextAlignment(Qt.AlignCenter)
-            table.setItem(r, 3, it_cat)
-
-            # نحوه اجرا
-            it_m = QTableWidgetItem(f"{'📕' if m_type=='PDF' else ('📗' if m_type=='Excel' else '👁️')} {m_txt}")
-            it_m.setTextAlignment(Qt.AlignCenter)
-            table.setItem(r, 2, it_m)
-
-            # تاریخ اجرا
-            it_dt = QTableWidgetItem(dt)
-            it_dt.setTextAlignment(Qt.AlignCenter)
-            table.setItem(r, 1, it_dt)
-
-            # وضعیت (تیک سبز)
-            it_st = QTableWidgetItem("🟢")
-            it_st.setTextAlignment(Qt.AlignCenter)
-            table.setItem(r, 0, it_st)
-
-        cr_layout.addWidget(table)
-
-        lbl_cr_more = QLabel("‹  مشاهده همه گزارش‌های اخیر")
-        lbl_cr_more.setAlignment(Qt.AlignCenter)
-        lbl_cr_more.setStyleSheet("font-size: 11px; font-weight: 700; color: #2563EB; padding: 6px;")
-        cr_layout.addWidget(lbl_cr_more)
-
-        body_layout.addWidget(col_recent, stretch=5)
-
-        # -------- ستون ۳ (چپ): دسته‌بندی گزارش‌ها --------
-        col_cats = QFrame()
-        col_cats.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px;")
-        cc_layout = QVBoxLayout(col_cats)
-        cc_layout.setContentsMargins(14, 14, 14, 14)
-        cc_layout.setSpacing(8)
-
-        lbl_cc_title = QLabel("دسته‌بندی گزارش‌ها")
-        lbl_cc_title.setAlignment(Qt.AlignCenter)
-        lbl_cc_title.setStyleSheet("font-size: 13px; font-weight: 800; color: #0F172A;")
-        cc_layout.addWidget(lbl_cc_title)
-
-        categories = [
-            ("گزارش‌های مالی و حسابداری", "28", "📑"),
-            ("گزارش‌های عملیاتی حمل و نقل", "32", "🚛"),
-            ("گزارش‌های مشتریان و فروش", "18", "👤"),
-            ("گزارش‌های گمرکی و ترخیص", "14", "⚙️"),
-            ("گزارش‌های ناوگان و رانندگان", "12", "🚚"),
-            ("گزارش‌های اسناد و مکاتبات", "10", "📄"),
-            ("گزارش‌های انبار و کالا", "6", "📦"),
-            ("گزارش‌های مدیریتی و KPI", "6", "📊"),
-        ]
-
-        for cat_name, cnt, icn in categories:
-            row = QHBoxLayout()
-            row.setDirection(QHBoxLayout.RightToLeft)
-            row.setSpacing(6)
-
-            lbl_cat_icon = QLabel(icn)
-            lbl_cat_icon.setStyleSheet("font-size: 14px;")
-
-            lbl_cat_name = QLabel(cat_name)
-            lbl_cat_name.setStyleSheet("font-size: 11px; font-weight: 600; color: #334155;")
-
-            lbl_cnt_badge = QLabel(cnt)
-            lbl_cnt_badge.setFixedSize(26, 20)
-            lbl_cnt_badge.setAlignment(Qt.AlignCenter)
-            lbl_cnt_badge.setStyleSheet("""
-                background-color: #EFF6FF;
-                color: #1D4ED8;
-                font-size: 10px;
-                font-weight: 800;
-                border-radius: 4px;
-            """)
-
-            row.addWidget(lbl_cat_icon)
-            row.addWidget(lbl_cat_name, stretch=1)
-            row.addWidget(lbl_cnt_badge)
-            cc_layout.addLayout(row)
-
-        cc_layout.addStretch()
-
-        lbl_cc_more = QLabel("‹  مشاهده همه دسته‌بندی‌ها")
-        lbl_cc_more.setAlignment(Qt.AlignCenter)
-        lbl_cc_more.setStyleSheet("font-size: 11px; font-weight: 700; color: #2563EB; padding: 6px;")
-        cc_layout.addWidget(lbl_cc_more)
-
-        body_layout.addWidget(col_cats, stretch=3)
-
-        layout.addLayout(body_layout)
-
-        # ==================== ۴. نوار ابزار پایین (۷ کارت اقدام) ====================
-        actions_layout = QHBoxLayout()
-        actions_layout.setDirection(QHBoxLayout.RightToLeft)
-        actions_layout.setSpacing(12)
-
-        actions_list = [
-            ("دریافت گزارش‌ها", "دانلود گزارش‌های آماده", "📥"),
-            ("اشتراک‌گذاری", "ارسال و اشتراک گزارش", "🔗"),
-            ("خروجی گزارش‌ها", "فرمت‌های مختلف خروجی", "📤"),
-            ("زمان‌بندی گزارش", "تعریف زمان‌بندی اجرا", "🕒"),
-            ("ویرایش گزارش", "ویرایش گزارش موجود", "✏️"),
-            ("گزارش سفارشی", "طراحی گزارش دلخواه", "📑"),
-            ("گزارش جدید", "ایجاد گزارش جدید", "➕"),
-        ]
-
-        for tit, sub, icn in actions_list:
-            card = ActionBottomCard(tit, sub, icn)
-            actions_layout.addWidget(card, stretch=1)
-
-        layout.addLayout(actions_layout)
-        layout.addStretch()
-
-        scroll.setWidget(content_widget)
-        main_layout.addWidget(scroll)
+    # ------------------------------------------------------------------
+    # کمکی‌ها
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _clear_layout(layout: QLayout) -> None:
+        """حذف ویجت‌های قبلی از یک چیدمان."""
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+            elif item.layout() is not None:
+                DG13ReportsView._clear_layout(item.layout())
 
 
 # نام مستعار استاندارد

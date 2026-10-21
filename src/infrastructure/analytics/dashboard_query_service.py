@@ -66,9 +66,7 @@ class DashboardQueryService:
                 return DashboardSnapshot(
                     module_code=module_code,
                     has_data=False,
-                    unavailable_reason=(
-                        "این ماژول در مرحلهٔ جاری، مدل دادهٔ عملیاتی ندارد."
-                    ),
+                    unavailable_reason=("این ماژول در مرحلهٔ جاری، مدل دادهٔ عملیاتی ندارد."),
                 )
             return builder(self, engine, available, module_code)
         except Exception as exc:  # noqa: BLE001 - خطای داده نباید UI را متوقف کند
@@ -146,8 +144,7 @@ class DashboardQueryService:
         month_start = (datetime.now(UTC) - timedelta(days=30)).isoformat()
         recent = self._scalar(
             engine,
-            'SELECT count(*) FROM "public"."crm_customers" '
-            f'WHERE "created_at" >= \'{month_start}\'',
+            f'SELECT count(*) FROM "public"."crm_customers" WHERE "created_at" >= \'{month_start}\'',
         )
 
         metrics = (
@@ -169,39 +166,48 @@ class DashboardQueryService:
         available: set[str],
         module_code: str,
     ) -> DashboardSnapshot:
-        """شاخص‌های ماژول پرونده‌های حمل (DG01)."""
-        table = "inquiry_cases"
-        if table not in available:
+        """شاخص‌های ماژول پرونده‌های حمل (DG01).
+
+        ماژول DG01 دو جدول عملیاتیِ متفاوت دارد که نباید با هم اشتباه
+        شوند:
+
+        * ``dg01_shipment_cases`` — پروندهٔ حمل عملیاتی (همان جدولی که خودِ
+          ماژول در آن ثبت می‌کند)؛
+        * ``inquiry_cases`` — تجمیع استعلام/پیش‌فاکتور در لایهٔ دامنه.
+
+        هر دو جداگانه گزارش می‌شوند تا شاخص‌ها با هم متناقض نشوند.
+        """
+        metrics: list[MetricPoint] = []
+        has_any_table = False
+
+        if "dg01_shipment_cases" in available:
+            has_any_table = True
+            total = self._count(engine, "dg01_shipment_cases")
+            weight = self._scalar(
+                engine,
+                'SELECT COALESCE(sum(total_weight_kg), 0) FROM "public"."dg01_shipment_cases"',
+            )
+            metrics.append(MetricPoint("cases_total", "کل پرونده‌های حمل", f"{total:,}"))
+            metrics.append(MetricPoint("cases_weight", "مجموع وزن (کیلوگرم)", f"{weight:,.0f}", unit="کیلوگرم"))
+
+        if "inquiry_cases" in available:
+            has_any_table = True
+            total = self._count(engine, "inquiry_cases")
+            volume = self._scalar(
+                engine,
+                'SELECT COALESCE(sum(total_volume_cbm), 0) FROM "public"."inquiry_cases"',
+            )
+            metrics.append(MetricPoint("inquiries_total", "کل استعلام‌ها", f"{total:,}"))
+            metrics.append(MetricPoint("inquiries_volume", "مجموع حجم (CBM)", f"{volume:,.3f}", unit="CBM"))
+
+        if not has_any_table:
             return DashboardSnapshot(
                 module_code=module_code,
                 has_data=False,
                 unavailable_reason="جدول پرونده‌های حمل در پایگاه داده موجود نیست.",
             )
 
-        total = self._count(engine, table)
-        if total == 0:
-            return DashboardSnapshot(
-                module_code=module_code,
-                has_data=False,
-                unavailable_reason="هیچ پروندهٔ حملی ثبت نشده است.",
-            )
-
-        metrics = (
-            MetricPoint("cases_total", "کل پرونده‌ها", f"{total:,}"),
-            MetricPoint(
-                "cases_weight",
-                "مجموع وزن (کیلوگرم)",
-                f"{self._scalar(engine, f'SELECT COALESCE(sum(\"total_weight_kg\"), 0) FROM \"public\".\"{table}\"'):,.0f}",
-                unit="کیلوگرم",
-            ),
-            MetricPoint(
-                "cases_volume",
-                "مجموع حجم (CBM)",
-                f"{self._scalar(engine, f'SELECT COALESCE(sum(\"total_volume_cbm\"), 0) FROM \"public\".\"{table}\"'):,.3f}",
-                unit="CBM",
-            ),
-        )
-        return DashboardSnapshot(module_code=module_code, metrics=metrics, has_data=True)
+        return DashboardSnapshot(module_code=module_code, metrics=tuple(metrics), has_data=True)
 
     def _snapshot_overview(
         self,
@@ -244,8 +250,7 @@ class DashboardQueryService:
                 module_code=module_code,
                 has_data=False,
                 unavailable_reason=(
-                    "هیچ جدول عملیاتی‌ای در پایگاه داده یافت نشد. "
-                    "مهاجرت‌ها را اعمال کنید: alembic upgrade head"
+                    "هیچ جدول عملیاتی‌ای در پایگاه داده یافت نشد. مهاجرت‌ها را اعمال کنید: alembic upgrade head"
                 ),
             )
 

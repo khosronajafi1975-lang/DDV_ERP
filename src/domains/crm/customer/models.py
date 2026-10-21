@@ -1,64 +1,150 @@
-﻿"""Customer ORM models."""
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey
-from sqlalchemy.orm import relationship
-from src.infrastructure.database.base import Base
+"""Pure CRM domain model for the customer aggregate.
+
+This module contains **no** ORM and **no** SQLAlchemy import whatsoever.  It
+declares the domain entities of the customer aggregate and the
+:class:`CustomerRepository` *protocol* that the application layer depends on.
+The single concrete ORM implementation lives in
+:mod:`src.infrastructure.repositories.crm_repository` and satisfies this
+protocol.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Protocol, runtime_checkable
+
+from src.core.enums import (
+    CustomerStatus,
+    CustomerTier,
+    CustomerType,
+    InteractionType,
+)
 
 
-class Customer(Base):
-    __tablename__ = "crm_customers"
-    __table_args__ = {"extend_existing": True}
+@dataclass(slots=True)
+class CustomerContactEntity:
+    """A contact person attached to a customer."""
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    code = Column(String(50), nullable=True)
-    customer_code = Column(String(50), nullable=True)
-    name = Column(String(255), nullable=False)
-    company_name = Column(String(255), nullable=True)
-    national_id = Column(String(50), unique=True, nullable=False, index=True)
-    customer_type = Column(String(50), default="حقوقی")
-    tier = Column(String(20), default="B")
-    status = Column(String(50), default="ACTIVE")
-    phone = Column(String(50), nullable=True)
-    email = Column(String(100), nullable=True)
-    address = Column(Text, nullable=True)
-    notes = Column(Text, nullable=True)
-    registration_number = Column(String(50), nullable=True)
-    is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-    contacts = relationship("CustomerContact", back_populates="customer", cascade="all, delete-orphan")
-    interactions = relationship("CustomerInteraction", back_populates="customer", cascade="all, delete-orphan")
+    id: int | None = None
+    customer_id: int | None = None
+    name: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    role: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    is_primary: bool = False
 
 
-class CustomerContact(Base):
-    __tablename__ = "crm_customer_contacts"
-    __table_args__ = {"extend_existing": True}
+@dataclass(slots=True)
+class CustomerInteractionEntity:
+    """A logged interaction (call, meeting, e-mail, ...) with a customer."""
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    customer_id = Column(Integer, ForeignKey("crm_customers.id", ondelete="CASCADE"), nullable=False)
-    name = Column(String(200), nullable=True)
-    first_name = Column(String(100), nullable=True)
-    last_name = Column(String(100), nullable=True)
-    role = Column(String(100), nullable=True)
-    email = Column(String(100), nullable=True)
-    phone = Column(String(50), nullable=True)
-    is_primary = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-    customer = relationship("Customer", back_populates="contacts")
+    id: int | None = None
+    customer_id: int | None = None
+    interaction_type: InteractionType = InteractionType.CALL
+    subject: str = ""
+    interaction_date: datetime | None = None
+    description: str | None = None
+    follow_up_date: date | None = None
+    is_completed: bool = True
+    notes: str | None = None
 
 
-class CustomerInteraction(Base):
-    __tablename__ = "crm_customer_interactions"
-    __table_args__ = {"extend_existing": True}
+@dataclass(slots=True)
+class CustomerEntity:
+    """The customer aggregate root as the domain sees it."""
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    customer_id = Column(Integer, ForeignKey("crm_customers.id", ondelete="CASCADE"), nullable=False)
-    type = Column(String(50), default="CALL")
-    description = Column(Text, nullable=True)
-    subject = Column(String(255), nullable=True)
-    notes = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    id: int | None = None
+    customer_code: str = ""
+    name: str = ""
+    company_name: str | None = None
+    customer_type: CustomerType = CustomerType.CORPORATE
+    tier: CustomerTier = CustomerTier.BRONZE
+    status: CustomerStatus = CustomerStatus.ACTIVE
+    national_id: str | None = None
+    economic_code: str | None = None
+    registration_number: str | None = None
+    phone: str = ""
+    mobile: str | None = None
+    email: str | None = None
+    website: str | None = None
+    postal_code: str | None = None
+    address: str | None = None
+    city: str | None = None
+    province: str | None = None
+    credit_limit: Decimal = field(default_factory=lambda: Decimal("0.00"))
+    current_balance: Decimal = field(default_factory=lambda: Decimal("0.00"))
+    is_active: bool = True
+    is_deleted: bool = False
+    notes: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
-    customer = relationship("Customer", back_populates="interactions")
+
+@runtime_checkable
+class CustomerRepository(Protocol):
+    """Persistence contract required by the customer domain.
+
+    The only concrete implementation is
+    :class:`src.infrastructure.repositories.crm_repository.SqlCustomerRepository`.
+    Implementations MUST translate between the ORM rows and the domain
+    entities declared in this module and MUST never leak ORM instances to the
+    domain layer.
+    """
+
+    def create(self, customer: CustomerEntity) -> CustomerEntity:
+        """Persist a new customer and return the stored entity."""
+        ...
+
+    def get_by_id(self, customer_id: int) -> CustomerEntity | None:
+        """Return a customer by primary key, or ``None`` when not found."""
+        ...
+
+    def get_by_code(self, customer_code: str) -> CustomerEntity | None:
+        """Return a customer by its unique business code, or ``None``."""
+        ...
+
+    def get_by_national_id(self, national_id: str) -> CustomerEntity | None:
+        """Return a customer by national identifier, or ``None``."""
+        ...
+
+    def list_customers(
+        self,
+        *,
+        search: str | None = None,
+        customer_type: CustomerType | None = None,
+        tier: CustomerTier | None = None,
+        status: CustomerStatus | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[CustomerEntity]:
+        """Return a filtered, paginated list of active customers."""
+        ...
+
+    def update(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity | None:
+        """Apply ``updates`` to a customer and return the new state."""
+        ...
+
+    def soft_delete(self, customer_id: int) -> bool:
+        """Deactivate a customer (soft delete). Returns ``True`` on success."""
+        ...
+
+    def add_contact(self, customer_id: int, contact: CustomerContactEntity) -> CustomerContactEntity:
+        """Attach a contact person to a customer."""
+        ...
+
+    def add_interaction(self, customer_id: int, interaction: CustomerInteractionEntity) -> CustomerInteractionEntity:
+        """Append an interaction to the customer history."""
+        ...
+
+
+__all__ = [
+    "CustomerContactEntity",
+    "CustomerEntity",
+    "CustomerInteractionEntity",
+    "CustomerRepository",
+]

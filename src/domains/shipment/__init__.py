@@ -1,13 +1,24 @@
-"""Shipment domain package."""
-from .models import InquiryCase, InquiryCargoDimension, InquiryQuoteLine, InquiryAttachment
-from .repository import ShipmentRepository
-from .inquiry_service import InquiryService
+"""Shipment domain package.
+
+Exposes the inquiry ORM models, the canonical :class:`ShipmentRepository` and
+the :class:`InquiryService` domain service.
+"""
+
+from src.domains.shipment.inquiry_service import InquiryService, InquiryValidationError
+from src.domains.shipment.models import (
+    InquiryAttachment,
+    InquiryCargoDimension,
+    InquiryCase,
+    InquiryQuoteLine,
+)
+from src.domains.shipment.repository import ShipmentRepository
 
 __all__ = [
-    "InquiryCase",
-    "InquiryCargoDimension",
-    "InquiryQuoteLine",
     "InquiryAttachment",
-    "ShipmentRepository",
+    "InquiryCargoDimension",
+    "InquiryCase",
+    "InquiryQuoteLine",
     "InquiryService",
+    "InquiryValidationError",
+    "ShipmentRepository",
 ]

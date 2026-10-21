@@ -27,7 +27,7 @@ class ChevronIcon(QWidget):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._direction = direction
         self._color = color or theme.palette.sky_600
         self.setFixedSize(size, size)

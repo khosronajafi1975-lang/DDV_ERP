@@ -66,13 +66,16 @@ class Paths(BaseSettings):
         if not text or text == ".":
             root: Path | None = info.data.get("root_dir")
             base = root if isinstance(root, Path) else _default_root()
-            return base / {
-                "src_dir": "src",
-                "config_dir": "config",
-                "storage_dir": "storage",
-                "logs_dir": "logs",
-                "temp_dir": "temp",
-            }[info.field_name]
+            return (
+                base
+                / {
+                    "src_dir": "src",
+                    "config_dir": "config",
+                    "storage_dir": "storage",
+                    "logs_dir": "logs",
+                    "temp_dir": "temp",
+                }[info.field_name]
+            )
         candidate = Path(text).expanduser()
         if candidate.is_absolute():
             return candidate

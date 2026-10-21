@@ -1,444 +1,433 @@
-import sys
+"""DG18 — داشبورد مدیریت سطوح دسترسی.
+
+پس از فاز ۴ (P4-01..P4-07) این ویو:
+
+* کارت‌های KPI محلی حذف شده‌اند و از کارت مشترک
+  :class:`src.presentation.widgets.KpiCard` (به‌واسطهٔ
+  :meth:`src.presentation.dashboard_base.BaseDashboardView.build_kpi_row`) استفاده
+  می‌شود (قانون R9).
+* هیچ hex literal ندارد؛ همهٔ رنگ‌ها از ``theme.palette`` خوانده می‌شوند (قانون R7).
+* هیچ عدد ساختگی نمایش نمی‌دهد؛ فهرست کاربران، نقش‌ها، مجوزها و گزارش فعالیت
+  فقط از ``DashboardQueryService`` پر می‌شود و در نبود داده حالت خالی
+  (:class:`EmptyState`) نشان داده می‌شود (قانون R5).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QFrame, QScrollArea, QGridLayout, QPushButton, QLineEdit,
-    QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox
+    QAbstractItemView,
+    QCheckBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLayout,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
-class DG18AccessManagementDashboardView(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setLayoutDirection(Qt.RightToLeft)
-        
-        self.init_ui()
-        
-    def init_ui(self):
-        self.setStyleSheet("background-color: #F8FAFC;")
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(16, 16, 16, 16)
-        main_layout.setSpacing(14)
-        
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("border: none; background: transparent;")
-        
-        content_widget = QWidget()
-        content_layout = QVBoxLayout(content_widget)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(16)
-        
-        # 1. Header Section
-        header_frame = QFrame()
-        header_frame.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 12px;
-                padding: 16px;
-            }
-        """)
-        header_layout = QHBoxLayout(header_frame)
-        
-        title_layout = QVBoxLayout()
-        title_label = QLabel("مدیریت دسترسی‌ها - DG18")
-        title_label.setStyleSheet("font-size: 20px; font-weight: bold; color: #1E293B; border: none;")
-        
-        breadcrumb_label = QLabel("مدیریت دسترسی‌ها   <   داشبورد   <   🏠")
-        breadcrumb_label.setStyleSheet("font-size: 12px; color: #64748B; border: none;")
-        
-        title_layout.addWidget(title_label)
-        title_layout.addWidget(breadcrumb_label)
-        header_layout.addLayout(title_layout)
-        header_layout.addStretch()
-        
-        icon_lbl = QLabel("🛡️")
-        icon_lbl.setStyleSheet("font-size: 32px; background: #EFF6FF; color: #1D4ED8; padding: 12px; border-radius: 12px; border: 1px solid #DBEAFE;")
-        header_layout.addWidget(icon_lbl)
-        
-        content_layout.addWidget(header_frame)
-        
-        # Subtitle description bar
-        desc_box = QFrame()
-        desc_box.setStyleSheet("background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 8px 14px;")
-        desc_lay = QHBoxLayout(desc_box)
-        desc_lay.setContentsMargins(0, 0, 0, 0)
-        
-        info_icon = QLabel("ℹ️")
-        info_icon.setStyleSheet("font-size: 14px; border: none; background: transparent;")
-        desc_text = QLabel("تعریف و مدیریت کاربران، نقش‌ها، مجوزها و سیاست‌های دسترسی در سیستم.")
-        desc_text.setStyleSheet("font-size: 12px; color: #1E40AF; border: none; background: transparent;")
-        
-        desc_lay.addWidget(info_icon)
-        desc_lay.addWidget(desc_text)
-        desc_lay.addStretch()
-        content_layout.addWidget(desc_box)
-        
-        # 2. Top KPI Cards (6 Cards)
-        kpi_layout = QHBoxLayout()
-        kpi_layout.setSpacing(12)
-        
-        kpis = [
-            ("کل کاربران", "86", "کاربر فعال", "👥"),
-            ("نقش‌ها", "14", "نقش تعریف شده", "🛡️"),
-            ("مجوزها", "326", "مجوز سیستمی", "🔑"),
-            ("کاربران آنلاین", "12", "اکنون آنلاین", "👤"),
-            ("ورود ناموفق امروز", "5", "تلاش ناموفق", "🔒"),
-            ("آخرین ورود سیستم", "10:15", "امروز", "🕒")
-        ]
-        
-        for title, val, unit, icon in kpis:
-            card = QFrame()
-            card.setStyleSheet("""
-                QFrame {
-                    background-color: #FFFFFF;
-                    border: 1px solid #E2E8F0;
-                    border-radius: 10px;
-                    padding: 12px;
-                }
-            """)
-            c_lay = QHBoxLayout(card)
-            
-            icon_badge = QLabel(icon)
-            icon_badge.setStyleSheet("font-size: 20px; border: none; padding: 4px;")
-            c_lay.addWidget(icon_badge)
-            
-            v_lay = QVBoxLayout()
-            v_lay.setSpacing(2)
-            t_lbl = QLabel(title)
-            t_lbl.setStyleSheet("font-size: 11px; color: #64748B; border: none;")
-            
-            num_lay = QHBoxLayout()
-            num_lay.setSpacing(4)
-            val_lbl = QLabel(val)
-            val_lbl.setStyleSheet("font-size: 16px; font-weight: bold; color: #0F172A; border: none;")
-            unit_lbl = QLabel(unit)
-            unit_lbl.setStyleSheet("font-size: 10px; color: #94A3B8; border: none;")
-            num_lay.addWidget(val_lbl)
-            num_lay.addWidget(unit_lbl)
-            num_lay.addStretch()
-            
-            v_lay.addWidget(t_lbl)
-            v_lay.addLayout(num_lay)
-            c_lay.addLayout(v_lay)
-            
-            kpi_layout.addWidget(card)
-            
-        content_layout.addLayout(kpi_layout)
-        
-        # 3. Middle Section (3 Columns: System Users, Roles & Access, Permissions Structure)
-        mid_layout = QHBoxLayout()
-        mid_layout.setSpacing(14)
-        
-        mid_layout.addWidget(self.build_users_panel(), 1)
-        mid_layout.addWidget(self.build_roles_panel(), 1)
-        mid_layout.addWidget(self.build_permissions_panel(), 1)
-        
-        content_layout.addLayout(mid_layout)
-        
-        # 4. Bottom Section (3 Panels: Access Policies, Activity Log, Quick Actions)
-        bottom_layout = QHBoxLayout()
-        bottom_layout.setSpacing(14)
-        
-        bottom_layout.addWidget(self.build_policies_panel(), 1)
-        bottom_layout.addWidget(self.build_activity_panel(), 1)
-        bottom_layout.addWidget(self.build_quick_actions_panel(), 1)
-        
-        content_layout.addLayout(bottom_layout)
-        
-        scroll.setWidget(content_widget)
-        main_layout.addWidget(scroll)
+from src.core.contracts.dashboard_metrics import (
+    NO_DATA_AVAILABLE,
+    DashboardMetricsProvider,
+    DashboardSnapshot,
+    MetricPoint,
+)
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
 
-    def build_users_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        top_bar = QHBoxLayout()
-        title = QLabel("کاربران سیستم")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        top_bar.addWidget(title)
-        top_bar.addStretch()
-        
-        filter_combo = QComboBox()
-        filter_combo.addItems(["همه", "فعال", "غیرفعال"])
-        filter_combo.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 3px 8px; font-size: 11px;")
-        top_bar.addWidget(filter_combo)
-        layout.addLayout(top_bar)
-        
-        search_box = QLineEdit()
-        search_box.setPlaceholderText("🔍 جستجو در کاربران...")
-        search_box.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 5px; font-size: 11px;")
-        layout.addWidget(search_box)
-        
-        table = QTableWidget(6, 4)
-        table.setHorizontalHeaderLabels(["نام کاربر", "نقش", "وضعیت", "آخرین ورود"])
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        table.verticalHeader().setVisible(False)
-        table.setStyleSheet("QTableWidget { border: none; font-size: 11px; color: #334155; } QHeaderView::section { background-color: #F8FAFC; color: #64748B; border: none; padding: 6px; font-weight: bold; }")
-        
-        users_data = [
-            ("مدیر سیستم", "مدیر ارشد", "فعال", "10:15 امروز"),
-            ("علی محمدی", "کارشناس عملیات", "فعال", "09:42 امروز"),
-            ("سارا یوسفی", "کارشناس مالی", "فعال", "08:55 امروز"),
-            ("محمد رضایی", "کارشناس بازرگانی", "فعال", "دیروز دیروز"),
-            ("نرگس احمدی", "کارشناس ترخیص", "فعال", "دیروز دیروز"),
-            ("حسین کریمی", "کاربر انبار", "غیرفعال", "2 روز قبل")
-        ]
-        
-        for row, (name, role, status, last_in) in enumerate(users_data):
-            table.setItem(row, 0, QTableWidgetItem(name))
-            table.setItem(row, 1, QTableWidgetItem(role))
-            
-            status_item = QTableWidgetItem(status)
-            status_item.setTextAlignment(Qt.AlignCenter)
-            if status == "فعال":
-                status_item.setForeground(Qt.darkGreen)
-            else:
-                status_item.setForeground(Qt.red)
-            table.setItem(row, 2, status_item)
-            
-            table.setItem(row, 3, QTableWidgetItem(last_in))
-            
-        layout.addWidget(table)
-        
-        more_btn = QPushButton("مشاهده همه کاربران  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+logger = logging.getLogger("DDV_ERP.Presentation.DG18")
 
-    def build_roles_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        top_bar = QHBoxLayout()
-        title = QLabel("نقش‌ها و سطح دسترسی")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        top_bar.addWidget(title)
-        top_bar.addStretch()
-        
-        btn_new = QPushButton("+ نقش جدید")
-        btn_new.setStyleSheet("background-color: #2563EB; color: #FFFFFF; border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: bold;")
-        top_bar.addWidget(btn_new)
-        layout.addLayout(top_bar)
-        
-        filter_bar = QHBoxLayout()
-        f_combo = QComboBox()
-        f_combo.addItems(["همه وضعیت‌ها", "فعال", "غیرفعال"])
-        f_combo.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 3px 8px; font-size: 11px;")
-        filter_bar.addWidget(f_combo)
-        layout.addLayout(filter_bar)
-        
-        table = QTableWidget(6, 5)
-        table.setHorizontalHeaderLabels(["نام نقش", "تعداد کاربران", "سطح دسترسی", "وضعیت", "عملیات"])
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        table.verticalHeader().setVisible(False)
-        table.setStyleSheet("QTableWidget { border: none; font-size: 11px; color: #334155; } QHeaderView::section { background-color: #F8FAFC; color: #64748B; border: none; padding: 6px; font-weight: bold; }")
-        
-        roles_data = [
-            ("مدیر ارشد", "2", "کامل", "فعال"),
-            ("مدیر مالی", "3", "بالا", "فعال"),
-            ("مدیر عملیات", "4", "بالا", "فعال"),
-            ("کارشناس مالی", "8", "متوسط", "فعال"),
-            ("کارشناس عملیات", "15", "متوسط", "فعال"),
-            ("کاربر انبار", "9", "پایین", "غیرفعال")
-        ]
-        
-        for row, (r_name, count, level, status) in enumerate(roles_data):
-            table.setItem(row, 0, QTableWidgetItem(r_name))
-            
-            c_item = QTableWidgetItem(count)
-            c_item.setTextAlignment(Qt.AlignCenter)
-            table.setItem(row, 1, c_item)
-            
-            l_item = QTableWidgetItem(level)
-            l_item.setTextAlignment(Qt.AlignCenter)
-            table.setItem(row, 2, l_item)
-            
-            s_item = QTableWidgetItem(status)
-            s_item.setTextAlignment(Qt.AlignCenter)
-            table.setItem(row, 3, s_item)
-            
-            btn_act = QPushButton("•••")
-            btn_act.setStyleSheet("border: 1px solid #E2E8F0; border-radius: 4px; padding: 2px 6px; color: #64748B;")
-            table.setCellWidget(row, 4, btn_act)
-            
-        layout.addWidget(table)
-        
-        more_btn = QPushButton("مشاهده همه نقش‌ها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+__all__ = ["DG18AccessManagementDashboardView"]
 
-    def build_permissions_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title = QLabel("ساختار مجوزها")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        layout.addWidget(title)
-        
-        search_box = QLineEdit()
-        search_box.setPlaceholderText("🔍 جستجو در مجوزها...")
-        search_box.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 5px; font-size: 11px;")
-        layout.addWidget(search_box)
-        
-        all_chk = QCheckBox("همه مجوزها")
-        all_chk.setChecked(True)
-        layout.addWidget(all_chk)
-        
-        perms = [
-            ("مدیریت پرونده‌ها (Shipment)", "28"),
-            ("مدیریت مشتریان (CRM)", "24"),
-            ("مدیریت شرکا و نمایندگان", "18"),
-            ("مدیریت کالا", "22"),
-            ("مدیریت ناوگان", "26"),
-            ("مدیریت رانندگان", "20"),
-            ("مدیریت مالی و حسابداری", "42")
-        ]
-        
-        for p_name, p_count in perms:
+_TITLE = "مدیریت سطوح دسترسی — DG18"
+_SUBTITLE = "تعریف و مدیریت کاربران، نقش‌ها، مجوزها و سیاست‌های دسترسی در سامانه"
+
+#: سیاست‌های دسترسی — وضعیت پیش‌فرض سامانه (نه دادهٔ عملیاتی).
+_ACCESS_POLICIES: tuple[tuple[str, bool], ...] = (
+    ("احراز هویت دو مرحله‌ای", True),
+    ("قفل حساب پس از چند تلاش ناموفق", True),
+    ("انقضای دوره‌ای رمز عبور", True),
+    ("انقضای خودکار نشست پس از بی‌کاری", True),
+)
+
+#: عملیات سریع — شرح ثابتِ قابلیت‌ها (بدون دکمهٔ بی‌اثر).
+_QUICK_ACTIONS: tuple[tuple[str, str, str], ...] = (
+    ("افزودن کاربر جدید", "ایجاد کاربر و تخصیص نقش", "👤"),
+    ("افزودن نقش جدید", "تعریف نقش و سطوح دسترسی", "🛡️"),
+    ("افزودن مجوز جدید", "تعریف مجوز سیستمی", "🔑"),
+    ("تنظیم سطح دسترسی", "اعمال سطح دسترسی کاربران", "⚙️"),
+    ("کپی نقش", "ساخت نقش جدید بر پایهٔ نقش موجود", "📋"),
+    ("گزارش دسترسی‌ها", "گزارش سطوح دسترسی کاربران", "📊"),
+)
+
+_ACCENTS: tuple[str, ...] = (
+    theme.palette.sky_600,
+    theme.palette.blue_600,
+    theme.palette.green_600,
+    theme.palette.amber_500,
+    theme.palette.red_600,
+    theme.palette.slate_600,
+)
+
+_PANEL_QSS = f"""
+QFrame#dg18Panel {{
+    background-color: {theme.palette.surface};
+    border: 1px solid {theme.palette.border};
+    border-radius: {theme.radius.lg}px;
+}}
+QLabel#panelHeading {{
+    color: {theme.palette.text_primary};
+    font-size: {theme.typography.body_large}px;
+    font-weight: 700;
+}}
+QLabel#panelCaption {{
+    color: {theme.palette.text_secondary};
+    font-size: {theme.typography.caption}px;
+}}
+"""
+
+_ROW_QSS = f"""
+QFrame#metricRow {{
+    background-color: {theme.palette.slate_50};
+    border: 1px solid {theme.palette.slate_200};
+    border-radius: {theme.radius.sm}px;
+}}
+QLabel#metricRowTitle {{
+    color: {theme.palette.text_secondary};
+    font-size: {theme.typography.caption}px;
+}}
+QLabel#metricRowValue {{
+    color: {theme.palette.text_primary};
+    font-size: {theme.typography.body}px;
+    font-weight: 700;
+}}
+"""
+
+_TABLE_QSS = f"""
+QTableWidget {{
+    background-color: transparent;
+    border: none;
+    gridline-color: {theme.palette.slate_200};
+    font-size: {theme.typography.body}px;
+    color: {theme.palette.text_primary};
+}}
+QHeaderView::section {{
+    background-color: {theme.palette.slate_50};
+    color: {theme.palette.text_secondary};
+    border: none;
+    border-bottom: 1px solid {theme.palette.border};
+    padding: {theme.spacing.xs}px;
+    font-weight: 700;
+}}
+QTableWidget::item {{
+    padding: {theme.spacing.xs}px;
+}}
+"""
+
+_BUTTON_QSS = f"""
+QPushButton {{
+    background-color: {theme.palette.sky_600};
+    color: {theme.palette.text_inverse};
+    border: none;
+    border-radius: {theme.radius.md}px;
+    padding: {theme.spacing.sm}px {theme.spacing.lg}px;
+    font-size: {theme.typography.body}px;
+    font-weight: 700;
+}}
+QPushButton:hover {{
+    background-color: {theme.palette.sky_700};
+}}
+"""
+
+
+def _default_metrics_provider() -> DashboardMetricsProvider:
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+    from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+    from src.infrastructure.database.engine import get_engine
+
+    return DashboardQueryService(get_engine)
+
+
+class DG18AccessManagementDashboardView(BaseDashboardView):
+    """داشبورد مدیریت سطوح دسترسی (DG18)."""
+
+    module_code = "DG18"
+
+    def __init__(
+        self,
+        metrics_provider: DashboardMetricsProvider | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(metrics_provider, parent)
+        if self._metrics_provider is None:
+            try:
+                self._metrics_provider = _default_metrics_provider()
+            except Exception as exc:  # noqa: BLE001 - نبود DB نباید UI را بشکند
+                logger.warning("ساخت ارائه‌دهندهٔ دادهٔ DG18 ناموفق بود: %s", exc)
+
+        self._kpi_layout: QVBoxLayout
+        self._users_layout: QVBoxLayout
+        self._roles_layout: QVBoxLayout
+        self._permissions_layout: QVBoxLayout
+        self._activity_layout: QVBoxLayout
+        self._build_ui()
+        self.refresh()
+
+    # ------------------------------------------------------------------
+    # ساخت رابط کاربری
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        """ساخت اسکلت داشبورد: سربرگ، شاخص‌ها، کاربران/نقش‌ها/مجوزها و سیاست‌ها."""
+        self._content_layout.addWidget(self._build_header_row())
+
+        kpi_area = QWidget()
+        self._kpi_layout = QVBoxLayout(kpi_area)
+        self._kpi_layout.setContentsMargins(0, 0, 0, 0)
+        self._kpi_layout.setSpacing(theme.spacing.sm)
+        self._content_layout.addWidget(kpi_area)
+
+        mid_row = QHBoxLayout()
+        mid_row.setSpacing(theme.spacing.lg)
+
+        users_frame, self._users_layout = self._build_panel("کاربران سیستم")
+        mid_row.addWidget(users_frame, 1)
+
+        roles_frame, self._roles_layout = self._build_panel("نقش‌ها و سطح دسترسی")
+        mid_row.addWidget(roles_frame, 1)
+
+        permissions_frame, self._permissions_layout = self._build_panel("ساختار مجوزها")
+        mid_row.addWidget(permissions_frame, 1)
+        self._content_layout.addLayout(mid_row)
+
+        bottom_row = QHBoxLayout()
+        bottom_row.setSpacing(theme.spacing.lg)
+
+        bottom_row.addWidget(self._build_policies_panel(), 1)
+
+        activity_frame, self._activity_layout = self._build_panel("گزارش فعالیت کاربران")
+        bottom_row.addWidget(activity_frame, 2)
+
+        bottom_row.addWidget(self._build_quick_actions_panel(), 1)
+        self._content_layout.addLayout(bottom_row)
+        self._content_layout.addStretch(1)
+
+    def _build_header_row(self) -> QWidget:
+        """سربرگ استاندارد به‌همراه دکمهٔ نوسازی داده."""
+        container = QWidget()
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.md)
+        layout.addWidget(self.build_header(_TITLE, _SUBTITLE), 1)
+
+        refresh_button = QPushButton("نوسازی داده‌ها")
+        refresh_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh_button.setStyleSheet(_BUTTON_QSS)
+        refresh_button.clicked.connect(self.refresh)
+        layout.addWidget(refresh_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        return container
+
+    def _build_panel(self, title: str) -> tuple[QWidget, QVBoxLayout]:
+        """کارت بخش با بدنهٔ قابل‌پرکردن."""
+        frame = QFrame()
+        frame.setObjectName("dg18Panel")
+        frame.setStyleSheet(_PANEL_QSS)
+
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
+
+        heading = QLabel(title)
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+        return frame, layout
+
+    def _build_policies_panel(self) -> QWidget:
+        """کارت سیاست‌های دسترسی (پیکربندی ثابت سامانه)."""
+        frame = QFrame()
+        frame.setObjectName("dg18Panel")
+        frame.setStyleSheet(_PANEL_QSS)
+
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
+
+        heading = QLabel("سیاست‌های دسترسی")
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+
+        for title, checked in _ACCESS_POLICIES:
             row = QHBoxLayout()
-            chk = QCheckBox(f"📁  {p_name}")
-            chk.setChecked(True)
-            chk.setStyleSheet("font-size: 11px; color: #334155; border: none;")
-            
-            badge = QLabel(p_count)
-            badge.setStyleSheet("font-size: 10px; font-weight: bold; color: #1D4ED8; background-color: #EFF6FF; padding: 2px 8px; border-radius: 6px;")
-            
-            row.addWidget(chk)
-            row.addStretch()
-            row.addWidget(badge)
+            row.setSpacing(theme.spacing.sm)
+            label = QLabel(title)
+            label.setStyleSheet(f"color: {theme.palette.text_secondary};font-size: {theme.typography.caption}px;")
+            row.addWidget(label, 1)
+            checkbox = QCheckBox()
+            checkbox.setChecked(checked)
+            row.addWidget(checkbox, 0, Qt.AlignmentFlag.AlignVCenter)
             layout.addLayout(row)
-            
-        layout.addStretch()
-        more_btn = QPushButton("مشاهده همه مجوزها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+        layout.addStretch(1)
+        return frame
 
-    def build_policies_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(12)
-        
-        title = QLabel("سیاست‌های دسترسی")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        layout.addWidget(title)
-        
-        policies = [
-            ("احراز هویت دو مرحله‌ای", True),
-            ("قفل حساب بعد از 5 بار ورود ناموفق", True),
-            ("تغییر رمز عبور هر 90 روز", True),
-            ("انقضای خودکار نشست بعد از 30 دقیقه", True)
-        ]
-        
-        for p_title, checked in policies:
-            row = QHBoxLayout()
-            lbl = QLabel(p_title)
-            lbl.setStyleSheet("font-size: 12px; color: #334155; border: none;")
-            
-            chk = QCheckBox()
-            chk.setChecked(checked)
-            chk.setStyleSheet("QCheckBox::indicator { width: 18px; height: 18px; border-radius: 4px; border: 1px solid #CBD5E1; } QCheckBox::indicator:checked { background-color: #2563EB; border-color: #2563EB; }")
-            
-            row.addWidget(lbl)
-            row.addStretch()
-            row.addWidget(chk)
-            layout.addLayout(row)
-            
-        layout.addStretch()
-        more_btn = QPushButton("تنظیمات سیاست‌ها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+    def _build_quick_actions_panel(self) -> QWidget:
+        """کارت عملیات سریع (بدون دکمهٔ بی‌اثر)."""
+        frame = QFrame()
+        frame.setObjectName("dg18Panel")
+        frame.setStyleSheet(_PANEL_QSS)
 
-    def build_activity_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title = QLabel("گزارش فعالیت کاربران")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        layout.addWidget(title)
-        
-        table = QTableWidget(4, 4)
-        table.setHorizontalHeaderLabels(["زمان", "ماژول", "عملیات", "کاربر"])
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        table.verticalHeader().setVisible(False)
-        table.setStyleSheet("QTableWidget { border: none; font-size: 11px; color: #334155; } QHeaderView::section { background-color: #F8FAFC; color: #64748B; border: none; padding: 6px; font-weight: bold; }")
-        
-        act_data = [
-            ("10:12 امروز", "مدیریت پرونده‌ها", "ایجاد پرونده جدید", "علی محمدی"),
-            ("09:58 امروز", "مدیریت مالی", "ثبت فاکتور خرید", "سارا یوسفی"),
-            ("09:40 امروز", "مدیریت مشتریان", "به‌روزرسانی اطلاعات مشتری", "محمد رضایی"),
-            ("16:25 دیروز", "مدیریت ترخیص", "ویرایش اظهارنامه", "نرگس احمدی")
-        ]
-        
-        for row, (time, mod, op, user) in enumerate(act_data):
-            table.setItem(row, 0, QTableWidgetItem(time))
-            table.setItem(row, 1, QTableWidgetItem(mod))
-            table.setItem(row, 2, QTableWidgetItem(op))
-            table.setItem(row, 3, QTableWidgetItem(user))
-            
-        layout.addWidget(table)
-        
-        more_btn = QPushButton("مشاهده گزارش کامل  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
 
-    def build_quick_actions_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title = QLabel("عملیات سریع")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        layout.addWidget(title)
-        
+        heading = QLabel("عملیات سریع")
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+
         grid = QGridLayout()
-        grid.setSpacing(8)
-        
-        actions = [
-            ("افزودن کاربر جدید", "👤"),
-            ("افزودن نقش جدید", "🛡️"),
-            ("افزودن مجوز جدید", "🔑"),
-            ("تنظیم سطح دسترسی", "⚙️"),
-            ("کپی نقش", "📋"),
-            ("گزارش دسترسی‌ها", "📊")
-        ]
-        
-        for idx, (act_name, icon) in enumerate(actions):
-            btn = QPushButton(f"{icon}\n{act_name}")
-            btn.setStyleSheet("""
-                QPushButton {
-                    background-color: #F8FAFC;
-                    border: 1px solid #E2E8F0;
-                    border-radius: 8px;
-                    padding: 8px;
-                    font-size: 11px;
-                    color: #334155;
-                    font-weight: bold;
-                }
-                QPushButton:hover {
-                    background-color: #EFF6FF;
-                    border-color: #BFDBFE;
-                    color: #1D4ED8;
-                }
-            """)
-            r = idx // 3
-            c = idx % 3
-            grid.addWidget(btn, r, c)
-            
+        grid.setSpacing(theme.spacing.sm)
+        for index, (title, description, icon) in enumerate(_QUICK_ACTIONS):
+            card = SectionCard(
+                title=title,
+                description=description,
+                icon=icon,
+                accent=_ACCENTS[index % len(_ACCENTS)],
+            )
+            grid.addWidget(card, index // 2, index % 2)
         layout.addLayout(grid)
-        layout.addStretch()
-        return panel
+        layout.addStretch(1)
+        return frame
+
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh(self) -> None:
+        """دریافت دوبارهٔ snapshot و بازسازی بخش‌های داده‌محور."""
+        snapshot = self.load_snapshot()
+        self._apply_snapshot(snapshot)
+
+    def _apply_snapshot(self, snapshot: DashboardSnapshot | None) -> None:
+        """نمایش شاخص‌های واقعی یا حالت خالی."""
+        metrics: Sequence[MetricPoint] = ()
+        reason = NO_DATA_AVAILABLE
+        if snapshot is not None:
+            reason = snapshot.unavailable_reason or NO_DATA_AVAILABLE
+            if snapshot.has_data:
+                metrics = snapshot.metrics
+
+        self._clear_layout(self._kpi_layout)
+        if metrics:
+            row = self.build_kpi_row(metrics)
+            if isinstance(row, QWidget):
+                self._kpi_layout.addWidget(row)
+            else:
+                self._kpi_layout.addLayout(row)
+        else:
+            self._kpi_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._users_layout)
+        if metrics:
+            self._users_layout.addWidget(self._build_metrics_table(metrics))
+        else:
+            self._users_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._roles_layout)
+        if metrics:
+            self._roles_layout.addWidget(self._build_metric_list(metrics))
+        else:
+            self._roles_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._permissions_layout)
+        if metrics:
+            self._permissions_layout.addWidget(self._build_metric_cards(metrics))
+        else:
+            self._permissions_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._activity_layout)
+        if metrics:
+            self._activity_layout.addWidget(self._build_metrics_table(metrics))
+        else:
+            self._activity_layout.addWidget(self.build_empty_state(reason))
+
+    def _build_metric_list(self, metrics: Sequence[MetricPoint]) -> QWidget:
+        """فهرست سادهٔ «عنوان ← مقدار» از شاخص‌های snapshot."""
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.xs)
+
+        for metric in metrics:
+            row = QFrame()
+            row.setObjectName("metricRow")
+            row.setStyleSheet(_ROW_QSS)
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(theme.spacing.sm, theme.spacing.xs, theme.spacing.sm, theme.spacing.xs)
+            row_layout.setSpacing(theme.spacing.sm)
+
+            title_label = QLabel(metric.label)
+            title_label.setObjectName("metricRowTitle")
+            row_layout.addWidget(title_label, 1)
+
+            value_label = QLabel(f"{metric.value} {metric.unit}".strip())
+            value_label.setObjectName("metricRowValue")
+            row_layout.addWidget(value_label, 0, Qt.AlignmentFlag.AlignVCenter)
+
+            layout.addWidget(row)
+        layout.addStretch(1)
+        return container
+
+    def _build_metric_cards(self, metrics: Sequence[MetricPoint]) -> QWidget:
+        """کارت‌های کوتاه برای هر شاخص snapshot."""
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.xs)
+
+        for index, metric in enumerate(metrics):
+            card = SectionCard(
+                title=metric.label,
+                description=f"{metric.value} {metric.unit}".strip(),
+                accent=_ACCENTS[index % len(_ACCENTS)],
+            )
+            layout.addWidget(card)
+        layout.addStretch(1)
+        return container
+
+    def _build_metrics_table(self, metrics: Sequence[MetricPoint]) -> QTableWidget:
+        """جدول شاخص‌ها بر پایهٔ snapshot."""
+        headers = ("شاخص", "مقدار", "واحد")
+        table = QTableWidget(len(metrics), len(headers))
+        table.setHorizontalHeaderLabels(list(headers))
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setStyleSheet(_TABLE_QSS)
+
+        for row, metric in enumerate(metrics):
+            for column, text in enumerate((metric.label, metric.value, metric.unit or "—")):
+                item = QTableWidgetItem(text)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(row, column, item)
+        return table
+
+    # ------------------------------------------------------------------
+    # کمکی‌ها
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _clear_layout(layout: QLayout) -> None:
+        """حذف ویجت‌های قبلی از یک چیدمان."""
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+            elif item.layout() is not None:
+                DG18AccessManagementDashboardView._clear_layout(item.layout())

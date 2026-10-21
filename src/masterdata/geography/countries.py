@@ -1,10 +1,9 @@
-"""
-Master Data - Countries Module Proxy.
+"""Master Data — countries compatibility façade.
 
-Path: src/masterdata/geography/countries.py
-
-This module re-exports the canonical Country entity from core_models to prevent
-SQLAlchemy metadata collisions while preserving import stability.
+The canonical ``Country`` entity lives in
+:mod:`src.masterdata.geography.core_models`; this module only re-exports it
+so that legacy import paths keep working without duplicating the ORM
+definition.
 """
 
 from src.masterdata.geography.core_models import Country

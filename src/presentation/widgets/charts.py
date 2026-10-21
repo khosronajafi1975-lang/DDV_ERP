@@ -50,7 +50,7 @@ class DonutChart(QWidget):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._items = list(items)
         self._center_value = center_value
         self._center_caption = center_caption
@@ -147,7 +147,7 @@ class LineChart(QWidget):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._labels = list(labels)
         self._series = list(series)
         self._value_suffix = value_suffix
@@ -268,7 +268,7 @@ class HorizontalBarChart(QWidget):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._items = list(items)
         self._value_suffix = value_suffix
 

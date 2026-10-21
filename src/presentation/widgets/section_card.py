@@ -31,7 +31,7 @@ class SectionCard(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("sectionCard")
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
 
         palette = theme.palette
         accent_color = accent or palette.sky_600
@@ -92,13 +92,13 @@ class SectionCard(QFrame):
         if badge:
             badge_label = QLabel(badge)
             badge_label.setObjectName("sectionBadge")
-            badge_label.setAlignment(Qt.AlignCenter)
+            badge_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             badge_label.setFixedSize(28, 18)
             layout.addWidget(badge_label)
 
         if icon:
             icon_label = QLabel(icon)
             icon_label.setObjectName("sectionIcon")
-            icon_label.setAlignment(Qt.AlignCenter)
+            icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             icon_label.setFixedSize(40, 40)
             layout.addWidget(icon_label)

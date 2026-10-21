@@ -1,126 +1,169 @@
-# -*- coding: utf-8 -*-
-"""DG-01 Shipment Management - Database Models.
+"""DG-01 Shipment Management — database models.
 
-Contains full operational entities for shipment cases, customer reference,
-cargo dimensions, and shipment documents.
-Refactored in Task-001 to inherit from the unified declarative Base.
+The module owns the operational shipment tables (``dg01_shipment_*``).  The
+customer reference is **not** duplicated here: :class:`ShipmentCase` points
+at the canonical CRM customer through a real foreign key
+(``crm_customers.id``).
+
+All tables are created exclusively by Alembic (``alembic/versions/``).
 """
 
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Text, Boolean
-from sqlalchemy.orm import relationship
+from __future__ import annotations
 
-# ارث‌بری از Base مشترک و واحد معماری پروژه
+from datetime import UTC, datetime
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from src.core.enums import ShipmentOperationType, ShipmentStatus
 from src.infrastructure.database.base import Base
 
-
-class MasterCustomer(Base):
-    __tablename__ = 'md_customers'
-    
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    customer_code = Column(String(50), unique=True, index=True)
-    company_name = Column(String(200), nullable=False)
-    owner_name = Column(String(150))
-    is_active = Column(Boolean, default=True)
+# Imported for its side effect: the ``crm_customers`` table must be part of
+# the shared metadata before the ``dg01_shipment_cases.customer_id`` foreign
+# key is resolved by SQLAlchemy.
+from src.infrastructure.database.models import crm as _crm_models  # noqa: F401
 
 
 class ShipmentCase(Base):
-    __tablename__ = 'dg01_shipment_cases'
+    """A shipment file (dg01_shipment_cases)."""
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    file_number = Column(String(50), unique=True, index=True)      # SF-1404-00387
-    inquiry_number = Column(String(50), index=True)                 # INQ-1404-0128
-    assigned_user = Column(String(100))                             # مسئول پرونده
-    creation_date = Column(String(50))                              # تاریخ ایجاد شمسی
-    
+    __tablename__ = "dg01_shipment_cases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    file_number: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    inquiry_number: Mapped[str | None] = mapped_column(String(50), index=True)
+    assigned_user: Mapped[str | None] = mapped_column(String(100))
+    creation_date: Mapped[str | None] = mapped_column(String(50))
+
     # اطلاعات مشتری و قرارداد
-    customer_code = Column(String(50))
-    customer_name = Column(String(200))
-    cargo_owner = Column(String(200))
-    operation_type = Column(String(50))                             # صادرات / واردات
-    transport_mode = Column(String(50))                             # دریایی / هوایی / زمینی
-    shipping_term = Column(String(50))                              # FCL / LCL
-    vehicle_type = Column(String(100))                              # کشتی کانتینری
-    incoterm = Column(String(20))                                   # CIF
-    status = Column(String(50), default="در حال ثبت")
-    
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crm_customers.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    customer_name: Mapped[str | None] = mapped_column(String(200))
+    cargo_owner: Mapped[str | None] = mapped_column(String(200))
+    operation_type: Mapped[ShipmentOperationType | None] = mapped_column(
+        Enum(ShipmentOperationType, name="shipment_operation_type_enum"), nullable=True
+    )
+    transport_mode: Mapped[str | None] = mapped_column(String(50))
+    shipping_term: Mapped[str | None] = mapped_column(String(50))
+    vehicle_type: Mapped[str | None] = mapped_column(String(100))
+    incoterm: Mapped[str | None] = mapped_column(String(20))
+    origin_destination: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[ShipmentStatus] = mapped_column(
+        Enum(ShipmentStatus, name="shipment_status_enum"),
+        default=ShipmentStatus.DRAFT,
+        nullable=False,
+        index=True,
+    )
+
     # اطلاعات فنی کالا
-    commercial_name = Column(String(150))                           # Lupolen
-    goods_description_fa = Column(String(255))
-    goods_description_en = Column(String(255))
-    hs_code = Column(String(50))
-    approx_cbm = Column(Float, default=0.0)
-    package_type = Column(String(50))
-    imo_class = Column(String(20))
-    net_weight = Column(Float, default=0.0)
-    unit_measure = Column(Float, default=0.0)
-    currency = Column(String(10), default="USD")
-    invoice_value = Column(Float, default=0.0)
-    requires_license = Column(Boolean, default=False)
-    
+    commercial_name: Mapped[str | None] = mapped_column(String(150))
+    goods_description_fa: Mapped[str | None] = mapped_column(String(255))
+    goods_description_en: Mapped[str | None] = mapped_column(String(255))
+    hs_code: Mapped[str | None] = mapped_column(String(50))
+    approx_cbm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    package_type: Mapped[str | None] = mapped_column(String(50))
+    imo_class: Mapped[str | None] = mapped_column(String(20))
+    net_weight: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    unit_measure: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)
+    invoice_value: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    requires_license: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
     # خدمات لجستیکی
-    service_pickup = Column(Boolean, default=False)
-    service_delivery = Column(Boolean, default=False)
-    service_import_clearance = Column(Boolean, default=False)
-    service_export_clearance = Column(Boolean, default=False)
-    service_insurance = Column(Boolean, default=False)
-    service_inspection = Column(Boolean, default=False)
-    service_labeling = Column(Boolean, default=False)
-    service_branding = Column(Boolean, default=False)
-    service_tir = Column(Boolean, default=False)
-    service_carnet = Column(Boolean, default=False)
-    service_dangerous = Column(Boolean, default=False)
-    service_reefer = Column(Boolean, default=False)
-    is_stackable = Column(Boolean, default=True)
-    
+    service_pickup: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_delivery: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_import_clearance: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_export_clearance: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_insurance: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_inspection: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_labeling: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_branding: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_tir: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_carnet: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_dangerous: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    service_reefer: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_stackable: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
     # کالای خطرناک (ADR)
-    adr_imo_class = Column(String(20))
-    adr_packing_group = Column(String(20))
-    adr_technical_name = Column(String(150))
-    adr_un_number = Column(String(20))
-    adr_proper_shipping_name = Column(String(150))
-    adr_msds_file = Column(String(255))
-    
+    adr_imo_class: Mapped[str | None] = mapped_column(String(20))
+    adr_packing_group: Mapped[str | None] = mapped_column(String(20))
+    adr_technical_name: Mapped[str | None] = mapped_column(String(150))
+    adr_un_number: Mapped[str | None] = mapped_column(String(20))
+    adr_proper_shipping_name: Mapped[str | None] = mapped_column(String(150))
+    adr_msds_file: Mapped[str | None] = mapped_column(String(255))
+
     # قیمت هدف مشتری
-    target_price = Column(Float, default=0.0)
-    target_currency = Column(String(10), default="USD")
-    price_source_desc = Column(Text)
-    
-    created_at = Column(DateTime, default=datetime.utcnow)
-    
+    target_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    target_currency: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)
+    price_source_desc: Mapped[str | None] = mapped_column(Text)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC), nullable=False
+    )
+
     # ارتباط با جداول اقلام ابعاد و اسناد
-    dimensions = relationship("ShipmentDimensionItem", back_populates="shipment", cascade="all, delete-orphan")
-    documents = relationship("ShipmentDocumentItem", back_populates="shipment", cascade="all, delete-orphan")
+    dimensions: Mapped[list[ShipmentDimensionItem]] = relationship(
+        "ShipmentDimensionItem", back_populates="shipment", cascade="all, delete-orphan"
+    )
+    documents: Mapped[list[ShipmentDocumentItem]] = relationship(
+        "ShipmentDocumentItem", back_populates="shipment", cascade="all, delete-orphan"
+    )
 
 
 class ShipmentDimensionItem(Base):
-    __tablename__ = 'dg01_shipment_dimensions'
-    
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    shipment_id = Column(Integer, ForeignKey('dg01_shipment_cases.id'))
-    row_no = Column(Integer)
-    package_type = Column(String(50))
-    length_cm = Column(Float, default=0.0)
-    width_cm = Column(Float, default=0.0)
-    height_cm = Column(Float, default=0.0)
-    quantity = Column(Integer, default=1)
-    unit_name = Column(String(20), default="عدد")
-    unit_cbm = Column(Float, default=0.0)
-    total_cbm = Column(Float, default=0.0)
-    volumetric_weight_air = Column(Float, default=0.0)
-    volumetric_weight_road = Column(Float, default=0.0)
+    """A cargo dimension line of a shipment case."""
 
-    shipment = relationship("ShipmentCase", back_populates="dimensions")
+    __tablename__ = "dg01_shipment_dimensions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shipment_id: Mapped[int] = mapped_column(
+        ForeignKey("dg01_shipment_cases.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    row_no: Mapped[int | None] = mapped_column(Integer)
+    package_type: Mapped[str | None] = mapped_column(String(50))
+    length_cm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    width_cm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    height_cm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    unit_name: Mapped[str] = mapped_column(String(20), default="PCS", nullable=False)
+    unit_cbm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    total_cbm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    volumetric_weight_air: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    volumetric_weight_road: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+
+    shipment: Mapped[ShipmentCase] = relationship("ShipmentCase", back_populates="dimensions")
 
 
 class ShipmentDocumentItem(Base):
-    __tablename__ = 'dg01_shipment_documents'
-    
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    shipment_id = Column(Integer, ForeignKey('dg01_shipment_cases.id'))
-    doc_title = Column(String(150))
-    file_name = Column(String(200))
-    file_size = Column(String(50))
-    upload_date = Column(String(50))
+    """A document attached to a shipment case."""
 
-    shipment = relationship("ShipmentCase", back_populates="documents")
+    __tablename__ = "dg01_shipment_documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shipment_id: Mapped[int] = mapped_column(
+        ForeignKey("dg01_shipment_cases.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    doc_title: Mapped[str | None] = mapped_column(String(150))
+    file_name: Mapped[str | None] = mapped_column(String(200))
+    file_size: Mapped[str | None] = mapped_column(String(50))
+    upload_date: Mapped[str | None] = mapped_column(String(50))
+
+    shipment: Mapped[ShipmentCase] = relationship("ShipmentCase", back_populates="documents")
+
+
+__all__ = [
+    "ShipmentCase",
+    "ShipmentDimensionItem",
+    "ShipmentDocumentItem",
+]

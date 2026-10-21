@@ -1,4 +1,4 @@
-﻿"""
+"""
 Database Session Management and Unit of Work Governance
 DDV_ERP Infrastructure Layer
 
@@ -18,18 +18,13 @@ DDV_ERP Infrastructure Layer
 ``src/infrastructure/database/async_session.py`` پیاده‌سازی شود.
 """
 
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Generator, Optional
 
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, scoped_session, sessionmaker
 
 from src.infrastructure.database.engine import get_engine
-
-try:
-    from config.database import database_config
-except ImportError:  # pragma: no cover - مسیر نصب‌شدهٔ بسته
-    from DDV_ERP.config.database import database_config
 
 # ---------------------------------------------------------------------------
 # Sync Engine & Session Factory (تنها موتور لایهٔ دیتابیس)
@@ -48,14 +43,19 @@ SyncSessionLocal = sessionmaker(
 class DatabaseSessionManager:
     """Manages thread-local scoped sessions for PySide6 workers and CLI tasks."""
 
-    def __init__(self, engine: Optional[Engine] = None):
+    def __init__(self, engine: Engine | None = None):
+        """Bind the manager to an engine (default: the application engine)."""
         self._engine = engine or sync_engine
-        self._session_factory = sessionmaker(
-            bind=self._engine,
-            autoflush=False,
-            autocommit=False,
-            expire_on_commit=False,
-            class_=Session,
+        self._session_factory = (
+            SyncSessionLocal
+            if engine is None
+            else sessionmaker(
+                bind=self._engine,
+                autoflush=False,
+                autocommit=False,
+                expire_on_commit=False,
+                class_=Session,
+            )
         )
         self._scoped_session = scoped_session(self._session_factory)
 
@@ -83,10 +83,10 @@ class DatabaseSessionManager:
         self._scoped_session.remove()
 
 
-_session_manager_instance: Optional[DatabaseSessionManager] = None
+_session_manager_instance: DatabaseSessionManager | None = None
 
 
-def get_session_manager(engine: Optional[Engine] = None) -> DatabaseSessionManager:
+def get_session_manager(engine: Engine | None = None) -> DatabaseSessionManager:
     global _session_manager_instance
     if _session_manager_instance is None:
         _session_manager_instance = DatabaseSessionManager(engine)

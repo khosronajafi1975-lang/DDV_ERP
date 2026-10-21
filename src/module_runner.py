@@ -19,7 +19,7 @@ import sys
 from collections.abc import Sequence
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from src.presentation.module_registry import MODULE_BY_CODE, ModuleEntry, load_view_class
 from src.presentation.styles import resolve_ui_font
@@ -34,7 +34,7 @@ def available_codes() -> list[str]:
     return sorted(MODULE_BY_CODE)
 
 
-def build_view(entry: ModuleEntry) -> object:
+def build_view(entry: ModuleEntry) -> QWidget:
     """ساخت نمونهٔ ویو متناظر با یک مدخل رجیستری."""
     view_class = load_view_class(entry)
     return view_class()
@@ -63,8 +63,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.list:
         for code in available_codes():
-            entry = MODULE_BY_CODE[code]
-            print(f"{code}  {entry.title}")
+            listed = MODULE_BY_CODE[code]
+            print(f"{code}  {listed.title}")
         return 0
 
     code = args.code.upper()
@@ -82,7 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     app = QApplication(sys.argv[:1])
     app.setApplicationName("DDV ERP")
     app.setOrganizationName("D.D.Vala")
-    app.setLayoutDirection(Qt.RightToLeft)
+    app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
     app.setStyle("Fusion")
     app.setFont(resolve_ui_font(10))
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """تست‌های لایهٔ Presentation و رجیستری ماژول‌های DG.
 
 این تست‌ها «گارد» اصلاحات فاز ۱ دستورالعمل DIR-2026-10-21 هستند و تضمین
@@ -22,7 +21,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QMainWindow, QWidget  # noqa: E402
 
-from src.presentation.main_window import OFFICIAL_MODULES, MainWindow  # noqa: E402
+from src.presentation.main_window import MainWindow  # noqa: E402
 from src.presentation.module_registry import (  # noqa: E402
     MAIN_MODULE,
     MODULE_BY_CODE,
@@ -52,7 +51,7 @@ def main_window(qapp: QApplication) -> MainWindow:
 def test_registry_is_valid() -> None:
     """رجیستری canonical نباید هیچ خطایی داشته باشد."""
     errors = validate_registry()
-    assert errors == [], f"خطاهای رجیستری:\n" + "\n".join(errors)
+    assert errors == [], "خطاهای رجیستری:\n" + "\n".join(errors)
 
 
 def test_registry_contains_all_dg_modules() -> None:
@@ -62,13 +61,14 @@ def test_registry_contains_all_dg_modules() -> None:
     assert set(MODULE_BY_CODE) == {f"DG{index:02d}" for index in range(1, 22)}
 
 
-def test_official_modules_matches_registry() -> None:
-    """``OFFICIAL_MODULES`` باید دقیقاً از رجیستری canonical ساخته شود."""
-    expected = [
-        (entry.code, entry.title, entry.module_path, entry.class_name)
-        for entry in (MAIN_MODULE, *MODULES)
-    ]
-    assert OFFICIAL_MODULES == expected
+def test_registry_is_the_single_source_of_truth() -> None:
+    """هیچ فهرست دومی از ماژول‌ها نباید در Presentation وجود داشته باشد."""
+    from src.presentation import main_window
+
+    assert not hasattr(main_window, "OFFICIAL_MODULES"), (
+        "رجیستری دوم در main_window بازگردانده شده است؛ منبع حقیقت فقط src.presentation.module_registry است."
+    )
+    assert main_window.MODULE_BY_CODE is MODULE_BY_CODE
 
 
 @pytest.mark.parametrize("entry", MODULES, ids=lambda e: e.code)
@@ -76,9 +76,7 @@ def test_module_view_is_importable_and_is_a_widget(entry) -> None:
     """هر ماژول باید قابل import باشد و ویوی آن ``QWidget`` باشد."""
     view_class = load_view_class(entry)
     assert issubclass(view_class, QWidget)
-    assert not issubclass(view_class, QMainWindow), (
-        f"{entry.code}: ویوی DG نباید QMainWindow باشد."
-    )
+    assert not issubclass(view_class, QMainWindow), f"{entry.code}: ویوی DG نباید QMainWindow باشد."
 
 
 def test_every_module_navigates_without_error(main_window: MainWindow) -> None:
@@ -87,9 +85,7 @@ def test_every_module_navigates_without_error(main_window: MainWindow) -> None:
         main_window.navigate_to_module(code)
         view = main_window.loaded_views.get(code)
         assert view is not None, f"{code}: ویو بارگذاری نشد."
-        assert not isinstance(view, ModuleLoadErrorView), (
-            f"{code}: بارگذاری ماژول با خطا مواجه شد: {view.text()[:200]}"
-        )
+        assert not isinstance(view, ModuleLoadErrorView), f"{code}: بارگذاری ماژول با خطا مواجه شد: {view.text()[:200]}"
 
 
 def test_navigation_is_idempotent(main_window: MainWindow) -> None:

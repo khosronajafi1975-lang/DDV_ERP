@@ -110,7 +110,7 @@ def build_application(argv: list[str] | None = None) -> tuple[QApplication, Main
     app = QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName("DDV ERP")
     app.setOrganizationName("D.D.Vala")
-    app.setLayoutDirection(Qt.RightToLeft)
+    app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
     app.setStyle("Fusion")
 
     font: QFont = resolve_ui_font(10)

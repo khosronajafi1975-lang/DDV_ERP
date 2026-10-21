@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 project_exporter.py - AI Project Exporter
 =========================================
@@ -22,10 +21,12 @@ project_exporter.py - AI Project Exporter
 
 هسته‌ی برنامه فقط از کتابخانه‌ی استاندارد استفاده می‌کند؛ فقط رابط گرافیکی به PySide6 نیاز دارد.
 """
+
 from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import fnmatch
 import hashlib
 import json
@@ -35,10 +36,10 @@ import re
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Optional
 from xml.sax.saxutils import quoteattr
 
 APP_NAME = "AI Project Exporter"
@@ -46,31 +47,118 @@ APP_VERSION = "1.0.0"
 SCHEMA_VERSION = "1"
 CONFIG_NAME = ".project_exporter.json"
 SELF_RELS = {"project_exporter.py", "tools/project_exporter.py", CONFIG_NAME}
-CHARS_PER_TOKEN = 3.5          # تخمین؛ برای متن فارسی/کد مختلط محافظه‌کارانه است
-FILE_OVERHEAD = 520            # تخمین سربار تگ‌ها برای هر فایل (کاراکتر)
-PART_OVERHEAD = 2400           # تخمین سربار هدر هر قطعه
+CHARS_PER_TOKEN = 3.5  # تخمین؛ برای متن فارسی/کد مختلط محافظه‌کارانه است
+FILE_OVERHEAD = 520  # تخمین سربار تگ‌ها برای هر فایل (کاراکتر)
+PART_OVERHEAD = 2400  # تخمین سربار هدر هر قطعه
 MIN_TOKENS_PER_PART = 4000
 
 # ----------------------------------------------------------------------------
 # تنظیمات
 # ----------------------------------------------------------------------------
 DEFAULT_IGNORE_DIRS = [
-    ".git", ".hg", ".svn", "__pycache__", ".venv", "venv", "env", "ENV", "node_modules",
-    ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".vscode", ".tox", ".nox",
-    "build", "dist", "*.egg-info", "htmlcov", ".cache", "logs", "reports", "_ai_export",
+    ".git",
+    ".hg",
+    ".svn",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "env",
+    "ENV",
+    "node_modules",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".idea",
+    ".vscode",
+    ".tox",
+    ".nox",
+    "build",
+    "dist",
+    "*.egg-info",
+    "htmlcov",
+    ".cache",
+    "logs",
+    "reports",
+    "_ai_export",
 ]
 DEFAULT_IGNORE_EXTS = [
-    ".pyc", ".pyo", ".pyd", ".so", ".dll", ".exe", ".o", ".a", ".lib", ".class", ".jar",
-    ".db", ".sqlite", ".sqlite3", ".mdb", ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz",
-    ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp", ".tif", ".tiff", ".psd",
-    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
-    ".ttf", ".otf", ".woff", ".woff2", ".eot", ".mp3", ".mp4", ".wav", ".avi", ".mov", ".mkv",
-    ".bin", ".dat", ".pkl", ".pickle", ".npy", ".npz", ".h5", ".onnx", ".pt",
-    ".log", ".lock", ".map", ".min.js", ".min.css",
+    ".pyc",
+    ".pyo",
+    ".pyd",
+    ".so",
+    ".dll",
+    ".exe",
+    ".o",
+    ".a",
+    ".lib",
+    ".class",
+    ".jar",
+    ".db",
+    ".sqlite",
+    ".sqlite3",
+    ".mdb",
+    ".zip",
+    ".rar",
+    ".7z",
+    ".tar",
+    ".gz",
+    ".bz2",
+    ".xz",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".bmp",
+    ".ico",
+    ".webp",
+    ".tif",
+    ".tiff",
+    ".psd",
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
+    ".ttf",
+    ".otf",
+    ".woff",
+    ".woff2",
+    ".eot",
+    ".mp3",
+    ".mp4",
+    ".wav",
+    ".avi",
+    ".mov",
+    ".mkv",
+    ".bin",
+    ".dat",
+    ".pkl",
+    ".pickle",
+    ".npy",
+    ".npz",
+    ".h5",
+    ".onnx",
+    ".pt",
+    ".log",
+    ".lock",
+    ".map",
+    ".min.js",
+    ".min.css",
 ]
 DEFAULT_IGNORE_FILES = [
-    ".env", ".env.*", "!.env.example", "!.env.sample", "*.pem", "*.key", "*.pfx", "*.p12",
-    "id_rsa*", "Thumbs.db", ".DS_Store",
+    ".env",
+    ".env.*",
+    "!.env.example",
+    "!.env.sample",
+    "*.pem",
+    "*.key",
+    "*.pfx",
+    "*.p12",
+    "id_rsa*",
+    "Thumbs.db",
+    ".DS_Store",
 ]
 
 
@@ -89,13 +177,13 @@ class Settings:
     include_tree: bool = True
     include_symbols: bool = True
     include_guide: bool = True
-    max_tokens_per_part: int = 60000      # 0 = بدون تقسیم (یک فایل)
+    max_tokens_per_part: int = 60000  # 0 = بدون تقسیم (یک فایل)
     rag_chunk_lines: int = 80
     rag_overlap_lines: int = 10
     output_dir: str = ""
 
     @classmethod
-    def load(cls, root: Path) -> "Settings":
+    def load(cls, root: Path) -> Settings:
         st = cls()
         p = root / CONFIG_NAME
         if p.is_file():
@@ -107,10 +195,16 @@ class Settings:
                 if f.name in data:
                     cur = getattr(st, f.name)
                     val = data[f.name]
-                    if isinstance(cur, bool) and isinstance(val, bool):
-                        setattr(st, f.name, val)
-                    elif isinstance(cur, int) and not isinstance(cur, bool) and isinstance(val, int) \
-                            and not isinstance(val, bool):
+                    if (
+                        isinstance(cur, bool)
+                        and isinstance(val, bool)
+                        or (
+                            isinstance(cur, int)
+                            and not isinstance(cur, bool)
+                            and isinstance(val, int)
+                            and not isinstance(val, bool)
+                        )
+                    ):
                         setattr(st, f.name, val)
                     elif isinstance(cur, list) and isinstance(val, list):
                         setattr(st, f.name, [str(x) for x in val])
@@ -140,17 +234,15 @@ def write_atomic(path: Path, content: str) -> None:
             fh.write(content)
         os.replace(tmp, path)
     except Exception:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp)
-        except OSError:
-            pass
         raise
 
 
 # ----------------------------------------------------------------------------
 # مدل داده
 # ----------------------------------------------------------------------------
-class Cancelled(Exception):
+class CancelledError(Exception):
     pass
 
 
@@ -159,7 +251,7 @@ class FileRecord:
     rel: str
     abs_path: str
     size: int
-    status: str = "ok"                 # ok | empty | skipped
+    status: str = "ok"  # ok | empty | skipped
     reason: str = ""
     language: str = "text"
     lines: list = field(default_factory=list)
@@ -170,7 +262,7 @@ class FileRecord:
     sha256: str = ""
     sanitized: int = 0
     est_tokens: int = 0
-    _sym: Optional[tuple] = None
+    _sym: tuple | None = None
 
     @property
     def n_lines(self) -> int:
@@ -188,10 +280,10 @@ class DirNode:
 @dataclass
 class ScanResult:
     root: Path
-    tree: Optional[DirNode] = None
-    files: list = field(default_factory=list)          # FileRecord به ترتیب پیمایش
-    skipped: list = field(default_factory=list)        # (rel, reason)
-    ignored_dirs: list = field(default_factory=list)   # (rel, reason)
+    tree: DirNode | None = None
+    files: list = field(default_factory=list)  # FileRecord به ترتیب پیمایش
+    skipped: list = field(default_factory=list)  # (rel, reason)
+    ignored_dirs: list = field(default_factory=list)  # (rel, reason)
     ignored_files: int = 0
 
     def by_rel(self) -> dict:
@@ -210,13 +302,45 @@ class ExportResult:
 
 
 LANG_BY_EXT = {
-    ".py": "python", ".pyi": "python", ".js": "javascript", ".mjs": "javascript", ".jsx": "jsx",
-    ".ts": "typescript", ".tsx": "tsx", ".json": "json", ".md": "markdown", ".toml": "toml",
-    ".ini": "ini", ".cfg": "ini", ".yaml": "yaml", ".yml": "yaml", ".html": "html", ".htm": "html",
-    ".css": "css", ".qss": "css", ".sql": "sql", ".sh": "bash", ".bat": "batch", ".cmd": "batch",
-    ".ps1": "powershell", ".xml": "xml", ".ui": "xml", ".txt": "text", ".mako": "mako",
-    ".csv": "csv", ".java": "java", ".cs": "csharp", ".cpp": "cpp", ".c": "c", ".h": "c",
-    ".go": "go", ".rs": "rust", ".php": "php", ".rb": "ruby", ".vue": "vue", ".env": "dotenv",
+    ".py": "python",
+    ".pyi": "python",
+    ".js": "javascript",
+    ".mjs": "javascript",
+    ".jsx": "jsx",
+    ".ts": "typescript",
+    ".tsx": "tsx",
+    ".json": "json",
+    ".md": "markdown",
+    ".toml": "toml",
+    ".ini": "ini",
+    ".cfg": "ini",
+    ".yaml": "yaml",
+    ".yml": "yaml",
+    ".html": "html",
+    ".htm": "html",
+    ".css": "css",
+    ".qss": "css",
+    ".sql": "sql",
+    ".sh": "bash",
+    ".bat": "batch",
+    ".cmd": "batch",
+    ".ps1": "powershell",
+    ".xml": "xml",
+    ".ui": "xml",
+    ".txt": "text",
+    ".mako": "mako",
+    ".csv": "csv",
+    ".java": "java",
+    ".cs": "csharp",
+    ".cpp": "cpp",
+    ".c": "c",
+    ".h": "c",
+    ".go": "go",
+    ".rs": "rust",
+    ".php": "php",
+    ".rb": "ruby",
+    ".vue": "vue",
+    ".env": "dotenv",
 }
 
 
@@ -247,12 +371,12 @@ def human_size(n: int) -> str:
 # ----------------------------------------------------------------------------
 # .gitignore (زیرمجموعه‌ی کاربردی از معناشناسی git)
 # ----------------------------------------------------------------------------
-def _gitignore_regex(pat: str, anchored: bool) -> "re.Pattern[str]":
+def _gitignore_regex(pat: str, anchored: bool) -> re.Pattern[str]:
     i, n, out = 0, len(pat), []
     while i < n:
         c = pat[i]
         if c == "*":
-            if pat[i:i + 2] == "**":
+            if pat[i : i + 2] == "**":
                 prev_slash = i == 0 or pat[i - 1] == "/"
                 next_slash = i + 2 == n or pat[i + 2] == "/"
                 if prev_slash and next_slash:
@@ -277,7 +401,7 @@ def _gitignore_regex(pat: str, anchored: bool) -> "re.Pattern[str]":
                 out.append(re.escape(c))
                 i += 1
             else:
-                body = pat[i + 1:j]
+                body = pat[i + 1 : j]
                 if body.startswith("!"):
                     body = "^" + body[1:]
                 out.append("[" + body + "]")
@@ -294,7 +418,7 @@ def _gitignore_regex(pat: str, anchored: bool) -> "re.Pattern[str]":
 
 class GitIgnore:
     def __init__(self):
-        self.rules = []          # (base_rel, regex, negated, dir_only)
+        self.rules = []  # (base_rel, regex, negated, dir_only)
         self._loaded = set()
 
     def load_dir(self, abs_dir: Path, rel_dir: str) -> None:
@@ -333,7 +457,7 @@ class GitIgnore:
             if base:
                 if not rel.startswith(base + "/"):
                     continue
-                sub = rel[len(base) + 1:]
+                sub = rel[len(base) + 1 :]
             else:
                 sub = rel
             if rx.match(sub):
@@ -362,7 +486,7 @@ class IgnoreRules:
     def _match(pat: str, name_l: str, rel_l: str) -> bool:
         return fnmatch.fnmatchcase(name_l, pat) or fnmatch.fnmatchcase(rel_l, pat)
 
-    def dir_reason(self, rel: str, name: str, abs_path: Path) -> Optional[str]:
+    def dir_reason(self, rel: str, name: str, abs_path: Path) -> str | None:
         if self.exclude_abs and abs_path.resolve() in self.exclude_abs:
             return "output_dir"
         name_l, rel_l = name.lower(), rel.lower()
@@ -373,7 +497,7 @@ class IgnoreRules:
             return "hidden"
         return None
 
-    def file_reason(self, rel: str, name: str) -> Optional[str]:
+    def file_reason(self, rel: str, name: str) -> str | None:
         if rel in SELF_RELS:
             return "self"
         name_l, rel_l = name.lower(), rel.lower()
@@ -457,8 +581,9 @@ def load_record(path: Path, rel: str, st: Settings) -> FileRecord:
     return rec
 
 
-def scan_project(root: Path, st: Settings, progress: Optional[Callable] = None,
-                 cancel: Optional[threading.Event] = None) -> ScanResult:
+def scan_project(
+    root: Path, st: Settings, progress: Callable | None = None, cancel: threading.Event | None = None
+) -> ScanResult:
     root = Path(root).resolve()
     exclude = []
     if st.output_dir:
@@ -479,7 +604,7 @@ def scan_project(root: Path, st: Settings, progress: Optional[Callable] = None,
             return node
         for e in entries:
             if cancel is not None and cancel.is_set():
-                raise Cancelled()
+                raise CancelledError()
             rel = f"{rel_dir}/{e.name}" if rel_dir else e.name
             try:
                 is_symlink = e.is_symlink()
@@ -531,12 +656,20 @@ def scan_project(root: Path, st: Settings, progress: Optional[Callable] = None,
 # ----------------------------------------------------------------------------
 REDACTED = "***REDACTED***"
 ENV_LIKE_EXT = {".env", ".ini", ".cfg", ".conf", ".properties", ".toml", ".yaml", ".yml"}
-SECRET_KEY_RE = re.compile(r"(PASSWORD|PASSWD|PWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|CREDENTIAL)", re.I)
+SECRET_KEY_RE = re.compile(
+    r"(PASSWORD|PASSWD|PWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|CREDENTIAL)", re.I
+)
 ENV_ASSIGN_RE = re.compile(r"^(\s*(?:export\s+)?)([A-Za-z0-9_.\-]+)(\s*[=:]\s*)(.*?)(\s*)$")
-PLACEHOLDER_RE = re.compile(r"""^["']?(\*+|<.*>|change[-_ ]?me.*|your[-_ ]?.*|x{3,}|example.*|placeholder|none|null|false|true)?["']?$""", re.I)
+PLACEHOLDER_RE = re.compile(
+    r"""^["']?(\*+|<.*>|change[-_ ]?me.*|your[-_ ]?.*|x{3,}|example.*|placeholder|none|null|false|true)?["']?$""", re.I
+)
 URL_CRED_RE = re.compile(r"(\b[A-Za-z][A-Za-z0-9+.\-]*://[^\s:/@\"']+:)([^\s/@\"']+)(@)")
-TOKEN_RES = [re.compile(r"AKIA[0-9A-Z]{16}"), re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}"),
-             re.compile(r"sk-[A-Za-z0-9]{20,}"), re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}")]
+TOKEN_RES = [
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}"),
+    re.compile(r"sk-[A-Za-z0-9]{20,}"),
+    re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}"),
+]
 PEM_BEGIN = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 PEM_END = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
 
@@ -592,6 +725,7 @@ def python_symbols(lines: list):
                 symbols.append({"kind": kind, "name": prefix + n.name, "start": start, "end": n.end_lineno or n.lineno})
                 if isinstance(n, ast.ClassDef):
                     walk(n.body, prefix + n.name + ".", True)
+
     walk(tree.body, "", False)
     for n in tree.body:
         if isinstance(n, ast.Import):
@@ -629,7 +763,7 @@ def number_lines(lines: list, start: int, total: int, on: bool = True) -> str:
     if not on:
         return "\n".join(lines)
     w = len(str(max(total, 1)))
-    return "\n".join((f"{n:>{w}}| {l}" if l else f"{n:>{w}}|") for n, l in enumerate(lines, start))
+    return "\n".join((f"{n:>{w}}| {line}" if line else f"{n:>{w}}|") for n, line in enumerate(lines, start))
 
 
 def cdata(s: str) -> str:
@@ -667,6 +801,7 @@ def render_tree(root_name: str, records: list) -> str:
                 rec(val, prefix + ("    " if last else "│   "))
             else:
                 lines.append(f"{prefix}{branch}{name}  ({val.n_lines} lines)")
+
     rec(tree, "")
     return "\n".join(lines)
 
@@ -762,17 +897,32 @@ def pack_segments(ctx: Ctx, budget_chars: float, first_extra: int) -> list:
 # رندر قالب‌ها
 # ----------------------------------------------------------------------------
 def meta_dict(ctx: Ctx, idx: int, total: int) -> dict:
-    return {"project": ctx.scan.root.name, "generated_at": ctx.stamp, "part": idx, "parts": total,
-            "totals": ctx.totals, "generator": f"{APP_NAME} {APP_VERSION}"}
+    return {
+        "project": ctx.scan.root.name,
+        "generated_at": ctx.stamp,
+        "part": idx,
+        "parts": total,
+        "totals": ctx.totals,
+        "generator": f"{APP_NAME} {APP_VERSION}",
+    }
 
 
 def file_attrs(ctx: Ctx, seg: Segment) -> dict:
     r, p = seg.rec, ctx.prep[seg.rec.rel]
     n = len(p.lines)
-    d = dict(path=r.rel, language=r.language, lines=n, bytes=r.size, sha256=r.sha256, encoding=r.encoding,
-             eol=r.eol, bom=r.bom, ends_with_newline=r.ends_newline if n else None,
-             sanitized=r.sanitized or None,
-             redacted_lines=(",".join(map(str, p.redacted[:200])) if p.redacted else None))
+    d = {
+        "path": r.rel,
+        "language": r.language,
+        "lines": n,
+        "bytes": r.size,
+        "sha256": r.sha256,
+        "encoding": r.encoding,
+        "eol": r.eol,
+        "bom": r.bom,
+        "ends_with_newline": r.ends_newline if n else None,
+        "sanitized": r.sanitized or None,
+        "redacted_lines": (",".join(map(str, p.redacted[:200])) if p.redacted else None),
+    }
     if n and (seg.start != 1 or seg.end != n):
         d["part_lines"] = f"{seg.start}-{seg.end}"
     if n == 0:
@@ -782,15 +932,17 @@ def file_attrs(ctx: Ctx, seg: Segment) -> dict:
 
 def render_xml_part(ctx: Ctx, idx: int, total: int, segs: list) -> str:
     st, t = ctx.st, ctx.totals
-    o = ['<?xml version="1.0" encoding="UTF-8"?>',
-         f'<project_export{A(schema_version=SCHEMA_VERSION, generator=f"{APP_NAME} {APP_VERSION}")}>',
-         "  <metadata>",
-         f"    <project_name>{ctx.scan.root.name.replace('&', '&amp;').replace('<', '&lt;')}</project_name>",
-         f"    <generated_at>{ctx.stamp}</generated_at>",
-         f"    <part{A(index=idx, total=total)}/>",
-         f"    <totals{A(files=t['files'], lines=t['lines'], bytes=t['bytes'], est_tokens=t['est_tokens'])}/>",
-         f"    <options{A(line_numbers=st.line_numbers, redact_secrets=st.redact_secrets, max_tokens_per_part=st.max_tokens_per_part)}/>",
-         "  </metadata>"]
+    o = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f"<project_export{A(schema_version=SCHEMA_VERSION, generator=f'{APP_NAME} {APP_VERSION}')}>",
+        "  <metadata>",
+        f"    <project_name>{ctx.scan.root.name.replace('&', '&amp;').replace('<', '&lt;')}</project_name>",
+        f"    <generated_at>{ctx.stamp}</generated_at>",
+        f"    <part{A(index=idx, total=total)}/>",
+        f"    <totals{A(files=t['files'], lines=t['lines'], bytes=t['bytes'], est_tokens=t['est_tokens'])}/>",
+        f"    <options{A(line_numbers=st.line_numbers, redact_secrets=st.redact_secrets, max_tokens_per_part=st.max_tokens_per_part)}/>",
+        "  </metadata>",
+    ]
     if st.include_guide:
         o.append("  <reading_guide>" + cdata(GUIDE_TEXT) + "</reading_guide>")
     if idx == 1 and st.include_tree:
@@ -823,7 +975,7 @@ def render_xml_part(ctx: Ctx, idx: int, total: int, segs: list) -> str:
                 o.append("      </symbols>")
         if st.include_symbols and p.imports and s.start == 1:
             o.append(f"      <imports>{','.join(p.imports).replace('&', '&amp;').replace('<', '&lt;')}</imports>")
-        body = number_lines(p.lines[s.start - 1:s.end], s.start, len(p.lines), st.line_numbers)
+        body = number_lines(p.lines[s.start - 1 : s.end], s.start, len(p.lines), st.line_numbers)
         o.append(f"      <content{A(line_numbers=st.line_numbers)}>" + cdata(body) + "</content>")
         o.append("    </file>")
     o += ["  </files>", "</project_export>", ""]
@@ -837,8 +989,12 @@ def _fence(body: str) -> str:
 
 def render_md_part(ctx: Ctx, idx: int, total: int, segs: list) -> str:
     st, t = ctx.st, ctx.totals
-    o = [f"# Project Export: {ctx.scan.root.name}  (part {idx}/{total})", "",
-         f"- generated: {ctx.stamp}  | files: {t['files']}  | lines: {t['lines']}  | est. tokens: {t['est_tokens']}", ""]
+    o = [
+        f"# Project Export: {ctx.scan.root.name}  (part {idx}/{total})",
+        "",
+        f"- generated: {ctx.stamp}  | files: {t['files']}  | lines: {t['lines']}  | est. tokens: {t['est_tokens']}",
+        "",
+    ]
     if st.include_guide:
         o += ["## Reading guide", "", "```text", GUIDE_TEXT, "```", ""]
     if idx == 1 and st.include_tree:
@@ -852,18 +1008,26 @@ def render_md_part(ctx: Ctx, idx: int, total: int, segs: list) -> str:
         rng = f" (lines {s.start}-{s.end} of {a['lines']})" if "part_lines" in a else ""
         o.append(f"### `{s.rec.rel}`{rng}")
         o.append("")
-        o.append(f"- language: {a['language']} | lines: {a['lines']} | bytes: {a['bytes']} | eol: {a['eol']} | "
-                 f"encoding: {a['encoding']} | sha256: `{a['sha256'][:16]}…`")
+        o.append(
+            f"- language: {a['language']} | lines: {a['lines']} | bytes: {a['bytes']} | eol: {a['eol']} | "
+            f"encoding: {a['encoding']} | sha256: `{a['sha256'][:16]}…`"
+        )
         if p.redacted:
             o.append(f"- redacted lines: {a['redacted_lines']}")
         if st.include_symbols and p.symbols:
-            o.append("- symbols: " + "; ".join(f"{x['kind']} `{x['name']}` L{x['start']}-{x['end']}" for x in p.symbols
-                                               if x["end"] >= s.start and x["start"] <= s.end)[:3000])
+            o.append(
+                "- symbols: "
+                + "; ".join(
+                    f"{x['kind']} `{x['name']}` L{x['start']}-{x['end']}"
+                    for x in p.symbols
+                    if x["end"] >= s.start and x["start"] <= s.end
+                )[:3000]
+            )
         o.append("")
         if not p.lines:
             o += ["_(empty file)_", ""]
             continue
-        body = number_lines(p.lines[s.start - 1:s.end], s.start, len(p.lines), st.line_numbers)
+        body = number_lines(p.lines[s.start - 1 : s.end], s.start, len(p.lines), st.line_numbers)
         fence = _fence(body)
         o += [f"{fence}{s.rec.language}", body, fence, ""]
     return "\n".join(o)
@@ -871,8 +1035,11 @@ def render_md_part(ctx: Ctx, idx: int, total: int, segs: list) -> str:
 
 def render_txt_part(ctx: Ctx, idx: int, total: int, segs: list) -> str:
     st, t = ctx.st, ctx.totals
-    o = [f"PROJECT EXPORT: {ctx.scan.root.name} | part {idx}/{total} | generated {ctx.stamp}",
-         f"files={t['files']} lines={t['lines']} est_tokens={t['est_tokens']}", ""]
+    o = [
+        f"PROJECT EXPORT: {ctx.scan.root.name} | part {idx}/{total} | generated {ctx.stamp}",
+        f"files={t['files']} lines={t['lines']} est_tokens={t['est_tokens']}",
+        "",
+    ]
     if st.include_guide:
         o += [GUIDE_TEXT, ""]
     if idx == 1 and st.include_tree:
@@ -881,10 +1048,12 @@ def render_txt_part(ctx: Ctx, idx: int, total: int, segs: list) -> str:
         p = ctx.prep[s.rec.rel]
         a = file_attrs(ctx, s)
         rng = a.get("part_lines", f"1-{a['lines']}" if a["lines"] else "empty")
-        o.append(f"################ FILE: {s.rec.rel} | lines {rng} of {a['lines']} | {a['language']} | "
-                 f"eol={a['eol']} | sha256={a['sha256'][:16]} ################")
+        o.append(
+            f"################ FILE: {s.rec.rel} | lines {rng} of {a['lines']} | {a['language']} | "
+            f"eol={a['eol']} | sha256={a['sha256'][:16]} ################"
+        )
         if p.lines:
-            o.append(number_lines(p.lines[s.start - 1:s.end], s.start, len(p.lines), st.line_numbers))
+            o.append(number_lines(p.lines[s.start - 1 : s.end], s.start, len(p.lines), st.line_numbers))
         o.append(f"################ END FILE: {s.rec.rel} ################")
         o.append("")
     return "\n".join(o)
@@ -895,24 +1064,43 @@ def render_json_part(ctx: Ctx, idx: int, total: int, segs: list) -> str:
     for s in segs:
         p = ctx.prep[s.rec.rel]
         a = file_attrs(ctx, s)
-        item = {"path": s.rec.rel, "language": a["language"], "total_lines": a["lines"], "bytes": a["bytes"],
-                "sha256": a["sha256"], "encoding": a["encoding"], "eol": a["eol"], "bom": a["bom"],
-                "start_line": s.start if p.lines else 0, "end_line": s.end,
-                "redacted_lines": p.redacted,
-                "symbols": [x for x in p.symbols if x["end"] >= s.start and x["start"] <= s.end] if ctx.st.include_symbols else [],
-                "imports": p.imports if ctx.st.include_symbols and s.start == 1 else [],
-                "content": p.lines[s.start - 1:s.end]}
+        item = {
+            "path": s.rec.rel,
+            "language": a["language"],
+            "total_lines": a["lines"],
+            "bytes": a["bytes"],
+            "sha256": a["sha256"],
+            "encoding": a["encoding"],
+            "eol": a["eol"],
+            "bom": a["bom"],
+            "start_line": s.start if p.lines else 0,
+            "end_line": s.end,
+            "redacted_lines": p.redacted,
+            "symbols": [x for x in p.symbols if x["end"] >= s.start and x["start"] <= s.end]
+            if ctx.st.include_symbols
+            else [],
+            "imports": p.imports if ctx.st.include_symbols and s.start == 1 else [],
+            "content": p.lines[s.start - 1 : s.end],
+        }
         files.append(item)
-    doc = {"schema_version": SCHEMA_VERSION, "meta": meta_dict(ctx, idx, total),
-           "note": "content[i] is line number start_line+i of the file (1-based).", "files": files}
+    doc = {
+        "schema_version": SCHEMA_VERSION,
+        "meta": meta_dict(ctx, idx, total),
+        "note": "content[i] is line number start_line+i of the file (1-based).",
+        "files": files,
+    }
     if idx == 1:
         doc["directory_structure"] = ctx.tree_text if ctx.st.include_tree else None
         doc["skipped_files"] = [{"path": r, "reason": w} for r, w in ctx.scan.skipped[:500]]
     return json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
 
 
-RENDERERS = {"xml": (render_xml_part, "xml"), "md": (render_md_part, "md"),
-             "txt": (render_txt_part, "txt"), "json": (render_json_part, "json")}
+RENDERERS = {
+    "xml": (render_xml_part, "xml"),
+    "md": (render_md_part, "md"),
+    "txt": (render_txt_part, "txt"),
+    "json": (render_json_part, "json"),
+}
 
 
 # ----------------------------------------------------------------------------
@@ -924,7 +1112,7 @@ def rag_chunks(n: int, symbols: list, target: int, overlap: int) -> list:
     target = max(10, target)
     overlap = min(max(0, overlap), target // 2)
     cuts = [1] + sorted({s["start"] for s in symbols if "." not in s["name"] and s["start"] > 1}) + [n + 1]
-    segs = [(a, b - 1) for a, b in zip(cuts, cuts[1:]) if b - 1 >= a]
+    segs = [(a, b - 1) for a, b in zip(cuts, cuts[1:], strict=False) if b - 1 >= a]
     merged, cur = [], None
     for a, b in segs:
         if cur is None:
@@ -960,18 +1148,27 @@ def build_rag(ctx: Ctx) -> tuple:
         chunks = rag_chunks(n, p.symbols, st.rag_chunk_lines, st.rag_overlap_lines)
         per_file[r.rel] = len(chunks)
         for a, b in chunks:
-            seg = p.lines[a - 1:b]
+            seg = p.lines[a - 1 : b]
             text = "\n".join(seg)
             names = [x["name"] for x in p.symbols if x["end"] >= a and x["start"] <= b][:12]
-            rows.append({
-                "id": f"{r.rel}#L{a}-L{b}", "path": r.rel, "start_line": a, "end_line": b, "total_lines": n,
-                "language": r.language, "symbols": names,
-                "context": f"{r.rel} (lines {a}-{b} of {n})",
-                "text": text, "text_numbered": number_lines(seg, a, n, True),
-                "tokens_est": est_tokens_from_chars(len(text)),
-                "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
-                "file_sha256": r.sha256, "redacted": bool(p.redacted),
-            })
+            rows.append(
+                {
+                    "id": f"{r.rel}#L{a}-L{b}",
+                    "path": r.rel,
+                    "start_line": a,
+                    "end_line": b,
+                    "total_lines": n,
+                    "language": r.language,
+                    "symbols": names,
+                    "context": f"{r.rel} (lines {a}-{b} of {n})",
+                    "text": text,
+                    "text_numbered": number_lines(seg, a, n, True),
+                    "tokens_est": est_tokens_from_chars(len(text)),
+                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                    "file_sha256": r.sha256,
+                    "redacted": bool(p.redacted),
+                }
+            )
     return rows, per_file
 
 
@@ -980,13 +1177,17 @@ def build_rag(ctx: Ctx) -> tuple:
 # ----------------------------------------------------------------------------
 def build_index_xml(ctx: Ctx, mapping: dict) -> str:
     t = ctx.totals
-    o = ['<?xml version="1.0" encoding="UTF-8"?>',
-         f"<project_index{A(schema_version=SCHEMA_VERSION, project=ctx.scan.root.name, generated_at=ctx.stamp)}>",
-         f"  <totals{A(files=t['files'], lines=t['lines'], bytes=t['bytes'], est_tokens=t['est_tokens'])}/>",
-         "  <files>"]
+    o = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f"<project_index{A(schema_version=SCHEMA_VERSION, project=ctx.scan.root.name, generated_at=ctx.stamp)}>",
+        f"  <totals{A(files=t['files'], lines=t['lines'], bytes=t['bytes'], est_tokens=t['est_tokens'])}/>",
+        "  <files>",
+    ]
     for r in ctx.records:
         p = ctx.prep[r.rel]
-        o.append(f"    <file{A(path=r.rel, language=r.language, lines=len(p.lines), bytes=r.size, sha256=r.sha256, eol=r.eol, encoding=r.encoding, symbols=len(p.symbols) if ctx.st.include_symbols else None, redacted_lines=len(p.redacted) or None, location=mapping.get(r.rel))}/>")
+        o.append(
+            f"    <file{A(path=r.rel, language=r.language, lines=len(p.lines), bytes=r.size, sha256=r.sha256, eol=r.eol, encoding=r.encoding, symbols=len(p.symbols) if ctx.st.include_symbols else None, redacted_lines=len(p.redacted) or None, location=mapping.get(r.rel))}/>"
+        )
     o.append("  </files>")
     o.append("  <skipped_files>")
     for rel, why in ctx.scan.skipped:
@@ -998,9 +1199,20 @@ def build_index_xml(ctx: Ctx, mapping: dict) -> str:
 
 
 def build_repo_map(ctx: Ctx) -> str:
-    o = [f"# REPO MAP - {ctx.scan.root.name}", "",
-         f"Generated {ctx.stamp}. Files: {ctx.totals['files']} | Lines: {ctx.totals['lines']}", "",
-         "## Tree", "", "```text", ctx.tree_text, "```", "", "## Files and symbols", ""]
+    o = [
+        f"# REPO MAP - {ctx.scan.root.name}",
+        "",
+        f"Generated {ctx.stamp}. Files: {ctx.totals['files']} | Lines: {ctx.totals['lines']}",
+        "",
+        "## Tree",
+        "",
+        "```text",
+        ctx.tree_text,
+        "```",
+        "",
+        "## Files and symbols",
+        "",
+    ]
     for r in ctx.records:
         p = ctx.prep[r.rel]
         o.append(f"- `{r.rel}` ({len(p.lines)} lines, {r.language})")
@@ -1013,7 +1225,7 @@ def build_readme(ctx: Ctx, fmt: str, parts: int) -> str:
     return f"""# AI READ-ME  ({ctx.scan.root.name})
 
 This folder is an AI-readable export of the project, generated by {APP_NAME} {APP_VERSION} at {ctx.stamp}.
-Format: **{fmt}**   |   parts: **{parts}**   |   files: {ctx.totals['files']}   |   lines: {ctx.totals['lines']}
+Format: **{fmt}**   |   parts: **{parts}**   |   files: {ctx.totals["files"]}   |   lines: {ctx.totals["lines"]}
 
 ## How to read
 {GUIDE_TEXT}
@@ -1049,8 +1261,15 @@ def make_ctx(scan: ScanResult, selected: set, st: Settings) -> Ctx:
     return Ctx(scan, st, recs, prep, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), tree, totals)
 
 
-def export_bundle(scan: ScanResult, selected: set, st: Settings, fmt: str, out_root: Path,
-                  progress: Optional[Callable] = None, cancel: Optional[threading.Event] = None) -> ExportResult:
+def export_bundle(
+    scan: ScanResult,
+    selected: set,
+    st: Settings,
+    fmt: str,
+    out_root: Path,
+    progress: Callable | None = None,
+    cancel: threading.Event | None = None,
+) -> ExportResult:
     if fmt not in RENDERERS and fmt not in ("rag", "files"):
         raise ValueError(f"فرمت نامعتبر: {fmt}")
     ctx = make_ctx(scan, selected, st)
@@ -1061,7 +1280,7 @@ def export_bundle(scan: ScanResult, selected: set, st: Settings, fmt: str, out_r
 
     def tick(i, total, msg):
         if cancel is not None and cancel.is_set():
-            raise Cancelled()
+            raise CancelledError()
         if progress:
             progress(i, total, msg)
 
@@ -1088,10 +1307,22 @@ def export_bundle(scan: ScanResult, selected: set, st: Settings, fmt: str, out_r
         rows, per_file = build_rag(ctx)
         tick(1, 1, "chunks.jsonl")
         write_atomic(folder / "chunks.jsonl", "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
-        write_atomic(folder / "rag_manifest.json", json.dumps(
-            {"schema_version": SCHEMA_VERSION, "project": scan.root.name, "generated_at": ctx.stamp,
-             "chunks": len(rows), "target_lines": st.rag_chunk_lines, "overlap_lines": st.rag_overlap_lines,
-             "chunks_per_file": per_file}, ensure_ascii=False, indent=1))
+        write_atomic(
+            folder / "rag_manifest.json",
+            json.dumps(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "project": scan.root.name,
+                    "generated_at": ctx.stamp,
+                    "chunks": len(rows),
+                    "target_lines": st.rag_chunk_lines,
+                    "overlap_lines": st.rag_overlap_lines,
+                    "chunks_per_file": per_file,
+                },
+                ensure_ascii=False,
+                indent=1,
+            ),
+        )
         written += ["chunks.jsonl", "rag_manifest.json"]
         mapping = {k: f"chunks.jsonl ({v} chunks)" for k, v in per_file.items()}
     else:  # files
@@ -1106,12 +1337,19 @@ def export_bundle(scan: ScanResult, selected: set, st: Settings, fmt: str, out_r
                 s = segs[0]
                 suffix = "" if len(segs_parts) == 1 else f".part{k:02d}of{len(segs_parts):02d}"
                 out = f"files/{r.rel}{suffix}.txt"
-                head = [f"# FILE: {r.rel}", f"# lines: {s.start}-{s.end} of {len(p.lines)} | language: {r.language} | "
-                        f"eol: {r.eol} | encoding: {r.encoding} | sha256: {r.sha256}",
-                        '# line format: "<n>| <text>" ; empty line = "<n>|"']
+                head = [
+                    f"# FILE: {r.rel}",
+                    f"# lines: {s.start}-{s.end} of {len(p.lines)} | language: {r.language} | "
+                    f"eol: {r.eol} | encoding: {r.encoding} | sha256: {r.sha256}",
+                    '# line format: "<n>| <text>" ; empty line = "<n>|"',
+                ]
                 if p.redacted:
                     head.append(f"# redacted lines: {','.join(map(str, p.redacted[:200]))}")
-                body = number_lines(p.lines[s.start - 1:s.end], s.start, len(p.lines), st.line_numbers) if p.lines else ""
+                body = (
+                    number_lines(p.lines[s.start - 1 : s.end], s.start, len(p.lines), st.line_numbers)
+                    if p.lines
+                    else ""
+                )
                 write_atomic(folder / out, "\n".join(head) + "\n---\n" + body + "\n")
                 written.append(out)
                 mapping.setdefault(r.rel, out)
@@ -1121,7 +1359,9 @@ def export_bundle(scan: ScanResult, selected: set, st: Settings, fmt: str, out_r
     write_atomic(folder / "README_FOR_AI.md", build_readme(ctx, fmt, nparts))
     write_atomic(folder / "tree.txt", ctx.tree_text + "\n")
     written += ["INDEX.xml", "REPO_MAP.md", "README_FOR_AI.md", "tree.txt"]
-    return ExportResult(folder, written, nparts, ctx.totals["files"], ctx.totals["lines"], ctx.totals["est_tokens"], warnings)
+    return ExportResult(
+        folder, written, nparts, ctx.totals["files"], ctx.totals["lines"], ctx.totals["est_tokens"], warnings
+    )
 
 
 # ----------------------------------------------------------------------------
@@ -1130,6 +1370,7 @@ def export_bundle(scan: ScanResult, selected: set, st: Settings, fmt: str, out_r
 def selection_from_args(scan: ScanResult, select: list, exclude: list) -> set:
     def hit(rel, pats):
         return any(rel == p.strip("/") or rel.startswith(p.strip("/") + "/") for p in pats)
+
     rels = {r.rel for r in scan.files}
     if select:
         rels = {r for r in rels if hit(r, select)}
@@ -1159,21 +1400,25 @@ def run_cli(root: Path, args) -> int:
     if not out.is_absolute():
         out = root / out
     st.output_dir = str(out)
-    scan = scan_project(root, st, lambda a, b, c: None)
+    scan = scan_project(root, st, lambda _a, _b, _c: None)
     selected = selection_from_args(scan, args.select or [], args.exclude or [])
     print(f"{APP_NAME} {APP_VERSION} | ریشه: {root}")
-    print(f"فایل‌های قابل خروجی: {len(scan.files)} | انتخاب‌شده: {len(selected)} | "
-          f"رد‌شده: {len(scan.skipped)} | پوشه‌های نادیده: {len(scan.ignored_dirs)}")
+    print(
+        f"فایل‌های قابل خروجی: {len(scan.files)} | انتخاب‌شده: {len(selected)} | "
+        f"رد‌شده: {len(scan.skipped)} | پوشه‌های نادیده: {len(scan.ignored_dirs)}"
+    )
     if args.list:
         print(render_tree(root.name, [r for r in scan.files if r.rel in selected]))
         for rel, why in scan.skipped:
             print(f"  [skipped] {rel}: {why}")
         return 0
-    res = export_bundle(scan, selected, st, args.format, out, lambda a, b, c: None)
+    res = export_bundle(scan, selected, st, args.format, out, lambda _a, _b, _c: None)
     for w in res.warnings:
         print("هشدار:", w)
-    print(f"خروجی: {res.folder}\n  قطعه/فایل خروجی: {res.parts} | فایل‌ها: {res.n_files} | "
-          f"خطوط: {res.n_lines} | توکن تخمینی: {res.est_tokens}")
+    print(
+        f"خروجی: {res.folder}\n  قطعه/فایل خروجی: {res.parts} | فایل‌ها: {res.n_files} | "
+        f"خطوط: {res.n_lines} | توکن تخمینی: {res.est_tokens}"
+    )
     return 0
 
 
@@ -1184,14 +1429,35 @@ def run_gui(root: Path) -> int:
     try:
         from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
         from PySide6.QtGui import QDesktopServices, QFont
-        from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFormLayout, QGroupBox,
-                                       QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
-                                       QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-                                       QSpinBox, QSplitter, QStyle, QTabWidget, QTreeWidget,
-                                       QTreeWidgetItem, QVBoxLayout, QWidget)
+        from PySide6.QtWidgets import (
+            QApplication,
+            QCheckBox,
+            QFileDialog,
+            QFormLayout,
+            QGroupBox,
+            QHBoxLayout,
+            QHeaderView,
+            QLabel,
+            QLineEdit,
+            QMainWindow,
+            QMessageBox,
+            QPlainTextEdit,
+            QProgressBar,
+            QPushButton,
+            QSpinBox,
+            QSplitter,
+            QStyle,
+            QTabWidget,
+            QTreeWidget,
+            QTreeWidgetItem,
+            QVBoxLayout,
+            QWidget,
+        )
     except ImportError:
-        print("PySide6 نصب نیست. نصب: pip install PySide6\nیا از حالت خط فرمان استفاده کنید: "
-              "python project_exporter.py --format xml")
+        print(
+            "PySide6 نصب نیست. نصب: pip install PySide6\nیا از حالت خط فرمان استفاده کنید: "
+            "python project_exporter.py --format xml"
+        )
         return 2
 
     ROLE_REL = int(Qt.ItemDataRole.UserRole)
@@ -1213,6 +1479,7 @@ def run_gui(root: Path) -> int:
                 res = self.fn(lambda a, b, c: self.progress.emit(int(a), int(b), str(c)), self.cancel_event)
             except Exception:
                 import traceback
+
                 self.failed.emit(traceback.format_exc())
                 return
             self.done.emit(res)
@@ -1222,12 +1489,12 @@ def run_gui(root: Path) -> int:
             super().__init__()
             self.root = Path(root_path).resolve()
             self.st = Settings.load(self.root)
-            self.scan: Optional[ScanResult] = None
+            self.scan: ScanResult | None = None
             self.rec_by_rel = {}
             self.items = {}
             self.memory = {}
             self.worker = None
-            self.last_export: Optional[Path] = None
+            self.last_export: Path | None = None
             self.setWindowTitle(f"{APP_NAME} - {self.root.name}")
             self.resize(1320, 820)
             self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -1276,15 +1543,18 @@ def run_gui(root: Path) -> int:
             row3 = QHBoxLayout()
             row3.addWidget(QLabel("ذخیره‌ی خروجی:"))
             for text, fmt, tip in (
-                    ("XML", "xml", "ساختار XML با CDATA و شماره‌ی خط (قطعه‌بندی‌شده)"),
-                    ("Markdown", "md", "Markdown با بلوک کد شماره‌دار"),
-                    ("JSON", "json", "JSON دقیق (آرایه‌ی خطوط + start_line)"),
-                    ("TXT", "txt", "متن ساده با جداکننده‌ی فایل"),
-                    ("RAG (JSONL)", "rag", "chunk هوشمند برای RAG/Embedding"),
-                    ("فایل‌به‌فایل", "files", "یک فایل شماره‌دار برای هر فایل + INDEX/REPO_MAP برای Agentها")):
+                ("XML", "xml", "ساختار XML با CDATA و شماره‌ی خط (قطعه‌بندی‌شده)"),
+                ("Markdown", "md", "Markdown با بلوک کد شماره‌دار"),
+                ("JSON", "json", "JSON دقیق (آرایه‌ی خطوط + start_line)"),
+                ("TXT", "txt", "متن ساده با جداکننده‌ی فایل"),
+                ("RAG (JSONL)", "rag", "chunk هوشمند برای RAG/Embedding"),
+                ("فایل‌به‌فایل", "files", "یک فایل شماره‌دار برای هر فایل + INDEX/REPO_MAP برای Agentها"),
+            ):
                 b = self._btn(text, (lambda _=False, f=fmt: self.export(f)), tip)
-                b.setStyleSheet("QPushButton{background:#1f6feb;color:white;padding:6px 14px;border-radius:4px;}"
-                                "QPushButton:disabled{background:#8a9bb5;}")
+                b.setStyleSheet(
+                    "QPushButton{background:#1f6feb;color:white;padding:6px 14px;border-radius:4px;}"
+                    "QPushButton:disabled{background:#8a9bb5;}"
+                )
                 row3.addWidget(b)
             row3.addStretch(1)
             lay.addLayout(row3)
@@ -1299,9 +1569,13 @@ def run_gui(root: Path) -> int:
             self.filter_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
             self.filter_edit.textChanged.connect(self._apply_filter)
             frow.addWidget(self.filter_edit, 1)
-            for text, slot in (("انتخاب همه", lambda: self._set_all(CHECKED)), ("هیچ", lambda: self._set_all(UNCHECKED)),
-                               ("معکوس", self._invert), ("باز", lambda: self.tree.expandAll()),
-                               ("بسته", lambda: self.tree.collapseAll())):
+            for text, slot in (
+                ("انتخاب همه", lambda: self._set_all(CHECKED)),
+                ("هیچ", lambda: self._set_all(UNCHECKED)),
+                ("معکوس", self._invert),
+                ("باز", lambda: self.tree.expandAll()),
+                ("بسته", lambda: self.tree.collapseAll()),
+            ):
                 frow.addWidget(self._btn(text, slot))
             ll.addLayout(frow)
             self.tree = QTreeWidget()
@@ -1366,12 +1640,16 @@ def run_gui(root: Path) -> int:
             box2 = QGroupBox("گزینه‌ها")
             g = QVBoxLayout(box2)
             self.cb = {}
-            for key, text in (("use_gitignore", "اعمال .gitignore"), ("include_hidden", "شامل فایل‌های مخفی (مثل .gitignore)"),
-                              ("include_empty", "شامل فایل‌های خالی (۰ بایت)"),
-                              ("line_numbers", "شماره‌گذاری خطوط در خروجی"),
-                              ("redact_secrets", "حذف خودکار اسرار (رمز/توکن/کلید خصوصی)"),
-                              ("include_tree", "درج ساختار درختی"), ("include_symbols", "درج نمادها (کلاس/تابع با شماره‌ی خط)"),
-                              ("include_guide", "درج راهنمای خواندن برای AI")):
+            for key, text in (
+                ("use_gitignore", "اعمال .gitignore"),
+                ("include_hidden", "شامل فایل‌های مخفی (مثل .gitignore)"),
+                ("include_empty", "شامل فایل‌های خالی (۰ بایت)"),
+                ("line_numbers", "شماره‌گذاری خطوط در خروجی"),
+                ("redact_secrets", "حذف خودکار اسرار (رمز/توکن/کلید خصوصی)"),
+                ("include_tree", "درج ساختار درختی"),
+                ("include_symbols", "درج نمادها (کلاس/تابع با شماره‌ی خط)"),
+                ("include_guide", "درج راهنمای خواندن برای AI"),
+            ):
                 c = QCheckBox(text)
                 self.cb[key] = c
                 g.addWidget(c)
@@ -1478,8 +1756,10 @@ def run_gui(root: Path) -> int:
             self.rec_by_rel = scan.by_rel()
             self._populate()
             self._busy(False)
-            self._log(f"اسکن کامل: {len(scan.files)} فایل | رد‌شده: {len(scan.skipped)} | "
-                      f"پوشه‌های نادیده: {len(scan.ignored_dirs)} | فایل‌های نادیده: {scan.ignored_files}")
+            self._log(
+                f"اسکن کامل: {len(scan.files)} فایل | رد‌شده: {len(scan.skipped)} | "
+                f"پوشه‌های نادیده: {len(scan.ignored_dirs)} | فایل‌های نادیده: {scan.ignored_files}"
+            )
             for rel, why in scan.skipped[:200]:
                 self._log(f"  [رد شد] {rel}: {why}")
             self._update_stats()
@@ -1507,8 +1787,10 @@ def run_gui(root: Path) -> int:
             item.setCheckState(0, CHECKED)
             tl = ts = tt = 0
             for d in node.dirs:
-                l, s, t = self._add_dir(item, d)
-                tl, ts, tt = tl + l, ts + s, tt + t
+                dir_lines, dir_size, dir_tokens = self._add_dir(item, d)
+                tl = tl + dir_lines
+                ts = ts + dir_size
+                tt = tt + dir_tokens
             for rec in node.files:
                 fi = QTreeWidgetItem(item)
                 fi.setText(0, rec.rel.rsplit("/", 1)[-1])
@@ -1570,11 +1852,12 @@ def run_gui(root: Path) -> int:
                 if item.childCount() == 0:
                     vis = (not needle) or needle in name or needle in (item.data(0, ROLE_REL) or "").lower()
                 else:
-                    vis = any([visit(item.child(i)) for i in range(item.childCount())]) or (not needle)
+                    vis = any(visit(item.child(i)) for i in range(item.childCount())) or (not needle)
                 item.setHidden(not vis)
                 if needle and vis and item.childCount():
                     item.setExpanded(True)
                 return vis
+
             top = self.tree.topLevelItem(0)
             if top is not None:
                 visit(top)
@@ -1589,8 +1872,10 @@ def run_gui(root: Path) -> int:
             toks = sum(self.rec_by_rel[r].est_tokens for r in sel)
             mt = self.sp_tokens.value()
             parts = f" | قطعه‌ها: ~{max(1, math.ceil(toks / mt))}" if mt else ""
-            self.stats_label.setText(f"انتخاب‌شده: {len(sel):,} از {len(self.items):,} فایل | {lines:,} خط | "
-                                     f"{human_size(size)} | ~{toks:,} توکن{parts}")
+            self.stats_label.setText(
+                f"انتخاب‌شده: {len(sel):,} از {len(self.items):,} فایل | {lines:,} خط | "
+                f"{human_size(size)} | ~{toks:,} توکن{parts}"
+            )
 
         def _on_current(self, cur, _prev):
             if cur is None or cur.data(0, ROLE_KIND) != "file":
@@ -1644,7 +1929,9 @@ def run_gui(root: Path) -> int:
             st.save(self.root)
             scan, selected, out_path = self.scan, set(sel), Path(out)
             self._busy(True, f"در حال ساخت خروجی {fmt}…")
-            self.worker = Worker(lambda prog, cancel: export_bundle(scan, selected, st, fmt, out_path, prog, cancel), self)
+            self.worker = Worker(
+                lambda prog, cancel: export_bundle(scan, selected, st, fmt, out_path, prog, cancel), self
+            )
             self.worker.progress.connect(self._on_progress)
             self.worker.done.connect(self._on_export_done)
             self.worker.failed.connect(self._on_failed)
@@ -1655,7 +1942,9 @@ def run_gui(root: Path) -> int:
             self.last_export = res.folder
             self.btn_open.setEnabled(True)
             self._log(f"خروجی ساخته شد: {res.folder}")
-            self._log(f"  قطعه/فایل: {res.parts} | فایل‌ها: {res.n_files} | خطوط: {res.n_lines} | توکن~: {res.est_tokens}")
+            self._log(
+                f"  قطعه/فایل: {res.parts} | فایل‌ها: {res.n_files} | خطوط: {res.n_lines} | توکن~: {res.est_tokens}"
+            )
             for w in res.warnings:
                 self._log("  هشدار: " + w)
             for name in res.written[:60]:
@@ -1664,10 +1953,8 @@ def run_gui(root: Path) -> int:
             QMessageBox.information(self, APP_NAME, f"خروجی ذخیره شد:\n{res.folder}\n\nقطعه/فایل: {res.parts}")
 
         def closeEvent(self, ev):
-            try:
+            with contextlib.suppress(Exception):
                 self._read_settings().save(self.root)
-            except Exception:
-                pass
             super().closeEvent(ev)
 
     app = QApplication.instance() or QApplication(sys.argv)
@@ -1680,10 +1967,8 @@ def run_gui(root: Path) -> int:
 
 # ----------------------------------------------------------------------------
 def main(argv=None) -> int:
-    try:
+    with contextlib.suppress(Exception):
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
     ap = argparse.ArgumentParser(description=f"{APP_NAME} {APP_VERSION}")
     ap.add_argument("--root", help="ریشه‌ی پروژه (پیش‌فرض: ریشه‌ی مخزن)")
     ap.add_argument("--format", choices=["xml", "md", "json", "txt", "rag", "files"], help="اجرای بدون GUI با این فرمت")

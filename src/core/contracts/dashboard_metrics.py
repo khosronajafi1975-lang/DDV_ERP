@@ -54,9 +54,7 @@ class DashboardSnapshot:
     module_code: str
     metrics: tuple[MetricPoint, ...] = ()
     has_data: bool = False
-    generated_at: datetime = field(
-        default_factory=lambda: datetime.now(UTC)
-    )
+    generated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     unavailable_reason: str = ""
 
     def metric(self, key: str) -> MetricPoint | None:

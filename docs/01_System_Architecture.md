@@ -70,8 +70,47 @@
 - App مسئول orchestration است و نباید به محل تجمیع منطق بیزینسی تبدیل شود.
 - Testing و Deployment لایه‌های عملیاتی پیرامونی هستند و مالک منطق دامنه یا دادهٔ مرجع نیستند.
 - ترتیب اجرای لایه‌ها باید مطابق `10_Project_Roadmap.md` باشد.
-- چرخهٔ وضعیت هر لایه باید دقیقاً `ACTIVE → UNDER REVIEW → FROZEN` باشد.
+- چرخهٔ وضعیت هر لایه باید دقیقاً `LOCKED → ACTIVE → UNDER REVIEW → FROZEN` باشد.
 - هیچ لایه‌ای بدون عبور از وضعیت `UNDER REVIEW` مجاز به ورود به وضعیت `FROZEN` نیست.
+
+### Layer-to-Directory Mapping (نگاشت لایه به مسیر فیزیکی)
+
+این نگاشت، «ساختار فیزیکی» را به لایه‌های canonical وصل می‌کند. رعایت آن اجباری
+است؛ پیش از این، نبودِ همین نگاشت باعث شده بود جای‌گذاری فایل‌ها قابل‌اعمال
+نباشد.
+
+| لایه | مسیر فیزیکی | وضعیت |
+|---|---|---|
+| Configuration | `config/` | فعال |
+| Documentation | `docs/` | فعال |
+| Master Data Foundation | `src/masterdata/`، `src/core/enums/` | فعال |
+| Business Domains | `src/domains/`، `src/core/contracts/` | فعال |
+| Database Foundation | `src/infrastructure/database/`، `alembic/` | فعال |
+| App | `src/main.py`، `src/__main__.py`، `src/module_runner.py` | فعال |
+| Presentation | `src/presentation/`، `src/modules/dg*/presentation/` | فعال |
+| DG Modules | `src/modules/dg01_shipment` … `src/modules/dg21_management_dashboard` | فعال |
+| Infrastructure | `src/infrastructure/` (database, analytics, repositories) | فعال |
+| API | — | `LOCKED` (هنوز ساخته نشده) |
+| Testing | `tests/`، `scripts/audit_codebase_contradictions.py` | فعال |
+| Deployment | `docs/12_Operations_Runbook.md`، `.github/workflows/ci.yml` | فعال (دسکتاپ) |
+
+### Layer Invariants (قواعد تغییرناپذیر لایه‌ها)
+
+این قواعد پس از برنامهٔ اصلاحی `DIR-2026-10-21` اضافه شده‌اند و توسط
+`scripts/audit_codebase_contradictions.py` و تست‌های `tests/` به‌صورت خودکار
+پایش می‌شوند:
+
+| # | قاعده | ابزار پایش |
+|---|---|---|
+| R1 | Alembic تنها مرجع اسکیما؛ هیچ فرایندی به‌صورت خودسرانه جدول نمی‌سازد | `audit` (D4) |
+| R2 | برای هر مفهوم دامنه دقیقاً یک تعریف ORM | `audit` (D1, D2) |
+| R3 | برای هر مقدار دامنه دقیقاً یک فضای مقدار | `audit` (D2, D5) |
+| R4 | Presentation به DB/ORM وابسته نیست | `tests/test_presentation_quality.py` |
+| R5 | هیچ داشبوردی دادهٔ ساختگی نمایش نمی‌دهد | `tests/test_presentation_quality.py` |
+| R6 | هیچ فایل `.py` صفر بایتی | `audit` (D6) |
+| R7 | هیچ رنگ/فونت هاردکد در Presentation | `tests/test_presentation_quality.py` |
+| R9 | هیچ ویجت تکراری در ماژول‌ها | `tests/test_presentation_quality.py` |
+| R12 | هر تغییر commit می‌شود؛ working tree تمیز | CI |
 
 ---
 

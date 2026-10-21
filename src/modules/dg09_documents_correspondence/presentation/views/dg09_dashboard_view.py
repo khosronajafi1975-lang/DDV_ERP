@@ -1,289 +1,223 @@
-# -*- coding: utf-8 -*-
-"""
-D.D.Vala ERP - DG09: Documents & Correspondence Dashboard View
-طراحی کاملاً وفادار به تصویر DG-09 با چیدمان راست‌چین (RTL)
+"""D.D.Vala ERP - DG09: داشبورد مدیریت اسناد و مکاتبات.
+
+پیش از این، فایل یک کارت زیرمجموعهٔ محلی (``DocumentSubmoduleCard``)، یک کپی
+فلش (``ModernChevronLeft``)، یک کارت شاخص محلی (``DocumentMetricBox``) و هفت
+عدد ساختگی («۱,۲۴۸ سند»، «۲۳۵ سند منقضی»، «۳۴ نامهٔ ارسالی امروز») داشت. اکنون:
+
+* کارت‌ها از کتابخانهٔ مشترک :mod:`src.presentation.widgets` گرفته می‌شوند (R9)،
+* رنگ‌ها از :mod:`src.presentation.styles.theme` خوانده می‌شوند (R7)،
+* شاخص‌ها از ``DashboardQueryService`` می‌آیند و در نبود داده، ``EmptyState``
+  نمایش داده می‌شود (R5).
 """
 
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, 
-    QGridLayout, QScrollArea, QGraphicsDropShadowEffect
-)
+from __future__ import annotations
+
+import logging
+
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from src.core.contracts.dashboard_metrics import DashboardSnapshot
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
+
+logger = logging.getLogger("DDV_ERP.Modules.DG09.Views")
+
+__all__ = ["DG09DocumentsCorrespondenceView", "DocumentsCorrespondenceView"]
 
 
-class ModernChevronLeft(QWidget):
-    """فلش ناوبری باریک سمت چپ کارت‌ها (RTL)"""
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedSize(14, 18)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor("#2563EB"), 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
-        painter.setPen(pen)
-        # فلش رو به چپ <
-        painter.drawLine(10, 3, 3, 9)
-        painter.drawLine(3, 9, 10, 15)
+#: زیرمجموعه‌های ماژول اسناد و مکاتبات — ساختار اطلاعاتی ثابت ماژول.
+_SUBMODULES: tuple[tuple[str, str, str, str, str], ...] = (
+    ("01", "ثبت سند جدید", "ثبت انواع اسناد حمل و نقل بارنامه، CMR، فاکتورها، بیمه نامه و ...", "ثبت سند", "📄"),
+    ("02", "مدیریت اسناد", "مشاهده، ویرایش و مدیریت همه اسناد ثبت شده", "مشاهده اسناد", "📁"),
+    ("03", "آرشیو و بایگانی اسناد", "آرشیو اسناد قدیمی و بازیابی بر اساس تاریخ و نوع سند", "مرور آرشیو", "📦"),
+    ("04", "اعتبارسنجی اسناد", "کنترل اعتبار و صحت اسناد و انقضا مجوزها و بیمه‌نامه‌ها", "اعتبارسنجی", "🛡️"),
+    ("05", "مکاتبات و نامه‌ها", "ثبت و مدیریت مکاتبات داخلی و خارجی شرکت", "مدیریت مکاتبات", "✉️"),
+    ("06", "ویرایش قالب‌ها و فرم‌ها", "مدیریت و طراحی قالب‌های سند، نامه و مکاتبات", "مدیریت قالب‌ها", "📝"),
+    ("07", "کنترل نسخه و بازنگری", "مدیریت نسخه‌های مختلف اسناد و تاریخچه تغییرات", "تاریخچه نسخه‌ها", "📋"),
+    ("08", "جستجوی پیشرفته", "جستجو در اسناد، کلمات کلیدی، شماره سند و معیارهای دیگر", "جستجوی اسناد", "🔍"),
+    ("09", "گزارش‌های اسناد", "گزارش آمار اسناد، وضعیت اعتبار، کمبودها و هشدارها", "مشاهده گزارش‌ها", "📊"),
+)
 
 
-class DocumentSubmoduleCard(QFrame):
-    """
-    کارت زیرمجموعه اسناد (RTL):
-    [فلش <] + [آیکون] + [متن‌ها تراز راست] + [بج شماره]
-    """
-    def __init__(self, code: str, title: str, description: str, action_text: str, icon_symbol: str, parent=None):
-        super().__init__(parent)
-        self.setObjectName("documentCard")
-        self.setCursor(Qt.PointingHandCursor)
-        self.setFixedHeight(120)
-
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(14)
-        shadow.setColor(QColor(15, 23, 42, 8))
-        shadow.setOffset(0, 3)
-        self.setGraphicsEffect(shadow)
-
-        layout = QHBoxLayout(self)
-        layout.setDirection(QHBoxLayout.RightToLeft) # راست‌چین
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(14)
-
-        # ۱. بج شماره (سمت راست)
-        code_label = QLabel(code)
-        code_label.setFixedSize(36, 26)
-        code_label.setAlignment(Qt.AlignCenter)
-        code_label.setStyleSheet("""
-            background-color: #F1F5F9;
-            color: #0F172A;
-            font-size: 13px;
-            font-weight: 700;
-            border-radius: 6px;
-        """)
-
-        # ۲. متن‌ها (تراز به راست)
-        text_layout = QVBoxLayout()
-        text_layout.setSpacing(3)
-        text_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-
-        lbl_title = QLabel(title)
-        lbl_title.setAlignment(Qt.AlignRight)
-        lbl_title.setStyleSheet("font-size: 14px; font-weight: 800; color: #0F172A;")
-
-        lbl_desc = QLabel(description)
-        lbl_desc.setWordWrap(True)
-        lbl_desc.setAlignment(Qt.AlignRight)
-        lbl_desc.setStyleSheet("font-size: 11px; color: #64748B; line-height: 1.25;")
-
-        text_layout.addWidget(lbl_title)
-        text_layout.addWidget(lbl_desc)
-
-        if action_text:
-            lbl_action = QLabel(f"‹ {action_text}")
-            lbl_action.setAlignment(Qt.AlignRight)
-            lbl_action.setStyleSheet("font-size: 11px; font-weight: 700; color: #2563EB; margin-top: 2px;")
-            text_layout.addWidget(lbl_action)
-
-        # ۳. آیکون آبی
-        icon_label = QLabel(icon_symbol)
-        icon_label.setFixedSize(42, 42)
-        icon_label.setAlignment(Qt.AlignCenter)
-        icon_label.setStyleSheet("font-size: 24px; color: #2563EB; background-color: transparent;")
-
-        # ۴. فلش سمت چپ
-        arrow_widget = ModernChevronLeft(self)
-
-        layout.addWidget(code_label)
-        layout.addLayout(text_layout, stretch=1)
-        layout.addWidget(icon_label)
-        layout.addWidget(arrow_widget)
-
-        self.setStyleSheet("""
-            #documentCard {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 12px;
-            }
-            #documentCard:hover {
-                border: 1px solid #3B82F6;
-                background-color: #F8FAFC;
-            }
-        """)
+def _default_metrics_provider():
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+    try:
+        from src.infrastructure.analytics.dashboard_query_service import (
+            DashboardQueryService,
+        )
+        from src.infrastructure.database.engine import get_engine
+    except Exception:  # noqa: BLE001 - نبود پایگاه داده نباید UI را بشکند
+        logger.exception("ساخت ارائه‌دهندهٔ دادهٔ داشبورد DG09 ناموفق بود.")
+        return None
+    return DashboardQueryService(get_engine)
 
 
-class DocumentMetricBox(QFrame):
-    """کارت‌های شاخص عملکرد در انتهای صفحه (RTL)"""
-    def __init__(self, value_str: str, label_str: str, icon_symbol: str = "", parent=None):
-        super().__init__(parent)
-        self.setObjectName("metricBox")
-        self.setFixedHeight(75)
-
-        layout = QHBoxLayout(self)
-        layout.setDirection(QHBoxLayout.RightToLeft) # راست‌چین
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(10)
-
-        val_label = QLabel(value_str)
-        val_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        val_label.setStyleSheet("font-size: 16px; font-weight: 800; color: #0F172A;")
-
-        title_vbox = QVBoxLayout()
-        title_vbox.setSpacing(1)
-        title_vbox.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        
-        lbl_title = QLabel(label_str)
-        lbl_title.setAlignment(Qt.AlignRight)
-        lbl_title.setStyleSheet("font-size: 11px; font-weight: 600; color: #475569;")
-        title_vbox.addWidget(lbl_title)
-
-        if icon_symbol:
-            icon_lbl = QLabel(icon_symbol)
-            icon_lbl.setAlignment(Qt.AlignRight)
-            icon_lbl.setStyleSheet("font-size: 16px;")
-            title_vbox.addWidget(icon_lbl)
-
-        layout.addWidget(val_label)
-        layout.addLayout(title_vbox, stretch=1)
-
-        self.setStyleSheet("""
-            #metricBox {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 10px;
-            }
-        """)
+def _section_title(text: str) -> QLabel:
+    """عنوان یک بخش با رنگ و اندازهٔ استاندارد."""
+    label = QLabel(text)
+    label.setStyleSheet(f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;")
+    return label
 
 
-class DG09DocumentsCorrespondenceView(QWidget):
-    """داشبورد مدیریت اسناد و مکاتبات DG09 - نسخه RTL"""
-    def __init__(self, db_manager=None, parent=None):
-        super().__init__(parent)
-        self.db_manager = db_manager
-        self.setLayoutDirection(Qt.RightToLeft) # کل صفحه راست‌چین
-        self.init_ui()
+def _module_badge(icon: str) -> QLabel:
+    """نشان آیکون ماژول با رنگ‌های توکن‌محور."""
+    label = QLabel(icon)
+    label.setFixedSize(48, 48)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    label.setStyleSheet(
+        f"background-color: {theme.palette.sky_50};"
+        f"border: 1px solid {theme.palette.sky_100};"
+        f"border-radius: {theme.radius.lg}px;"
+        f"font-size: {theme.typography.headline}px;"
+    )
+    return label
 
-    def init_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setStyleSheet("background-color: #F8FAFC;")
+def _button_style() -> str:
+    """استایل استاندارد دکمه‌های کنشی."""
+    palette = theme.palette
+    return (
+        f"QPushButton {{"
+        f"background-color: {palette.surface};"
+        f"color: {palette.text_primary};"
+        f"border: 1px solid {palette.border};"
+        f"border-radius: {theme.radius.md}px;"
+        f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+        f"font-size: {theme.typography.body}px;"
+        f"}}"
+        f"QPushButton:hover {{"
+        f"border-color: {palette.sky_500};"
+        f"color: {palette.sky_700};"
+        f"}}"
+    )
 
-        content_widget = QWidget()
-        layout = QVBoxLayout(content_widget)
-        layout.setContentsMargins(32, 24, 32, 32)
-        layout.setSpacing(20)
 
-        # ==================== هدر (RTL) ====================
-        header_container = QWidget()
-        header_layout = QHBoxLayout(header_container)
-        header_layout.setDirection(QHBoxLayout.RightToLeft)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(24)
+class DG09DocumentsCorrespondenceView(BaseDashboardView):
+    """داشبورد مدیریت اسناد و مکاتبات — DG09."""
 
-        # اطلاعات هدر (سمت راست)
-        info_vbox = QVBoxLayout()
-        info_vbox.setSpacing(8)
-        info_vbox.setAlignment(Qt.AlignRight)
+    module_code = "DG09"
 
-        lbl_title = QLabel("مدیریت اسناد و مکاتبات - DG09")
-        lbl_title.setStyleSheet("font-size: 22px; font-weight: 800; color: #0F172A;")
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        if self._metrics_provider is None:
+            self._metrics_provider = _default_metrics_provider()
 
-        lbl_breadcrumb = QLabel("داشبورد  ›  مدیریت اسناد و مکاتبات - DG09  🏠")
-        lbl_breadcrumb.setAlignment(Qt.AlignRight)
-        lbl_breadcrumb.setStyleSheet("font-size: 12px; color: #64748B;")
+        self._metrics_host = QWidget()
+        self._metrics_layout = QVBoxLayout(self._metrics_host)
+        self._metrics_layout.setContentsMargins(0, 0, 0, 0)
+        self._metrics_layout.setSpacing(theme.spacing.sm)
 
-        lbl_desc = QLabel("این بخش برای ثبت، مدیریت، کنترل، اعتبارسنچی و آرشیو انواع اسناد و مکاتبات حمل و نقل بین المللی طراحی شده است.")
-        lbl_desc.setAlignment(Qt.AlignRight)
-        lbl_desc.setStyleSheet("font-size: 13px; color: #475569;")
+        self._build_ui()
+        self.refresh_metrics()
 
-        info_vbox.addWidget(lbl_title)
-        info_vbox.addWidget(lbl_breadcrumb)
-        info_vbox.addWidget(lbl_desc)
+    # ------------------------------------------------------------------
+    # چیدمان
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        header_row = QHBoxLayout()
+        header_row.setSpacing(theme.spacing.md)
+        header_row.addWidget(_module_badge("📁"))
+        header_row.addWidget(
+            self.build_header(
+                "مدیریت اسناد و مکاتبات - DG09",
+                "ثبت، اعتبارسنجی و آرشیو اسناد حمل و نقل بین‌المللی",
+            ),
+            stretch=1,
+        )
+        refresh_button = QPushButton("بازخوانی داده‌ها")
+        refresh_button.setStyleSheet(_button_style())
+        refresh_button.clicked.connect(self.refresh_metrics)
+        header_row.addWidget(refresh_button)
+        self._content_layout.addLayout(header_row)
 
-        # بنر گرافیکی (سمت چپ هدر)
-        banner_frame = QFrame()
-        banner_frame.setFixedSize(260, 110)
-        banner_frame.setStyleSheet("""
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #DBEAFE, stop:1 #BFDBFE);
-            border: 1px solid #93C5FD;
-            border-radius: 14px;
-        """)
-        banner_layout = QVBoxLayout(banner_frame)
-        banner_layout.setAlignment(Qt.AlignCenter)
-        banner_icons = QLabel("📁 📄 📋")
-        banner_icons.setAlignment(Qt.AlignCenter)
-        banner_icons.setStyleSheet("font-size: 24px; background: transparent;")
-        banner_text = QLabel("Documents & Correspondence")
-        banner_text.setAlignment(Qt.AlignCenter)
-        banner_text.setStyleSheet("font-size: 11px; font-weight: bold; color: #1E40AF; background: transparent;")
-        banner_layout.addWidget(banner_icons)
-        banner_layout.addWidget(banner_text)
-
-        header_layout.addLayout(info_vbox, stretch=1)
-        header_layout.addWidget(banner_frame)
-
-        layout.addWidget(header_container)
-
-        # ==================== شبکه کارت‌ها (۳ ستونه RTL) ====================
-        grid_layout = QGridLayout()
-        grid_layout.setSpacing(16)
-
-        cards_data = [
-            {"row": 0, "col": 0, "code": "01", "title": "ثبت سند جدید", "desc": "ثبت انواع اسناد حمل و نقل بارنامه، CMR، فاکتورها، بیمه نامه و ...", "action": "ثبت سند", "icon": "📄"},
-            {"row": 0, "col": 1, "code": "02", "title": "مدیریت اسناد", "desc": "مشاهده، ویرایش و مدیریت همه اسناد ثبت شده", "action": "مشاهده اسناد", "icon": "📁"},
-            {"row": 0, "col": 2, "code": "03", "title": "آرشیو و بایگانی اسناد", "desc": "آرشیو اسناد قدیمی و بازیابی بر اساس تاریخ و نوع سند", "action": "مرور آرشیو", "icon": "📦"},
-
-            {"row": 1, "col": 0, "code": "04", "title": "اعتبارسنچی اسناد", "desc": "کنترل اعتبار و صحت اسناد و انقضا مجوزها و بیمه‌نامه‌ها", "action": "اعتبارسنچی", "icon": "🛡️"},
-            {"row": 1, "col": 1, "code": "05", "title": "مکاتبات و نامه‌ها", "desc": "ثبت و مدیریت مکاتبات داخلی و خارجی شرکت", "action": "مدیریت مکاتبات", "icon": "✉️"},
-            {"row": 1, "col": 2, "code": "06", "title": "ویرایش قالب‌ها و فرم‌ها", "desc": "مدیریت و طراحی قالب‌های سند، نامه و مکاتبات", "action": "مدیریت قالب‌ها", "icon": "📝"},
-
-            {"row": 2, "col": 0, "code": "07", "title": "کنترل نسخه و بازنگری", "desc": "مدیریت نسخه‌های مختلف اسناد و تاریخچه تغییرات", "action": "تاریخچه نسخه‌ها", "icon": "📋"},
-            {"row": 2, "col": 1, "code": "08", "title": "جستجوی پیشرفته", "desc": "جستجو در اسناد، کلمات کلیدی، شماره سند و معیارهای دیگر", "action": "جستجوی اسناد", "icon": "🔍"},
-            {"row": 2, "col": 2, "code": "09", "title": "گزارش‌های اسناد", "desc": "گزارش آمار اسناد، وضعیت اعتبار، کمبودها و هشدارها", "action": "مشاهده گزارش‌ها", "icon": "📊"},
-        ]
-
-        for item in cards_data:
-            card = DocumentSubmoduleCard(
-                code=item["code"],
-                title=item["title"],
-                description=item["desc"],
-                action_text=item["action"],
-                icon_symbol=item["icon"]
+        self._content_layout.addWidget(_section_title("زیر مجموعه‌ها"))
+        grid = QGridLayout()
+        grid.setSpacing(theme.spacing.md)
+        for index, (code, title, description, action, icon) in enumerate(_SUBMODULES):
+            grid.addWidget(
+                SectionCard(
+                    title=title,
+                    description=f"{description} — اقدام: {action}",
+                    icon=icon,
+                    badge=code,
+                ),
+                index // 3,
+                index % 3,
             )
-            grid_layout.addWidget(card, item["row"], item["col"])
+        self._content_layout.addLayout(grid)
 
-        layout.addLayout(grid_layout)
+        self._content_layout.addWidget(_section_title("خلاصه امروز"))
+        self._updated_label = QLabel()
+        self._updated_label.setStyleSheet(
+            f"color: {theme.palette.text_secondary};font-size: {theme.typography.caption}px;"
+        )
+        self._content_layout.addWidget(self._updated_label)
+        self._content_layout.addWidget(self._metrics_host)
+        self._content_layout.addStretch(1)
 
-        # ==================== باکس‌های شاخص پایین (RTL) ====================
-        metrics_container = QWidget()
-        metrics_layout = QHBoxLayout(metrics_container)
-        metrics_layout.setDirection(QHBoxLayout.RightToLeft) # راست‌چین
-        metrics_layout.setSpacing(12)
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh_metrics(self) -> None:
+        """بازخوانی snapshot و به‌روزرسانی خلاصهٔ امروز."""
+        snapshot = self.load_snapshot()
+        self._clear_metrics()
+        self._updated_label.setText(self._updated_text(snapshot))
+        if snapshot is None or not snapshot.has_data:
+            self._metrics_layout.addWidget(self.build_empty_state(self._unavailable_reason(snapshot)))
+            return
+        self._add_kpi_row(snapshot.metrics)
 
-        metrics_data = [
-            ("1,248", "کل اسناد ثبت شده", "📄"),
-            ("235", "اسناد با اعتبار منقضی", "⚠️"),
-            ("87", "اسناد در انتظار تایید", "⏳"),
-            ("56", "اسناد نیازمند بازنگری", "🔄"),
-            ("34", "نامه‌های ارسالی امروز", "📤"),
-            ("12", "نامه‌های دریافتی امروز", "📥"),
-            ("خلاصه امروز", "سه‌شنبه ۳۰ تیر ۱۴۰۴", "📅"),
-        ]
+    @staticmethod
+    def _updated_text(snapshot: DashboardSnapshot | None) -> str:
+        """زمان واقعی به‌روزرسانی داده (بدون عدد ساختگی)."""
+        if snapshot is None:
+            return ""
+        generated = snapshot.generated_at.astimezone()
+        return f"آخرین به‌روزرسانی داده: {generated:%Y-%m-%d %H:%M:%S}"
 
-        for val, lbl, icn in metrics_data:
-            box = DocumentMetricBox(val, lbl, icn)
-            metrics_layout.addWidget(box, stretch=1)
+    @staticmethod
+    def _unavailable_reason(snapshot: DashboardSnapshot | None) -> str:
+        """دلیل نبود داده، ترجیحاً از خود snapshot."""
+        if snapshot is not None and snapshot.unavailable_reason:
+            return snapshot.unavailable_reason
+        return "ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست."
 
-        layout.addWidget(metrics_container)
-        layout.addStretch()
+    def _add_kpi_row(self, metrics) -> None:
+        """افزودن ردیف کارت‌های KPI از کتابخانهٔ مشترک."""
+        row = self.build_kpi_row(metrics)
+        if isinstance(row, QHBoxLayout):
+            self._metrics_layout.addLayout(row)
+        else:
+            self._metrics_layout.addWidget(row)
 
-        scroll.setWidget(content_widget)
-        main_layout.addWidget(scroll)
+    def _clear_metrics(self) -> None:
+        """پاک‌سازی محتوای قبلی ناحیهٔ شاخص‌ها."""
+        while self._metrics_layout.count():
+            item = self._metrics_layout.takeAt(0)
+            child_layout = item.layout()
+            if child_layout is not None:
+                while child_layout.count():
+                    child = child_layout.takeAt(0)
+                    child_widget = child.widget()
+                    if child_widget is not None:
+                        child_widget.setParent(None)
+                        child_widget.deleteLater()
+                continue
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
 
 # استانداردسازی نام کلاس برای فراخوانی
 DocumentsCorrespondenceView = DG09DocumentsCorrespondenceView

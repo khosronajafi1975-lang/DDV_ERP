@@ -1,488 +1,477 @@
-import sys
+"""DG19 — داشبورد مدیریت تنظیمات سیستم.
+
+پس از فاز ۴ (P4-01..P4-07) این ویو:
+
+* کارت‌های KPI محلی حذف شده‌اند و از کارت مشترک
+  :class:`src.presentation.widgets.KpiCard` (به‌واسطهٔ
+  :meth:`src.presentation.dashboard_base.BaseDashboardView.build_kpi_row`) استفاده
+  می‌شود (قانون R9).
+* هیچ hex literal ندارد؛ همهٔ رنگ‌ها از ``theme.palette`` خوانده می‌شوند (قانون R7).
+* مسیر مطلقِ ``D:\\DDE\\Files`` حذف شد و مسیر ذخیره‌سازی از ``config.paths``
+  (``paths.storage_dir``) خوانده می‌شود (قانون R10 / P4-06).
+* هیچ عدد ساختگی نمایش نمی‌دهد؛ شماره‌های اسناد و شاخص‌ها فقط از
+  ``DashboardQueryService`` می‌آیند و در نبود داده حالت خالی
+  (:class:`EmptyState`) نشان داده می‌شود (قانون R5).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QFrame, QScrollArea, QGridLayout, QPushButton, QLineEdit,
-    QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLayout,
+    QLineEdit,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
-class DG19SystemSettingsDashboardView(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setLayoutDirection(Qt.RightToLeft)
-        
-        self.init_ui()
-        
-    def init_ui(self):
-        self.setStyleSheet("background-color: #F8FAFC;")
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(16, 16, 16, 16)
-        main_layout.setSpacing(14)
-        
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("border: none; background: transparent;")
-        
-        content_widget = QWidget()
-        content_layout = QVBoxLayout(content_widget)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(16)
-        
-        # 1. Header Section
-        header_frame = QFrame()
-        header_frame.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 12px;
-                padding: 16px;
-            }
-        """)
-        header_layout = QHBoxLayout(header_frame)
-        
-        title_layout = QVBoxLayout()
-        title_label = QLabel("تنظیمات سیستم - DG19")
-        title_label.setStyleSheet("font-size: 20px; font-weight: bold; color: #1E293B; border: none;")
-        
-        breadcrumb_label = QLabel("تنظیمات سیستم   <   داشبورد   <   🏠")
-        breadcrumb_label.setStyleSheet("font-size: 12px; color: #64748B; border: none;")
-        
-        title_layout.addWidget(title_label)
-        title_layout.addWidget(breadcrumb_label)
-        header_layout.addLayout(title_layout)
-        header_layout.addStretch()
-        
-        icon_lbl = QLabel("⚙️")
-        icon_lbl.setStyleSheet("font-size: 32px; background: #EFF6FF; color: #1D4ED8; padding: 12px; border-radius: 12px; border: 1px solid #DBEAFE;")
-        header_layout.addWidget(icon_lbl)
-        
-        content_layout.addWidget(header_frame)
-        
-        # Subtitle description bar
-        desc_box = QFrame()
-        desc_box.setStyleSheet("background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 8px 14px;")
-        desc_lay = QHBoxLayout(desc_box)
-        desc_lay.setContentsMargins(0, 0, 0, 0)
-        
-        info_icon = QLabel("ℹ️")
-        info_icon.setStyleSheet("font-size: 14px; border: none; background: transparent;")
-        desc_text = QLabel("مدیریت تنظیمات کلی سیستم، پارامترهای پیش‌فرض، قالب‌ها و گزینه‌های مختلف نرم‌افزار.")
-        desc_text.setStyleSheet("font-size: 12px; color: #1E40AF; border: none; background: transparent;")
-        
-        desc_lay.addWidget(info_icon)
-        desc_lay.addWidget(desc_text)
-        desc_lay.addStretch()
-        content_layout.addWidget(desc_box)
-        
-        # 2. Top KPI Cards (5 Cards)
-        kpi_layout = QHBoxLayout()
-        kpi_layout.setSpacing(12)
-        
-        kpis = [
-            ("آخرین پشتیبان‌گیری", "1404/04/20 - 02:15", "موفق", "🕒"),
-            ("سیاست‌های امنیتی", "24", "سیاست", "🛡️"),
-            ("قالب‌ها و طرح‌ها", "18", "قالب", "🎨"),
-            ("پارامترهای سیستم", "96", "مورد", "📋"),
-            ("تنظیمات فعال", "128", "مورد", "⚙️")
-        ]
-        
-        for title, val, unit, icon in kpis:
-            card = QFrame()
-            card.setStyleSheet("""
-                QFrame {
-                    background-color: #FFFFFF;
-                    border: 1px solid #E2E8F0;
-                    border-radius: 10px;
-                    padding: 12px;
-                }
-            """)
-            c_lay = QHBoxLayout(card)
-            
-            icon_badge = QLabel(icon)
-            icon_badge.setStyleSheet("font-size: 22px; border: none; padding: 4px;")
-            c_lay.addWidget(icon_badge)
-            
-            v_lay = QVBoxLayout()
-            v_lay.setSpacing(2)
-            t_lbl = QLabel(title)
-            t_lbl.setStyleSheet("font-size: 11px; color: #64748B; border: none;")
-            
-            num_lay = QHBoxLayout()
-            num_lay.setSpacing(4)
-            val_lbl = QLabel(val)
-            val_lbl.setStyleSheet("font-size: 14px; font-weight: bold; color: #0F172A; border: none;")
-            unit_lbl = QLabel(unit)
-            unit_lbl.setStyleSheet("font-size: 10px; color: #94A3B8; border: none;")
-            num_lay.addWidget(val_lbl)
-            num_lay.addWidget(unit_lbl)
-            num_lay.addStretch()
-            
-            v_lay.addWidget(t_lbl)
-            v_lay.addLayout(num_lay)
-            c_lay.addLayout(v_lay)
-            
-            kpi_layout.addWidget(card)
-            
-        content_layout.addLayout(kpi_layout)
-        
-        # 3. Middle Section (3 Columns: Financial Settings, Numbering, Users & Access)
-        mid_layout = QHBoxLayout()
-        mid_layout.setSpacing(14)
-        
-        mid_layout.addWidget(self.build_financial_settings_panel(), 1)
-        mid_layout.addWidget(self.build_numbering_panel(), 1)
-        mid_layout.addWidget(self.build_users_access_panel(), 1)
-        
-        content_layout.addLayout(mid_layout)
-        
-        # 4. Bottom Section (4 Panels: Notifications, Appearance, Backup, Quick Actions)
-        bottom_layout = QHBoxLayout()
-        bottom_layout.setSpacing(14)
-        
-        bottom_layout.addWidget(self.build_notifications_panel(), 1)
-        bottom_layout.addWidget(self.build_appearance_panel(), 1)
-        bottom_layout.addWidget(self.build_backup_panel(), 1)
-        bottom_layout.addWidget(self.build_quick_actions_panel(), 1)
-        
-        content_layout.addLayout(bottom_layout)
-        
-        scroll.setWidget(content_widget)
-        main_layout.addWidget(scroll)
+from src.core.contracts.dashboard_metrics import (
+    NO_DATA_AVAILABLE,
+    DashboardMetricsProvider,
+    DashboardSnapshot,
+    MetricPoint,
+)
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
 
-    def build_financial_settings_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title_box = QHBoxLayout()
-        title = QLabel("تنظیمات مالی پیش‌فرض")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("💳")
-        icon.setStyleSheet("border: none;")
-        title_box.addWidget(title)
-        title_box.addWidget(icon)
-        title_box.addStretch()
-        layout.addLayout(title_box)
-        
-        fields = [
-            ("ارز پیش‌فرض", ["دلار آمریکا", "یورو", "درهم"]),
-            ("واحد پول داخلی", ["IRR ریال", "تومان"]),
-            ("نرخ مالیات ارزش افزوده", ["10 %", "9 %"]),
-            ("دوره مالی پیش‌فرض", ["1404", "1403"]),
-            ("روش گرد کردن", ["به نزدیک‌ترین ریال", "بدون گرد کردن"])
-        ]
-        
-        for label_text, items in fields:
+try:
+    from config.paths import paths
+except ImportError:  # pragma: no cover - مسیر نصب‌شدهٔ بسته
+    from DDV_ERP.config.paths import paths
+
+logger = logging.getLogger("DDV_ERP.Presentation.DG19")
+
+__all__ = ["DG19SystemSettingsDashboardView"]
+
+_TITLE = "مدیریت تنظیمات سیستم — DG19"
+_SUBTITLE = "تنظیمات کلی سیستم، پارامترهای پیش‌فرض، قالب‌ها و گزینه‌های نرم‌افزار"
+
+#: تنظیمات مالی پیش‌فرض (پیکربندی سامانه، نه دادهٔ عملیاتی).
+_FINANCIAL_FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("ارز پیش‌فرض", ("دلار آمریکا", "یورو", "درهم")),
+    ("واحد پول داخلی", ("ریال", "تومان")),
+    ("نرخ مالیات بر ارزش افزوده", ("۱۰٪", "۹٪")),
+    ("دورهٔ مالی پیش‌فرض", ("۱۴۰۴", "۱۴۰۳")),
+    ("روش گرد کردن", ("به نزدیک‌ترین ریال", "بدون گرد کردن")),
+)
+
+#: تنظیمات کاربران و دسترسی‌ها (پیکربندی سامانه).
+_ACCESS_FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("سطح دسترسی پیش‌فرض کاربر جدید", ("کاربر عادی", "کاربر مهمان")),
+    ("دورهٔ انقضای رمز عبور", ("۹۰ روز", "۶۰ روز")),
+    ("قفل خودکار پس از بی‌کاری", ("۳۰ دقیقه", "۱۵ دقیقه")),
+    ("حداکثر تلاش ناموفق ورود", ("۵ بار", "۳ بار")),
+)
+
+#: تنظیمات اعلان‌ها و پیام‌ها.
+_NOTIFICATION_OPTIONS: tuple[tuple[str, bool], ...] = (
+    ("اعلان ایمیل عملیات مهم", True),
+    ("اعلان پیامکی", True),
+    ("اعلان درون‌سیستمی", True),
+    ("خلاصهٔ روزانهٔ گزارش‌ها", False),
+)
+
+#: تنظیمات ظاهر و زبان.
+_APPEARANCE_FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("زبان سیستم", ("فارسی", "English")),
+    ("تم رنگی", ("آبی (پیش‌فرض)", "تاریک", "سبز")),
+    ("تراکم نمایش", ("استاندارد", "فشرده")),
+    ("فونت سیستم", ("وزیر (پیش‌فرض)", "Tahoma")),
+)
+
+#: تنظیمات ذخیره‌سازی و پشتیبان‌گیری.
+_BACKUP_FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("زمان‌بندی پشتیبان‌گیری خودکار", ("روزانه", "هفتگی")),
+    ("مدت نگهداری پشتیبان‌ها", ("۳۰ روز", "۶۰ روز")),
+)
+
+_BACKUP_OPTIONS: tuple[tuple[str, bool], ...] = (
+    ("فشرده‌سازی پشتیبان‌ها", True),
+    ("رمزگذاری پشتیبان‌ها", True),
+)
+
+#: عملیات سریع — شرح ثابتِ قابلیت‌ها (بدون دکمهٔ بی‌اثر).
+_QUICK_ACTIONS: tuple[tuple[str, str, str], ...] = (
+    ("تنظیمات سیستم", "پیکربندی کلی سامانه", "⚙️"),
+    ("تنظیم شرکت", "اطلاعات هویتی شرکت", "🏢"),
+    ("تنظیمات شماره‌گذاری", "الگوهای شماره‌گذاری اسناد", "🔢"),
+    ("مدیریت قالب‌ها", "قالب‌های گزارش و چاپ", "🎨"),
+    ("پاک‌سازی لاگ‌ها", "حذف لاگ‌های قدیمی سامانه", "🗑️"),
+    ("پشتیبان‌گیری دستی", "ایجاد نسخهٔ پشتیبان", "📥"),
+)
+
+_ACCENTS: tuple[str, ...] = (
+    theme.palette.sky_600,
+    theme.palette.blue_600,
+    theme.palette.green_600,
+    theme.palette.amber_500,
+    theme.palette.red_600,
+    theme.palette.slate_600,
+)
+
+_PANEL_QSS = f"""
+QFrame#dg19Panel {{
+    background-color: {theme.palette.surface};
+    border: 1px solid {theme.palette.border};
+    border-radius: {theme.radius.lg}px;
+}}
+QLabel#panelHeading {{
+    color: {theme.palette.text_primary};
+    font-size: {theme.typography.body_large}px;
+    font-weight: 700;
+}}
+QLabel#panelCaption {{
+    color: {theme.palette.text_secondary};
+    font-size: {theme.typography.caption}px;
+}}
+QLabel#fieldLabel {{
+    color: {theme.palette.text_secondary};
+    font-size: {theme.typography.caption}px;
+}}
+QLineEdit, QComboBox {{
+    border: 1px solid {theme.palette.slate_300};
+    border-radius: {theme.radius.sm}px;
+    padding: {theme.spacing.xs}px;
+    font-size: {theme.typography.body}px;
+    color: {theme.palette.text_primary};
+    background-color: {theme.palette.slate_50};
+}}
+"""
+
+_TABLE_QSS = f"""
+QTableWidget {{
+    background-color: transparent;
+    border: none;
+    gridline-color: {theme.palette.slate_200};
+    font-size: {theme.typography.body}px;
+    color: {theme.palette.text_primary};
+}}
+QHeaderView::section {{
+    background-color: {theme.palette.slate_50};
+    color: {theme.palette.text_secondary};
+    border: none;
+    border-bottom: 1px solid {theme.palette.border};
+    padding: {theme.spacing.xs}px;
+    font-weight: 700;
+}}
+QTableWidget::item {{
+    padding: {theme.spacing.xs}px;
+}}
+"""
+
+_BUTTON_QSS = f"""
+QPushButton {{
+    background-color: {theme.palette.sky_600};
+    color: {theme.palette.text_inverse};
+    border: none;
+    border-radius: {theme.radius.md}px;
+    padding: {theme.spacing.sm}px {theme.spacing.lg}px;
+    font-size: {theme.typography.body}px;
+    font-weight: 700;
+}}
+QPushButton:hover {{
+    background-color: {theme.palette.sky_700};
+}}
+"""
+
+
+def _default_metrics_provider() -> DashboardMetricsProvider:
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+    from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+    from src.infrastructure.database.engine import get_engine
+
+    return DashboardQueryService(get_engine)
+
+
+class DG19SystemSettingsDashboardView(BaseDashboardView):
+    """داشبورد مدیریت تنظیمات سیستم (DG19)."""
+
+    module_code = "DG19"
+
+    def __init__(
+        self,
+        metrics_provider: DashboardMetricsProvider | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(metrics_provider, parent)
+        if self._metrics_provider is None:
+            try:
+                self._metrics_provider = _default_metrics_provider()
+            except Exception as exc:  # noqa: BLE001 - نبود DB نباید UI را بشکند
+                logger.warning("ساخت ارائه‌دهندهٔ دادهٔ DG19 ناموفق بود: %s", exc)
+
+        self._kpi_layout: QVBoxLayout
+        self._numbering_layout: QVBoxLayout
+        self._build_ui()
+        self.refresh()
+
+    # ------------------------------------------------------------------
+    # ساخت رابط کاربری
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        """ساخت اسکلت داشبورد: سربرگ، شاخص‌ها و پنل‌های تنظیمات."""
+        self._content_layout.addWidget(self._build_header_row())
+
+        kpi_area = QWidget()
+        self._kpi_layout = QVBoxLayout(kpi_area)
+        self._kpi_layout.setContentsMargins(0, 0, 0, 0)
+        self._kpi_layout.setSpacing(theme.spacing.sm)
+        self._content_layout.addWidget(kpi_area)
+
+        mid_row = QHBoxLayout()
+        mid_row.setSpacing(theme.spacing.lg)
+        mid_row.addWidget(self._build_financial_panel(), 1)
+
+        numbering_frame, self._numbering_layout = self._build_numbering_panel()
+        mid_row.addWidget(numbering_frame, 1)
+
+        mid_row.addWidget(self._build_access_panel(), 1)
+        self._content_layout.addLayout(mid_row)
+
+        bottom_row = QHBoxLayout()
+        bottom_row.setSpacing(theme.spacing.lg)
+        bottom_row.addWidget(self._build_notifications_panel(), 1)
+        bottom_row.addWidget(self._build_appearance_panel(), 1)
+        bottom_row.addWidget(self._build_backup_panel(), 1)
+        bottom_row.addWidget(self._build_quick_actions_panel(), 1)
+        self._content_layout.addLayout(bottom_row)
+        self._content_layout.addStretch(1)
+
+    def _build_header_row(self) -> QWidget:
+        """سربرگ استاندارد به‌همراه دکمهٔ نوسازی داده."""
+        container = QWidget()
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.md)
+        layout.addWidget(self.build_header(_TITLE, _SUBTITLE), 1)
+
+        refresh_button = QPushButton("نوسازی داده‌ها")
+        refresh_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh_button.setStyleSheet(_BUTTON_QSS)
+        refresh_button.clicked.connect(self.refresh)
+        layout.addWidget(refresh_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        return container
+
+    def _build_financial_panel(self) -> QWidget:
+        """پنل تنظیمات مالی پیش‌فرض."""
+        frame, layout = self._build_panel("تنظیمات مالی پیش‌فرض")
+        self._add_field_rows(layout, _FINANCIAL_FIELDS)
+        layout.addStretch(1)
+        return frame
+
+    def _build_numbering_panel(self) -> tuple[QWidget, QVBoxLayout]:
+        """پنل اسناد و شماره‌گذاری — محتوا از snapshot پر می‌شود."""
+        frame, layout = self._build_panel("تنظیمات اسناد و شماره‌گذاری")
+        caption = QLabel("شمارهٔ بعدی اسناد از پایگاه دادهٔ عملیاتی خوانده می‌شود.")
+        caption.setObjectName("panelCaption")
+        layout.addWidget(caption)
+
+        body = QWidget()
+        self._numbering_layout = QVBoxLayout(body)
+        self._numbering_layout.setContentsMargins(0, 0, 0, 0)
+        self._numbering_layout.setSpacing(theme.spacing.sm)
+        layout.addWidget(body)
+        return frame, self._numbering_layout
+
+    def _build_access_panel(self) -> QWidget:
+        """پنل تنظیمات کاربران و دسترسی‌ها."""
+        frame, layout = self._build_panel("تنظیمات کاربران و دسترسی‌ها")
+        self._add_field_rows(layout, _ACCESS_FIELDS)
+
+        two_factor_row = QHBoxLayout()
+        two_factor_label = QLabel("ورود دو مرحله‌ای")
+        two_factor_label.setObjectName("fieldLabel")
+        two_factor_row.addWidget(two_factor_label, 1)
+        two_factor = QCheckBox()
+        two_factor.setChecked(True)
+        two_factor_row.addWidget(two_factor, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(two_factor_row)
+        layout.addStretch(1)
+        return frame
+
+    def _build_notifications_panel(self) -> QWidget:
+        """پنل تنظیمات اعلان‌ها و پیام‌ها."""
+        frame, layout = self._build_panel("تنظیمات اعلان‌ها و پیام‌ها")
+        for title, checked in _NOTIFICATION_OPTIONS:
             row = QHBoxLayout()
-            lbl = QLabel(label_text)
-            lbl.setStyleSheet("font-size: 11px; color: #475569; min-width: 100px; border: none;")
-            combo = QComboBox()
-            combo.addItems(items)
-            combo.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 5px; font-size: 11px;")
-            row.addWidget(lbl)
-            row.addWidget(combo)
+            row.setSpacing(theme.spacing.sm)
+            label = QLabel(title)
+            label.setObjectName("fieldLabel")
+            row.addWidget(label, 1)
+            checkbox = QCheckBox()
+            checkbox.setChecked(checked)
+            row.addWidget(checkbox, 0, Qt.AlignmentFlag.AlignVCenter)
             layout.addLayout(row)
-            
-        layout.addStretch()
-        more_btn = QPushButton("مشاهده همه تنظیمات مالی  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+        layout.addStretch(1)
+        return frame
 
-    def build_numbering_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        top_bar = QHBoxLayout()
-        title = QLabel("تنظیمات اسناد و شماره‌گذاری")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("📄")
-        icon.setStyleSheet("border: none;")
-        top_bar.addWidget(title)
-        top_bar.addWidget(icon)
-        top_bar.addStretch()
-        layout.addLayout(top_bar)
-        
-        table = QTableWidget(5, 5)
-        table.setHorizontalHeaderLabels(["نوع سند", "پیش‌شماره", "الگوی شماره‌گذاری", "شماره بعدی", "وضعیت"])
+    def _build_appearance_panel(self) -> QWidget:
+        """پنل تنظیمات ظاهر و زبان."""
+        frame, layout = self._build_panel("تنظیمات ظاهر و زبان")
+        self._add_field_rows(layout, _APPEARANCE_FIELDS)
+
+        dark_row = QHBoxLayout()
+        dark_label = QLabel("حالت تاریک")
+        dark_label.setObjectName("fieldLabel")
+        dark_row.addWidget(dark_label, 1)
+        dark_mode = QCheckBox()
+        dark_row.addWidget(dark_mode, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(dark_row)
+        layout.addStretch(1)
+        return frame
+
+    def _build_backup_panel(self) -> QWidget:
+        """پنل ذخیره‌سازی و پشتیبان‌گیری (مسیر از ``config.paths``)."""
+        frame, layout = self._build_panel("تنظیمات ذخیره‌سازی و پشتیبان")
+
+        storage_label = QLabel("مسیر ذخیره‌سازی داده‌ها")
+        storage_label.setObjectName("fieldLabel")
+        layout.addWidget(storage_label)
+
+        storage_path = QLineEdit(str(paths.storage_dir))
+        storage_path.setReadOnly(True)
+        storage_path.setToolTip("مسیر ذخیره‌سازی از تنظیمات پیکربندی سامانه خوانده می‌شود.")
+        layout.addWidget(storage_path)
+
+        self._add_field_rows(layout, _BACKUP_FIELDS)
+
+        for title, checked in _BACKUP_OPTIONS:
+            row = QHBoxLayout()
+            row.setSpacing(theme.spacing.sm)
+            label = QLabel(title)
+            label.setObjectName("fieldLabel")
+            row.addWidget(label, 1)
+            checkbox = QCheckBox()
+            checkbox.setChecked(checked)
+            row.addWidget(checkbox, 0, Qt.AlignmentFlag.AlignVCenter)
+            layout.addLayout(row)
+        layout.addStretch(1)
+        return frame
+
+    def _build_quick_actions_panel(self) -> QWidget:
+        """کارت عملیات سریع (بدون دکمهٔ بی‌اثر)."""
+        frame, layout = self._build_panel("عملیات سریع")
+        grid = QGridLayout()
+        grid.setSpacing(theme.spacing.sm)
+        for index, (title, description, icon) in enumerate(_QUICK_ACTIONS):
+            card = SectionCard(
+                title=title,
+                description=description,
+                icon=icon,
+                accent=_ACCENTS[index % len(_ACCENTS)],
+            )
+            grid.addWidget(card, index // 2, index % 2)
+        layout.addLayout(grid)
+        layout.addStretch(1)
+        return frame
+
+    def _build_panel(self, title: str) -> tuple[QWidget, QVBoxLayout]:
+        """کارت بخش با بدنهٔ قابل‌پرکردن."""
+        frame = QFrame()
+        frame.setObjectName("dg19Panel")
+        frame.setStyleSheet(_PANEL_QSS)
+
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
+
+        heading = QLabel(title)
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+        return frame, layout
+
+    def _add_field_rows(
+        self,
+        layout: QVBoxLayout,
+        fields: Sequence[tuple[str, tuple[str, ...]]],
+    ) -> None:
+        """افزودن ردیف‌های «برچسب + انتخابگر» به یک پنل."""
+        for label_text, options in fields:
+            row = QHBoxLayout()
+            row.setSpacing(theme.spacing.sm)
+            label = QLabel(label_text)
+            label.setObjectName("fieldLabel")
+            row.addWidget(label, 1)
+            combo = QComboBox()
+            combo.addItems(list(options))
+            row.addWidget(combo, 0)
+            layout.addLayout(row)
+
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh(self) -> None:
+        """دریافت دوبارهٔ snapshot و بازسازی بخش‌های داده‌محور."""
+        snapshot = self.load_snapshot()
+        self._apply_snapshot(snapshot)
+
+    def _apply_snapshot(self, snapshot: DashboardSnapshot | None) -> None:
+        """نمایش شاخص‌های واقعی یا حالت خالی."""
+        metrics: Sequence[MetricPoint] = ()
+        reason = NO_DATA_AVAILABLE
+        if snapshot is not None:
+            reason = snapshot.unavailable_reason or NO_DATA_AVAILABLE
+            if snapshot.has_data:
+                metrics = snapshot.metrics
+
+        self._clear_layout(self._kpi_layout)
+        if metrics:
+            row = self.build_kpi_row(metrics)
+            if isinstance(row, QWidget):
+                self._kpi_layout.addWidget(row)
+            else:
+                self._kpi_layout.addLayout(row)
+        else:
+            self._kpi_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._numbering_layout)
+        if metrics:
+            self._numbering_layout.addWidget(self._build_metrics_table(metrics))
+        else:
+            self._numbering_layout.addWidget(self.build_empty_state(reason))
+
+    def _build_metrics_table(self, metrics: Sequence[MetricPoint]) -> QTableWidget:
+        """جدول شاخص‌های شماره‌گذاری بر پایهٔ snapshot."""
+        headers = ("شاخص", "مقدار", "واحد")
+        table = QTableWidget(len(metrics), len(headers))
+        table.setHorizontalHeaderLabels(list(headers))
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         table.verticalHeader().setVisible(False)
-        table.setStyleSheet("QTableWidget { border: none; font-size: 10px; color: #334155; } QHeaderView::section { background-color: #F8FAFC; color: #64748B; border: none; padding: 4px; font-weight: bold; }")
-        
-        data = [
-            ("پرونده حمل", "SH", "YY/MM/DD/####", "1404/04/21/1256", "فعال"),
-            ("فاکتور فروش", "INV", "INV-YY-####", "INV-1404-0895", "فعال"),
-            ("فاکتور خرید", "PUR", "PUR-YY-####", "PUR-1404-0632", "فعال"),
-            ("رسید پرداخت", "RCT", "RCT-YY-####", "RCT-1404-2210", "فعال"),
-            ("رسید دریافت", "RCV", "RCV-YY-####", "RCV-1404-1987", "فعال")
-        ]
-        
-        for row, (doc, pre, pat, nxt, status) in enumerate(data):
-            table.setItem(row, 0, QTableWidgetItem(doc))
-            table.setItem(row, 1, QTableWidgetItem(pre))
-            table.setItem(row, 2, QTableWidgetItem(pat))
-            table.setItem(row, 3, QTableWidgetItem(nxt))
-            
-            s_item = QTableWidgetItem(status)
-            s_item.setTextAlignment(Qt.AlignCenter)
-            s_item.setForeground(Qt.darkGreen)
-            table.setItem(row, 4, s_item)
-            
-        layout.addWidget(table)
-        
-        more_btn = QPushButton("مشاهده همه الگوها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setStyleSheet(_TABLE_QSS)
 
-    def build_users_access_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title_box = QHBoxLayout()
-        title = QLabel("تنظیمات کاربران و دسترسی‌ها")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("👥")
-        icon.setStyleSheet("border: none;")
-        title_box.addWidget(title)
-        title_box.addWidget(icon)
-        title_box.addStretch()
-        layout.addLayout(title_box)
-        
-        fields = [
-            ("سطح دسترسی پیش‌فرض کاربری جدید", ["کاربر عادی", "کاربر مهمان"]),
-            ("دوره انقضای رمز عبور", ["90 روز", "60 روز"]),
-            ("قفل خودکار پس از عدم فعالیت", ["30 دقیقه", "15 دقیقه"]),
-            ("حداکثر تلاش ناموفق ورود", ["5 بار", "3 بار"])
-        ]
-        
-        for label_text, items in fields:
-            row = QHBoxLayout()
-            lbl = QLabel(label_text)
-            lbl.setStyleSheet("font-size: 11px; color: #475569; min-width: 140px; border: none;")
-            combo = QComboBox()
-            combo.addItems(items)
-            combo.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 5px; font-size: 11px;")
-            row.addWidget(lbl)
-            row.addWidget(combo)
-            layout.addLayout(row)
-            
-        # Checkbox for 2FA
-        chk_row = QHBoxLayout()
-        chk_lbl = QLabel("ورود دو مرحله‌ای")
-        chk_lbl.setStyleSheet("font-size: 11px; color: #475569; border: none;")
-        chk = QCheckBox()
-        chk.setChecked(True)
-        chk.setStyleSheet("QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #CBD5E1; } QCheckBox::indicator:checked { background-color: #2563EB; border-color: #2563EB; }")
-        chk_row.addWidget(chk_lbl)
-        chk_row.addStretch()
-        chk_row.addWidget(chk)
-        layout.addLayout(chk_row)
-        
-        layout.addStretch()
-        more_btn = QPushButton("مدیریت کاربران و نقش‌ها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+        for row, metric in enumerate(metrics):
+            for column, text in enumerate((metric.label, metric.value, metric.unit or "—")):
+                item = QTableWidgetItem(text)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(row, column, item)
+        return table
 
-    def build_notifications_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(12)
-        
-        title_box = QHBoxLayout()
-        title = QLabel("تنظیمات اعلان‌ها و پیام‌ها")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("📧")
-        icon.setStyleSheet("border: none;")
-        title_box.addWidget(title)
-        title_box.addWidget(icon)
-        title_box.addStretch()
-        layout.addLayout(title_box)
-        
-        notifs = [
-            ("اعلان ایمیل عملیات مهم", True),
-            ("اعلان پیامکی", True),
-            ("اعلان درون‌سیستمی", True),
-            ("خلاصه روزانه گزارش‌ها", False)
-        ]
-        
-        for n_title, checked in notifs:
-            row = QHBoxLayout()
-            lbl = QLabel(n_title)
-            lbl.setStyleSheet("font-size: 11px; color: #334155; border: none;")
-            chk = QCheckBox()
-            chk.setChecked(checked)
-            chk.setStyleSheet("QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #CBD5E1; } QCheckBox::indicator:checked { background-color: #2563EB; border-color: #2563EB; }")
-            row.addWidget(lbl)
-            row.addStretch()
-            row.addWidget(chk)
-            layout.addLayout(row)
-            
-        layout.addStretch()
-        more_btn = QPushButton("تنظیمات اعلان‌ها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
-
-    def build_appearance_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title_box = QHBoxLayout()
-        title = QLabel("تنظیمات ظاهر و زبان")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("💻")
-        icon.setStyleSheet("border: none;")
-        title_box.addWidget(title)
-        title_box.addWidget(icon)
-        title_box.addStretch()
-        layout.addLayout(title_box)
-        
-        fields = [
-            ("زبان سیستم", ["فارسی", "English"]),
-            ("تم رنگی", ["آبی (پیش‌فرض)", "تاریک", "سبز"]),
-            ("تراکم نمایش", ["استاندارد", "فشرده"]),
-            ("فونت سیستم", ["وزیر (پیش‌فرض)", "Tahoma"])
-        ]
-        
-        for label_text, items in fields:
-            row = QHBoxLayout()
-            lbl = QLabel(label_text)
-            lbl.setStyleSheet("font-size: 11px; color: #475569; min-width: 90px; border: none;")
-            combo = QComboBox()
-            combo.addItems(items)
-            combo.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 4px; font-size: 11px;")
-            row.addWidget(lbl)
-            row.addWidget(combo)
-            layout.addLayout(row)
-            
-        # Dark mode toggle
-        chk_row = QHBoxLayout()
-        chk_lbl = QLabel("حالت تاریک")
-        chk_lbl.setStyleSheet("font-size: 11px; color: #475569; border: none;")
-        chk = QCheckBox()
-        chk.setStyleSheet("QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #CBD5E1; } QCheckBox::indicator:checked { background-color: #2563EB; border-color: #2563EB; }")
-        chk_row.addWidget(chk_lbl)
-        chk_row.addStretch()
-        chk_row.addWidget(chk)
-        layout.addLayout(chk_row)
-        
-        more_btn = QPushButton("پیش‌نمایش قالب‌ها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
-
-    def build_backup_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title_box = QHBoxLayout()
-        title = QLabel("تنظیمات ذخیره‌سازی و پشتیبان")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("💾")
-        icon.setStyleSheet("border: none;")
-        title_box.addWidget(title)
-        title_box.addWidget(icon)
-        title_box.addStretch()
-        layout.addLayout(title_box)
-        
-        path_box = QLineEdit("D:\\DDE\\Files")
-        path_box.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 5px; font-size: 11px; background: #F8FAFC;")
-        layout.addWidget(path_box)
-        
-        fields = [
-            ("زمان‌بندی پشتیبان‌گیری خودکار", ["روزانه - 02:00", "هفتگی"]),
-            ("مدت نگهداری پشتیبان‌ها", ["30 روز", "60 روز"])
-        ]
-        
-        for label_text, items in fields:
-            row = QHBoxLayout()
-            lbl = QLabel(label_text)
-            lbl.setStyleSheet("font-size: 10px; color: #475569; min-width: 110px; border: none;")
-            combo = QComboBox()
-            combo.addItems(items)
-            combo.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 4px; font-size: 10px;")
-            row.addWidget(lbl)
-            row.addWidget(combo)
-            layout.addLayout(row)
-            
-        toggles = [
-            ("فشرده‌سازی پشتیبان‌ها", True),
-            ("رمزگذاری پشتیبان‌ها", True)
-        ]
-        
-        for t_title, checked in toggles:
-            row = QHBoxLayout()
-            lbl = QLabel(t_title)
-            lbl.setStyleSheet("font-size: 10px; color: #334155; border: none;")
-            chk = QCheckBox()
-            chk.setChecked(checked)
-            chk.setStyleSheet("QCheckBox::indicator { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #CBD5E1; } QCheckBox::indicator:checked { background-color: #2563EB; border-color: #2563EB; }")
-            row.addWidget(lbl)
-            row.addStretch()
-            row.addWidget(chk)
-            layout.addLayout(row)
-            
-        more_btn = QPushButton("مدیریت پشتیبان‌ها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
-
-    def build_quick_actions_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title = QLabel("عملیات سریع")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        layout.addWidget(title)
-        
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        
-        actions = [
-            ("تنظیمات سیستم", "⚙️"),
-            ("تنظیم شرکت", "🏢"),
-            ("تنظیمات شماره‌گذاری", "🔢"),
-            ("مدیریت قالب‌ها", "🎨"),
-            ("پاک‌سازی لاگ‌ها", "🗑️"),
-            ("پشتیبان‌گیری دستی", "📥")
-        ]
-        
-        for idx, (act_name, icon) in enumerate(actions):
-            btn = QPushButton(f"{icon}\n{act_name}")
-            btn.setStyleSheet("""
-                QPushButton {
-                    background-color: #F8FAFC;
-                    border: 1px solid #E2E8F0;
-                    border-radius: 8px;
-                    padding: 8px;
-                    font-size: 11px;
-                    color: #334155;
-                    font-weight: bold;
-                }
-                QPushButton:hover {
-                    background-color: #EFF6FF;
-                    border-color: #BFDBFE;
-                    color: #1D4ED8;
-                }
-            """)
-            r = idx // 3
-            c = idx % 3
-            grid.addWidget(btn, r, c)
-            
-        layout.addLayout(grid)
-        layout.addStretch()
-        return panel
+    # ------------------------------------------------------------------
+    # کمکی‌ها
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _clear_layout(layout: QLayout) -> None:
+        """حذف ویجت‌های قبلی از یک چیدمان."""
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+            elif item.layout() is not None:
+                DG19SystemSettingsDashboardView._clear_layout(item.layout())

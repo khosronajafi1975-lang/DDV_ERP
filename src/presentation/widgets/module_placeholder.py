@@ -11,6 +11,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
+from src.presentation.styles.theme import theme
+
 __all__ = ["ModulePlaceholderView"]
 
 
@@ -20,23 +22,24 @@ class ModulePlaceholderView(QFrame):
     def __init__(self, code: str, title: str, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("modulePlaceholder")
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        palette = theme.palette
         self.setStyleSheet(
-            """
-            QFrame#modulePlaceholder {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 12px;
-            }
-            QLabel#placeholderTitle {
-                color: #0F172A;
-                font-size: 16px;
+            f"""
+            QFrame#modulePlaceholder {{
+                background-color: {palette.surface};
+                border: 1px solid {palette.border};
+                border-radius: {theme.radius.xl}px;
+            }}
+            QLabel#placeholderTitle {{
+                color: {palette.text_primary};
+                font-size: {theme.typography.title}px;
                 font-weight: 700;
-            }
-            QLabel#placeholderBody {
-                color: #64748B;
-                font-size: 13px;
-            }
+            }}
+            QLabel#placeholderBody {{
+                color: {palette.text_secondary};
+                font-size: {theme.typography.body_large}px;
+            }}
             """
         )
 
@@ -47,11 +50,11 @@ class ModulePlaceholderView(QFrame):
 
         title_label = QLabel(f"{title} ({code})")
         title_label.setObjectName("placeholderTitle")
-        title_label.setAlignment(Qt.AlignCenter)
+        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         body_label = QLabel("این ماژول در مرحلهٔ جاری توسعهٔ پروژه قرار دارد و هنوز پیاده‌سازی نشده است.")
         body_label.setObjectName("placeholderBody")
-        body_label.setAlignment(Qt.AlignCenter)
+        body_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         body_label.setWordWrap(True)
 
         layout.addWidget(title_label)

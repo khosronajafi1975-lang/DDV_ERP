@@ -1,522 +1,484 @@
-import sys
+"""DG17 — داشبورد مدیریت جستجوگرها.
+
+پس از فاز ۴ (P4-01..P4-07) این ویو:
+
+* کارت‌های KPI محلی حذف شده‌اند و از کارت مشترک
+  :class:`src.presentation.widgets.KpiCard` (به‌واسطهٔ
+  :meth:`src.presentation.dashboard_base.BaseDashboardView.build_kpi_row`) استفاده
+  می‌شود (قانون R9).
+* هیچ hex literal ندارد؛ همهٔ رنگ‌ها از ``theme.palette`` خوانده می‌شوند (قانون R7).
+* هیچ عدد ساختگی نمایش نمی‌دهد؛ دسته‌بندی‌ها، جستجوهای اخیر و پرکاربرد فقط
+  از ``DashboardQueryService`` پر می‌شود و در نبود داده حالت خالی
+  (:class:`EmptyState`) نشان داده می‌شود (قانون R5).
+* تنها دکمهٔ فعال، «نوسازی داده‌ها» است؛ فیلتر نام و تعداد نتایج به‌صورت واقعی
+  به جدول جستجوها متصل‌اند.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QFrame, QScrollArea, QGridLayout, QPushButton, QLineEdit,
-    QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLayout,
+    QLineEdit,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
-class DG17SearchManagementDashboardView(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setLayoutDirection(Qt.RightToLeft)
-        
-        self.init_ui()
-        
-    def init_ui(self):
-        self.setStyleSheet("background-color: #F8FAFC;")
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(16, 16, 16, 16)
-        main_layout.setSpacing(14)
-        
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("border: none; background: transparent;")
-        
-        content_widget = QWidget()
-        content_layout = QVBoxLayout(content_widget)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(16)
-        
-        # 1. Header Section
-        header_frame = QFrame()
-        header_frame.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 12px;
-                padding: 16px;
-            }
-        """)
-        header_layout = QHBoxLayout(header_frame)
-        
-        title_layout = QVBoxLayout()
-        title_label = QLabel("مدیریت جستجوگرها - DG17")
-        title_label.setStyleSheet("font-size: 20px; font-weight: bold; color: #1E293B; border: none;")
-        
-        breadcrumb_label = QLabel("مدیریت جستجوگرها   <   داشبورد   <   🏠")
-        breadcrumb_label.setStyleSheet("font-size: 12px; color: #64748B; border: none;")
-        
-        title_layout.addWidget(title_label)
-        title_layout.addWidget(breadcrumb_label)
-        header_layout.addLayout(title_layout)
-        header_layout.addStretch()
-        
-        # Search Icon Frame
-        icon_lbl = QLabel("🔍")
-        icon_lbl.setStyleSheet("font-size: 32px; background: #EFF6FF; color: #1D4ED8; padding: 12px; border-radius: 12px; border: 1px solid #DBEAFE;")
-        header_layout.addWidget(icon_lbl)
-        
-        content_layout.addWidget(header_frame)
-        
-        # Subtitle description bar
-        desc_box = QFrame()
-        desc_box.setStyleSheet("background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 8px 14px;")
-        desc_lay = QHBoxLayout(desc_box)
-        desc_lay.setContentsMargins(0, 0, 0, 0)
-        
-        info_icon = QLabel("ℹ️")
-        info_icon.setStyleSheet("font-size: 14px; border: none; background: transparent;")
-        desc_text = QLabel("ایجاد، مدیریت و تعریف جستجوگرهای ذخیره شده برای دسترسی سریع به اطلاعات مورد نیاز.")
-        desc_text.setStyleSheet("font-size: 12px; color: #1E40AF; border: none; background: transparent;")
-        
-        desc_lay.addWidget(info_icon)
-        desc_lay.addWidget(desc_text)
-        desc_lay.addStretch()
-        content_layout.addWidget(desc_box)
-        
-        # 2. Top KPI Cards (5 Cards)
-        kpi_layout = QHBoxLayout()
-        kpi_layout.setSpacing(12)
-        
-        kpis = [
-            ("اجراهای امروز", "156", "بار اجرا", "🕒"),
-            ("جستجوهای پرکاربرد", "12", "مورد", "⭐"),
-            ("جستجوهای شخصی", "20", "مورد", "🔒"),
-            ("جستجوهای عمومی", "28", "مورد", "🔖"),
-            ("تعداد جستجوها", "48", "جستجوگر", "📁")
-        ]
-        
-        for title, val, unit, icon in kpis:
-            card = QFrame()
-            card.setStyleSheet("""
-                QFrame {
-                    background-color: #FFFFFF;
-                    border: 1px solid #E2E8F0;
-                    border-radius: 10px;
-                    padding: 12px;
-                }
-            """)
-            c_lay = QHBoxLayout(card)
-            
-            icon_badge = QLabel(icon)
-            icon_badge.setStyleSheet("font-size: 22px; border: none; padding: 4px;")
-            c_lay.addWidget(icon_badge)
-            
-            v_lay = QVBoxLayout()
-            v_lay.setSpacing(2)
-            t_lbl = QLabel(title)
-            t_lbl.setStyleSheet("font-size: 11px; color: #64748B; border: none;")
-            
-            num_lay = QHBoxLayout()
-            num_lay.setSpacing(4)
-            val_lbl = QLabel(val)
-            val_lbl.setStyleSheet("font-size: 18px; font-weight: bold; color: #0F172A; border: none;")
-            unit_lbl = QLabel(unit)
-            unit_lbl.setStyleSheet("font-size: 10px; color: #94A3B8; border: none;")
-            num_lay.addWidget(val_lbl)
-            num_lay.addWidget(unit_lbl)
-            num_lay.addStretch()
-            
-            v_lay.addWidget(t_lbl)
-            v_lay.addLayout(num_lay)
-            c_lay.addLayout(v_lay)
-            
-            kpi_layout.addWidget(card)
-            
-        content_layout.addLayout(kpi_layout)
-        
-        # 3. Middle Section (3 Columns: Categories, Recent Searches, Popular Searches)
-        mid_layout = QHBoxLayout()
-        mid_layout.setSpacing(14)
-        
-        # 3.1. Categories Panel (Right)
-        mid_layout.addWidget(self.build_categories_panel(), 1)
-        
-        # 3.2. Recent Searches Table (Center)
-        mid_layout.addWidget(self.build_recent_searches_panel(), 3)
-        
-        # 3.3. Popular Searches (Left)
-        mid_layout.addWidget(self.build_popular_panel(), 1)
-        
-        content_layout.addLayout(mid_layout)
-        
-        # 4. Bottom Section (3 Panels: Create Search, Templates, Settings)
-        bottom_layout = QHBoxLayout()
-        bottom_layout.setSpacing(14)
-        
-        bottom_layout.addWidget(self.build_create_search_panel(), 1)
-        bottom_layout.addWidget(self.build_templates_panel(), 1)
-        bottom_layout.addWidget(self.build_settings_panel(), 1)
-        
-        content_layout.addLayout(bottom_layout)
-        
-        scroll.setWidget(content_widget)
-        main_layout.addWidget(scroll)
+from src.core.contracts.dashboard_metrics import (
+    NO_DATA_AVAILABLE,
+    DashboardMetricsProvider,
+    DashboardSnapshot,
+    MetricPoint,
+)
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import EmptyState, SectionCard
 
-    def build_categories_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(8)
-        
-        title = QLabel("دسته‌بندی جستجوها")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        layout.addWidget(title)
-        
-        categories = [
-            ("همه دسته‌بندی‌ها", "48", "#1D4ED8", "#EFF6FF", "📂"),
-            ("پرونده‌های حمل", "12", "#64748B", "#F1F5F9", "🚚"),
-            ("مشتریان و شرکا", "8", "#64748B", "#F1F5F9", "👥"),
-            ("مالی و حسابداری", "7", "#64748B", "#F1F5F9", "💳"),
-            ("رانندگان و ناوگان", "6", "#64748B", "#F1F5F9", "🚛"),
-            ("کالا و خدمات", "5", "#64748B", "#F1F5F9", "📦"),
-            ("گزارش‌ها و تحلیل‌ها", "4", "#64748B", "#F1F5F9", "📊"),
-            ("عملیات و وظایف", "3", "#64748B", "#F1F5F9", "📋"),
-            ("سایر", "3", "#64748B", "#F1F5F9", "📁")
-        ]
-        
-        for name, count, fg, bg, icon in categories:
-            row = QHBoxLayout()
-            lbl_name = QLabel(f"{icon}  {name}")
-            lbl_name.setStyleSheet("font-size: 12px; color: #334155; border: none;")
-            
-            badge = QLabel(count)
-            badge.setStyleSheet(f"font-size: 11px; font-weight: bold; color: {fg}; background-color: {bg}; padding: 2px 8px; border-radius: 6px; border: none;")
-            
-            row.addWidget(lbl_name)
-            row.addStretch()
-            row.addWidget(badge)
-            layout.addLayout(row)
-            
-        layout.addStretch()
-        
-        more_btn = QPushButton("مشاهده همه دسته‌بندی‌ها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+logger = logging.getLogger("DDV_ERP.Presentation.DG17")
 
-    def build_recent_searches_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        top_bar = QHBoxLayout()
-        title = QLabel("جستجوهای اخیر")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        top_bar.addWidget(title)
-        top_bar.addStretch()
-        
-        filter_combo = QComboBox()
-        filter_combo.addItems(["همه", "پرونده‌های حمل", "مالی", "عمومی"])
-        filter_combo.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 3px 8px; font-size: 11px;")
-        top_bar.addWidget(filter_combo)
-        layout.addLayout(top_bar)
-        
-        table = QTableWidget(5, 7)
-        table.setHorizontalHeaderLabels(["نام جستجوگر", "دسته‌بندی", "نوع", "آخرین اجرا", "اجراها", "مالک", "عملیات"])
+__all__ = ["DG17SearchManagementDashboardView"]
+
+_TITLE = "مدیریت جستجوگرها — DG17"
+_SUBTITLE = "ایجاد، مدیریت و تعریف جستجوگرهای ذخیره‌شده برای دسترسی سریع به اطلاعات"
+
+#: قالب‌های جستجو — شرح ثابتِ قابلیت‌ها (بدون دادهٔ ساختگی).
+_SEARCH_TEMPLATES: tuple[tuple[str, str, str], ...] = (
+    (
+        "پرونده‌های حمل در بازهٔ زمانی",
+        "جست‌وجوی پرونده‌های حمل بر اساس تاریخ، مبدأ و مقصد",
+        "📄",
+    ),
+    (
+        "گزارش سود و زیان مشتری",
+        "محاسبهٔ سود و زیان بر اساس مشتری و بازهٔ زمانی",
+        "📈",
+    ),
+    (
+        "لیست فاکتورهای معوق",
+        "فهرست فاکتورهای پرداخت‌نشده بر اساس سررسید",
+        "🧾",
+    ),
+    (
+        "بررسی وضعیت ناوگان",
+        "وضعیت ناوگان بر اساس نوع وسیله و وضعیت فنی",
+        "🚚",
+    ),
+)
+
+#: گزینه‌های «تعداد نتایج پیش‌فرض» — به‌صورت واقعی بر جدول اعمال می‌شوند.
+_RESULT_LIMITS: tuple[str, ...] = ("10", "25", "50", "100")
+
+_ACCENTS: tuple[str, ...] = (
+    theme.palette.sky_600,
+    theme.palette.blue_600,
+    theme.palette.green_600,
+    theme.palette.amber_500,
+    theme.palette.red_600,
+    theme.palette.slate_600,
+)
+
+_PANEL_QSS = f"""
+QFrame#dg17Panel {{
+    background-color: {theme.palette.surface};
+    border: 1px solid {theme.palette.border};
+    border-radius: {theme.radius.lg}px;
+}}
+QLabel#panelHeading {{
+    color: {theme.palette.text_primary};
+    font-size: {theme.typography.body_large}px;
+    font-weight: 700;
+}}
+QLabel#panelCaption {{
+    color: {theme.palette.text_secondary};
+    font-size: {theme.typography.caption}px;
+}}
+QLineEdit, QComboBox {{
+    border: 1px solid {theme.palette.slate_300};
+    border-radius: {theme.radius.sm}px;
+    padding: {theme.spacing.xs}px;
+    font-size: {theme.typography.body}px;
+    color: {theme.palette.text_primary};
+}}
+"""
+
+_TABLE_QSS = f"""
+QTableWidget {{
+    background-color: transparent;
+    border: none;
+    gridline-color: {theme.palette.slate_200};
+    font-size: {theme.typography.body}px;
+    color: {theme.palette.text_primary};
+}}
+QHeaderView::section {{
+    background-color: {theme.palette.slate_50};
+    color: {theme.palette.text_secondary};
+    border: none;
+    border-bottom: 1px solid {theme.palette.border};
+    padding: {theme.spacing.xs}px;
+    font-weight: 700;
+}}
+QTableWidget::item {{
+    padding: {theme.spacing.xs}px;
+}}
+"""
+
+_BUTTON_QSS = f"""
+QPushButton {{
+    background-color: {theme.palette.sky_600};
+    color: {theme.palette.text_inverse};
+    border: none;
+    border-radius: {theme.radius.md}px;
+    padding: {theme.spacing.sm}px {theme.spacing.lg}px;
+    font-size: {theme.typography.body}px;
+    font-weight: 700;
+}}
+QPushButton:hover {{
+    background-color: {theme.palette.sky_700};
+}}
+"""
+
+
+def _default_metrics_provider() -> DashboardMetricsProvider:
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+    from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+    from src.infrastructure.database.engine import get_engine
+
+    return DashboardQueryService(get_engine)
+
+
+class DG17SearchManagementDashboardView(BaseDashboardView):
+    """داشبورد مدیریت جستجوگرها (DG17)."""
+
+    module_code = "DG17"
+
+    def __init__(
+        self,
+        metrics_provider: DashboardMetricsProvider | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(metrics_provider, parent)
+        if self._metrics_provider is None:
+            try:
+                self._metrics_provider = _default_metrics_provider()
+            except Exception as exc:  # noqa: BLE001 - نبود DB نباید UI را بشکند
+                logger.warning("ساخت ارائه‌دهندهٔ دادهٔ DG17 ناموفق بود: %s", exc)
+
+        self._metrics: list[MetricPoint] = []
+        self._kpi_layout: QVBoxLayout
+        self._categories_layout: QVBoxLayout
+        self._recent_layout: QVBoxLayout
+        self._popular_layout: QVBoxLayout
+        self._filter_input: QLineEdit
+        self._limit_combo: QComboBox
+        self._build_ui()
+        self.refresh()
+
+    # ------------------------------------------------------------------
+    # ساخت رابط کاربری
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        """ساخت اسکلت داشبورد: سربرگ، شاخص‌ها، فهرست‌ها و تنظیمات."""
+        self._content_layout.addWidget(self._build_header_row())
+
+        kpi_area = QWidget()
+        self._kpi_layout = QVBoxLayout(kpi_area)
+        self._kpi_layout.setContentsMargins(0, 0, 0, 0)
+        self._kpi_layout.setSpacing(theme.spacing.sm)
+        self._content_layout.addWidget(kpi_area)
+
+        mid_row = QHBoxLayout()
+        mid_row.setSpacing(theme.spacing.lg)
+
+        categories_frame, self._categories_layout = self._build_panel("دسته‌بندی جستجوها")
+        mid_row.addWidget(categories_frame, 1)
+
+        recent_frame, self._recent_layout = self._build_recent_panel()
+        mid_row.addWidget(recent_frame, 3)
+
+        popular_frame, self._popular_layout = self._build_panel("جستجوهای پرکاربرد")
+        mid_row.addWidget(popular_frame, 1)
+        self._content_layout.addLayout(mid_row)
+
+        bottom_row = QHBoxLayout()
+        bottom_row.setSpacing(theme.spacing.lg)
+        bottom_row.addWidget(self._build_templates_panel(), 3)
+        bottom_row.addWidget(self._build_settings_panel(), 2)
+        self._content_layout.addLayout(bottom_row)
+        self._content_layout.addStretch(1)
+
+    def _build_header_row(self) -> QWidget:
+        """سربرگ استاندارد به‌همراه دکمهٔ نوسازی داده."""
+        container = QWidget()
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.md)
+        layout.addWidget(self.build_header(_TITLE, _SUBTITLE), 1)
+
+        refresh_button = QPushButton("نوسازی داده‌ها")
+        refresh_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh_button.setStyleSheet(_BUTTON_QSS)
+        refresh_button.clicked.connect(self.refresh)
+        layout.addWidget(refresh_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        return container
+
+    def _build_panel(self, title: str) -> tuple[QWidget, QVBoxLayout]:
+        """کارت بخش با بدنهٔ قابل‌پرکردن."""
+        frame = QFrame()
+        frame.setObjectName("dg17Panel")
+        frame.setStyleSheet(_PANEL_QSS)
+
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
+
+        heading = QLabel(title)
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+        return frame, layout
+
+    def _build_recent_panel(self) -> tuple[QWidget, QVBoxLayout]:
+        """کارت «جستجوهای اخیر» با فیلتر نام که واقعاً جدول را محدود می‌کند."""
+        frame = QFrame()
+        frame.setObjectName("dg17Panel")
+        frame.setStyleSheet(_PANEL_QSS)
+
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
+
+        heading = QLabel("جستجوهای اخیر")
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+
+        self._filter_input = QLineEdit()
+        self._filter_input.setPlaceholderText("فیلتر بر پایهٔ نام جستجوگر…")
+        self._filter_input.textChanged.connect(self._on_filter_changed)
+        layout.addWidget(self._filter_input)
+
+        body = QWidget()
+        self._recent_layout = QVBoxLayout(body)
+        self._recent_layout.setContentsMargins(0, 0, 0, 0)
+        self._recent_layout.setSpacing(theme.spacing.sm)
+        layout.addWidget(body)
+        return frame, self._recent_layout
+
+    def _build_templates_panel(self) -> QWidget:
+        """کارت قالب‌های جستجو (شرح ثابت، بدون دکمهٔ بی‌اثر)."""
+        frame = QFrame()
+        frame.setObjectName("dg17Panel")
+        frame.setStyleSheet(_PANEL_QSS)
+
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
+
+        heading = QLabel("قالب‌های جستجو")
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+
+        for index, (title, description, icon) in enumerate(_SEARCH_TEMPLATES):
+            card = SectionCard(
+                title=title,
+                description=description,
+                icon=icon,
+                accent=_ACCENTS[index % len(_ACCENTS)],
+            )
+            layout.addWidget(card)
+        layout.addStretch(1)
+        return frame
+
+    def _build_settings_panel(self) -> QWidget:
+        """کارت تنظیمات جستجو؛ «تعداد نتایج» واقعاً به جدول اعمال می‌شود."""
+        frame = QFrame()
+        frame.setObjectName("dg17Panel")
+        frame.setStyleSheet(_PANEL_QSS)
+
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(theme.spacing.lg, theme.spacing.md, theme.spacing.lg, theme.spacing.md)
+        layout.setSpacing(theme.spacing.sm)
+
+        heading = QLabel("تنظیمات جستجو")
+        heading.setObjectName("panelHeading")
+        layout.addWidget(heading)
+
+        options = (
+            "ذخیرهٔ خودکار جستجوها",
+            "نمایش جستجوهای عمومی",
+            "نمایش جستجوهای شخصی",
+            "نمایش جستجوهای اشتراکی",
+        )
+        for option in options:
+            checkbox = QCheckBox(option)
+            checkbox.setChecked(True)
+            layout.addWidget(checkbox)
+
+        limit_row = QHBoxLayout()
+        limit_label = QLabel("تعداد نتایج پیش‌فرض")
+        limit_label.setStyleSheet(f"color: {theme.palette.text_secondary};font-size: {theme.typography.caption}px;")
+        limit_row.addWidget(limit_label, 1)
+
+        self._limit_combo = QComboBox()
+        self._limit_combo.addItems(list(_RESULT_LIMITS))
+        self._limit_combo.currentTextChanged.connect(self._on_filter_changed)
+        limit_row.addWidget(self._limit_combo, 0)
+        layout.addLayout(limit_row)
+        layout.addStretch(1)
+        return frame
+
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh(self) -> None:
+        """دریافت دوبارهٔ snapshot و بازسازی بخش‌های داده‌محور."""
+        snapshot = self.load_snapshot()
+        self._apply_snapshot(snapshot)
+
+    def _apply_snapshot(self, snapshot: DashboardSnapshot | None) -> None:
+        """نمایش شاخص‌های واقعی یا حالت خالی."""
+        reason = NO_DATA_AVAILABLE
+        self._metrics = []
+        if snapshot is not None:
+            reason = snapshot.unavailable_reason or NO_DATA_AVAILABLE
+            if snapshot.has_data:
+                self._metrics = list(snapshot.metrics)
+
+        self._clear_layout(self._kpi_layout)
+        if self._metrics:
+            row = self.build_kpi_row(self._metrics)
+            if isinstance(row, QWidget):
+                self._kpi_layout.addWidget(row)
+            else:
+                self._kpi_layout.addLayout(row)
+        else:
+            self._kpi_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._categories_layout)
+        if self._metrics:
+            self._categories_layout.addWidget(self._build_categories_table(self._metrics))
+        else:
+            self._categories_layout.addWidget(self.build_empty_state(reason))
+
+        self._clear_layout(self._popular_layout)
+        if self._metrics:
+            self._popular_layout.addWidget(self._build_popular_cards(self._metrics))
+        else:
+            self._popular_layout.addWidget(self.build_empty_state(reason))
+
+        self._render_recent(reason)
+
+    def _render_recent(self, reason: str) -> None:
+        """بازسازی جدول «جستجوهای اخیر» با اعمال فیلتر و سقف نتایج."""
+        self._clear_layout(self._recent_layout)
+        if not self._metrics:
+            self._recent_layout.addWidget(self.build_empty_state(reason))
+            return
+
+        keyword = self._filter_input.text().strip()
+        matches = [metric for metric in self._metrics if not keyword or keyword in metric.label]
+        limit_text = self._limit_combo.currentText()
+        limit = int(limit_text) if limit_text.isdigit() else len(matches)
+        matches = matches[:limit]
+
+        if not matches:
+            empty = EmptyState(
+                title="نتیجه‌ای یافت نشد",
+                description="عبارت واردشده با هیچ‌کدام از جستجوگرهای ثبت‌شده مطابقت ندارد.",
+            )
+            self._recent_layout.addWidget(empty)
+            return
+
+        self._recent_layout.addWidget(self._build_recent_table(matches))
+
+    def _on_filter_changed(self) -> None:
+        """واکنش به تغییر فیلتر نام یا تعداد نتایج."""
+        snapshot = self.snapshot
+        reason = (
+            snapshot.unavailable_reason if snapshot is not None and snapshot.unavailable_reason else NO_DATA_AVAILABLE
+        )
+        self._render_recent(reason)
+
+    # ------------------------------------------------------------------
+    # سازنده‌های جدول و کارت
+    # ------------------------------------------------------------------
+    def _build_categories_table(self, metrics: Sequence[MetricPoint]) -> QTableWidget:
+        """جدول دسته‌بندی جستجوها بر پایهٔ snapshot."""
+        headers = ("دسته‌بندی", "تعداد")
+        table = QTableWidget(len(metrics), len(headers))
+        table.setHorizontalHeaderLabels(list(headers))
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         table.verticalHeader().setVisible(False)
-        table.setStyleSheet("""
-            QTableWidget {
-                border: none;
-                font-size: 11px;
-                color: #334155;
-            }
-            QHeaderView::section {
-                background-color: #F8FAFC;
-                color: #64748B;
-                border: none;
-                padding: 6px;
-                font-weight: bold;
-            }
-        """)
-        
-        data = [
-            ("⭐ پرونده‌های حمل در حال اجرا", "پرونده‌های حمل", "عمومی", "1404/04/20 10:15", "12", "👥"),
-            ("☆ فاکتورهای پرداخت نشده من", "مالی و حسابداری", "شخصی", "1404/04/20 09:45", "8", "👤"),
-            ("☆ رانندگان فعال بدون ماموریت", "رانندگان و ناوگان", "عمومی", "1404/04/20 09:30", "6", "👤"),
-            ("☆ مشتریان با بیشترین سود", "مشتریان و شرکا", "عمومی", "1404/04/20 09:10", "15", "👥"),
-            ("☆ وظایف محول شده به من", "عملیات و وظایف", "شخصی", "1404/04/20 08:55", "7", "💼")
-        ]
-        
-        for row, (name, cat, q_type, last_run, runs, owner) in enumerate(data):
-            table.setItem(row, 0, QTableWidgetItem(name))
-            table.setItem(row, 1, QTableWidgetItem(cat))
-            
-            type_item = QTableWidgetItem(q_type)
-            type_item.setTextAlignment(Qt.AlignCenter)
-            table.setItem(row, 2, type_item)
-            
-            table.setItem(row, 3, QTableWidgetItem(last_run))
-            
-            run_item = QTableWidgetItem(runs)
-            run_item.setTextAlignment(Qt.AlignCenter)
-            table.setItem(row, 4, run_item)
-            
-            owner_item = QTableWidgetItem(owner)
-            owner_item.setTextAlignment(Qt.AlignCenter)
-            table.setItem(row, 5, owner_item)
-            
-            btn_action = QPushButton("•••")
-            btn_action.setStyleSheet("border: 1px solid #E2E8F0; border-radius: 4px; padding: 2px 6px; font-weight: bold; color: #64748B;")
-            table.setCellWidget(row, 6, btn_action)
-            
-        layout.addWidget(table)
-        
-        more_btn = QPushButton("مشاهده همه جستجوگرها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setStyleSheet(_TABLE_QSS)
 
-    def build_popular_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title = QLabel("جستجوهای پرکاربرد")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        layout.addWidget(title)
-        
-        populars = [
-            ("1", "پرونده‌های حمل در حال اجرا", "پرونده‌های حمل", "اجرا: 45"),
-            ("2", "فاکتورهای پرداخت نشده من", "مالی و حسابداری", "اجرا: 38"),
-            ("3", "مشتریان با بیشترین سود", "مشتریان و شرکا", "اجرا: 32"),
-            ("4", "رانندگان فعال بدون ماموریت", "رانندگان و ناوگان", "اجرا: 29"),
-            ("5", "وظایف محول شده به من", "عملیات و وظایف", "اجرا: 26")
-        ]
-        
-        for rank, name, cat, run_count in populars:
-            row_box = QFrame()
-            row_box.setStyleSheet("background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px;")
-            r_lay = QHBoxLayout(row_box)
-            r_lay.setContentsMargins(6, 4, 6, 4)
-            
-            star_lbl = QLabel("☆")
-            star_lbl.setStyleSheet("font-size: 13px; color: #94A3B8; border: none;")
-            
-            info_lay = QVBoxLayout()
-            info_lay.setSpacing(2)
-            n_lbl = QLabel(name)
-            n_lbl.setStyleSheet("font-size: 11px; font-weight: bold; color: #1E293B; border: none;")
-            c_lbl = QLabel(cat)
-            c_lbl.setStyleSheet("font-size: 10px; color: #64748B; border: none;")
-            info_lay.addWidget(n_lbl)
-            info_lay.addWidget(c_lbl)
-            
-            run_lbl = QLabel(run_count)
-            run_lbl.setStyleSheet("font-size: 10px; color: #059669; border: none;")
-            
-            rank_badge = QLabel(rank)
-            rank_badge.setStyleSheet("font-size: 12px; font-weight: bold; color: #3B82F6; background: #EFF6FF; border-radius: 4px; padding: 2px 6px; border: none;")
-            
-            r_lay.addWidget(star_lbl)
-            r_lay.addLayout(info_lay)
-            r_lay.addStretch()
-            r_lay.addWidget(run_lbl)
-            r_lay.addWidget(rank_badge)
-            
-            layout.addWidget(row_box)
-            
-        layout.addStretch()
-        more_btn = QPushButton("مشاهده همه پرکاربردها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+        for row, metric in enumerate(metrics):
+            name_item = QTableWidgetItem(metric.label)
+            name_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            table.setItem(row, 0, name_item)
 
-    def build_create_search_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title_box = QHBoxLayout()
-        title = QLabel("ساخت جستجوگر جدید")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("🪄")
-        icon.setStyleSheet("border: none;")
-        title_box.addWidget(title)
-        title_box.addWidget(icon)
-        title_box.addStretch()
-        layout.addLayout(title_box)
-        
-        # Name Input
-        row1 = QHBoxLayout()
-        l1 = QLabel("نام جستجوگر")
-        l1.setStyleSheet("font-size: 11px; color: #475569; min-width: 70px; border: none;")
-        e1 = QLineEdit()
-        e1.setPlaceholderText("نام جستجوگر را وارد کنید")
-        e1.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 6px; font-size: 11px;")
-        row1.addWidget(l1)
-        row1.addWidget(e1)
-        layout.addLayout(row1)
-        
-        # Category Combo
-        row2 = QHBoxLayout()
-        l2 = QLabel("دسته‌بندی")
-        l2.setStyleSheet("font-size: 11px; color: #475569; min-width: 70px; border: none;")
-        c1 = QComboBox()
-        c1.addItems(["انتخاب دسته‌بندی", "پرونده‌های حمل", "مالی و حسابداری", "رانندگان و ناوگان"])
-        c1.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 5px; font-size: 11px;")
-        row2.addWidget(l2)
-        row2.addWidget(c1)
-        layout.addLayout(row2)
-        
-        # Access Type
-        row3 = QHBoxLayout()
-        l3 = QLabel("نوع دسترسی")
-        l3.setStyleSheet("font-size: 11px; color: #475569; min-width: 70px; border: none;")
-        c2 = QComboBox()
-        c2.addItems(["عمومی", "شخصی", "اشتراکی"])
-        c2.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 5px; font-size: 11px;")
-        row3.addWidget(l3)
-        row3.addWidget(c2)
-        layout.addLayout(row3)
-        
-        layout.addStretch()
-        
-        btn_submit = QPushButton("ساخت جستجوگر")
-        btn_submit.setStyleSheet("""
-            QPushButton {
-                background-color: #1D4ED8;
-                color: #FFFFFF;
-                border-radius: 6px;
-                padding: 8px;
-                font-weight: bold;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                background-color: #1E40AF;
-            }
-        """)
-        layout.addWidget(btn_submit)
-        return panel
+            count_item = QTableWidgetItem(metric.value)
+            count_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            table.setItem(row, 1, count_item)
+        return table
 
-    def build_templates_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(10)
-        
-        title_box = QHBoxLayout()
-        title = QLabel("قالب‌های جستجو")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("📑")
-        icon.setStyleSheet("border: none;")
-        title_box.addWidget(title)
-        title_box.addWidget(icon)
-        title_box.addStretch()
-        layout.addLayout(title_box)
-        
-        templates = [
-            ("پرونده‌های حمل در بازه زمانی", "جستجوی پرونده‌های حمل بر اساس تاریخ، مبدأ و مقصد"),
-            ("گزارش سود و زیان مشتری", "محاسبه سود و زیان بر اساس مشتری و بازه زمانی"),
-            ("لیست فاکتورهای معوق", "فاکتورهای پرداخت نشده بر اساس سررسید"),
-            ("بررسی وضعیت ناوگان", "وضعیت ناوگان بر اساس نوع وسیله و وضعیت فنی")
-        ]
-        
-        for t_title, t_desc in templates:
-            t_row = QHBoxLayout()
-            info_lay = QVBoxLayout()
-            info_lay.setSpacing(2)
-            
-            lbl_t = QLabel(t_title)
-            lbl_t.setStyleSheet("font-size: 12px; font-weight: bold; color: #1E293B; border: none;")
-            lbl_d = QLabel(t_desc)
-            lbl_d.setStyleSheet("font-size: 10px; color: #64748B; border: none;")
-            
-            info_lay.addWidget(lbl_t)
-            info_lay.addWidget(lbl_d)
-            
-            use_btn = QPushButton("استفاده")
-            use_btn.setStyleSheet("""
-                QPushButton {
-                    border: 1px solid #CBD5E1;
-                    background-color: #FFFFFF;
-                    color: #1E293B;
-                    border-radius: 6px;
-                    padding: 4px 10px;
-                    font-size: 11px;
-                }
-                QPushButton:hover {
-                    background-color: #F1F5F9;
-                }
-            """)
-            
-            t_row.addLayout(info_lay)
-            t_row.addStretch()
-            t_row.addWidget(use_btn)
-            layout.addLayout(t_row)
-            
-        layout.addStretch()
-        more_btn = QPushButton("مشاهده همه قالب‌ها  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+    def _build_recent_table(self, metrics: Sequence[MetricPoint]) -> QTableWidget:
+        """جدول جستجوهای اخیر (فیلترشده)."""
+        headers = ("نام جستجوگر", "مقدار", "واحد")
+        table = QTableWidget(len(metrics), len(headers))
+        table.setHorizontalHeaderLabels(list(headers))
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setStyleSheet(_TABLE_QSS)
 
-    def build_settings_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px;")
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(12)
-        
-        title_box = QHBoxLayout()
-        title = QLabel("تنظیمات جستجو")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1E293B; border: none;")
-        icon = QLabel("⚙️")
-        icon.setStyleSheet("border: none;")
-        title_box.addWidget(title)
-        title_box.addWidget(icon)
-        title_box.addStretch()
-        layout.addLayout(title_box)
-        
-        settings = [
-            ("ذخیره خودکار جستجوها", True),
-            ("نمایش جستجوهای عمومی", True),
-            ("نمایش جستجوهای شخصی", True),
-            ("نمایش جستجوهای اشتراکی", False)
-        ]
-        
-        for s_title, checked in settings:
-            row = QHBoxLayout()
-            s_lbl = QLabel(s_title)
-            s_lbl.setStyleSheet("font-size: 12px; color: #334155; border: none;")
-            
-            chk = QCheckBox()
-            chk.setChecked(checked)
-            chk.setStyleSheet("""
-                QCheckBox::indicator {
-                    width: 18px;
-                    height: 18px;
-                    border-radius: 4px;
-                    border: 1px solid #CBD5E1;
-                }
-                QCheckBox::indicator:checked {
-                    background-color: #2563EB;
-                    border-color: #2563EB;
-                }
-            """)
-            
-            row.addWidget(s_lbl)
-            row.addStretch()
-            row.addWidget(chk)
-            layout.addLayout(row)
-            
-        row_limit = QHBoxLayout()
-        lim_lbl = QLabel("تعداد نتایج پیش‌فرض")
-        lim_lbl.setStyleSheet("font-size: 12px; color: #334155; border: none;")
-        lim_combo = QComboBox()
-        lim_combo.addItems(["100", "50", "25", "10"])
-        lim_combo.setStyleSheet("border: 1px solid #CBD5E1; border-radius: 6px; padding: 3px 8px; font-size: 11px;")
-        row_limit.addWidget(lim_lbl)
-        row_limit.addStretch()
-        row_limit.addWidget(lim_combo)
-        layout.addLayout(row_limit)
-        
-        layout.addStretch()
-        more_btn = QPushButton("تنظیمات بیشتر  >")
-        more_btn.setStyleSheet("color: #2563EB; font-size: 11px; border: none; background: transparent; text-align: center;")
-        layout.addWidget(more_btn)
-        return panel
+        for row, metric in enumerate(metrics):
+            for column, text in enumerate((metric.label, metric.value, metric.unit or "—")):
+                item = QTableWidgetItem(text)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(row, column, item)
+        return table
+
+    def _build_popular_cards(self, metrics: Sequence[MetricPoint]) -> QWidget:
+        """کارت‌های جستجوهای پرکاربرد."""
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.xs)
+
+        for index, metric in enumerate(metrics):
+            card = SectionCard(
+                title=metric.label,
+                description=f"{metric.value} {metric.unit}".strip(),
+                badge=str(index + 1),
+                accent=_ACCENTS[index % len(_ACCENTS)],
+            )
+            layout.addWidget(card)
+        layout.addStretch(1)
+        return container
+
+    # ------------------------------------------------------------------
+    # کمکی‌ها
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _clear_layout(layout: QLayout) -> None:
+        """حذف ویجت‌های قبلی از یک چیدمان."""
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+            elif item.layout() is not None:
+                DG17SearchManagementDashboardView._clear_layout(item.layout())

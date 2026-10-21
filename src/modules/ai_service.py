@@ -18,7 +18,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from typing import Any, TypeVar
 
 import ollama
@@ -65,7 +65,7 @@ class AiResponseValidationError(AiServiceError):
 # ---------------------------------------------------------------------------
 
 
-class CustomsRiskLevel(str, Enum):
+class CustomsRiskLevel(StrEnum):
     GREEN = "GREEN"  # Direct clearance / minimal scrutiny
     YELLOW = "YELLOW"  # Document inspection required
     RED = "RED"  # Physical cargo inspection and laboratory sampling required
@@ -120,9 +120,7 @@ class CustomsDeclarationAnalysis(BaseModel):
             raise ValueError("Incoterm must be a string value.")
         code = v.strip().upper()
         if code not in VALID_INCOTERMS_2020:
-            raise ValueError(
-                f"Invalid Incoterm: '{code}'. Allowed Incoterms 2020: {sorted(list(VALID_INCOTERMS_2020))}"
-            )
+            raise ValueError(f"Invalid Incoterm: '{code}'. Allowed Incoterms 2020: {sorted(VALID_INCOTERMS_2020)}")
         return code
 
     @field_validator("hs_code", mode="before")

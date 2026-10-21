@@ -78,6 +78,29 @@ jobs:
       - name: Mypy
         run: mypy src
 
+  audit:
+    name: Contradiction audit
+    runs-on: ubuntu-latest
+    # Gate for the "no duplicate definition / no schema drift" rules
+    # (R1, R2, R3 of docs/11_Remediation_Directive.md). The script exits 1 on
+    # any ERROR, so this job fails the build on a regression.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Audit codebase contradictions
+        run: python scripts/audit_codebase_contradictions.py
+
   test:
     name: Tests (pytest)
     runs-on: ubuntu-latest

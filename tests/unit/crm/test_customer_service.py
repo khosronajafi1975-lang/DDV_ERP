@@ -1,60 +1,108 @@
-﻿"""
-DDV ERP - Unit Tests: Customer Service
-Target Architecture: Feature-Slice (DG02 Customer Management)
-Full Production Test Suite - Zero Omissions.
+"""Unit tests for the customer application service.
+
+The service performs real persistence through the repository protocol; there
+is no in-memory fallback and no seeded fixture data.
 """
+
+from __future__ import annotations
 
 import pytest
 
-from src.modules.dg02_customer_management.service import CustomerService
+from src.core.enums import CustomerTier, CustomerType
+from src.domains.crm.customer.service import (
+    CustomerService,
+    CustomerValidationError,
+)
 
 
 @pytest.fixture
-def service() -> CustomerService:
-    """Provides initialized CustomerService instance."""
-    return CustomerService()
-
-
-def test_service_create_customer(service: CustomerService) -> None:
-    """Test creating a customer through the service layer."""
-    payload = {
+def payload() -> dict:
+    """Return a valid customer payload."""
+    return {
+        "customer_code": "CUST-0001",
         "company_name": "شرکت پتروشیمی زاگرس",
-        "trade_name": "زاگرس",
+        "name": "شرکت پتروشیمی زاگرس",
         "national_id": "10109988112",
-        "customer_type": "LEGAL",
-        "tier": "A",
+        "customer_type": CustomerType.CORPORATE,
+        "tier": CustomerTier.GOLD,
         "email": "zagros@petro.com",
         "phone": "+982188009988",
     }
-    result = service.create_customer(payload)
+
+
+def test_service_create_customer(customer_service: CustomerService, payload: dict) -> None:
+    """A customer is created and persisted."""
+    result = customer_service.create_customer(payload)
+
     assert result is not None
-    assert result.id > 0
+    assert result.id is not None and result.id > 0
+    assert result.customer_code == "CUST-0001"
     assert result.company_name == "شرکت پتروشیمی زاگرس"
-    assert result.code.startswith("CUST-")
+    assert result.customer_type == CustomerType.CORPORATE
+    assert result.tier == CustomerTier.GOLD
+
+    assert customer_service.get_customer(result.id) is not None
 
 
-def test_service_duplicate_national_id_raises_error(service: CustomerService) -> None:
-    """Test that attempting to create a duplicate customer raises ValueError."""
-    payload = {
-        "company_name": "شرکت تکراری",
-        "national_id": "10103847291",  # Pre-existing in initial mock data
-        "customer_type": "LEGAL",
-        "tier": "B",
-    }
-    with pytest.raises(ValueError) as excinfo:
-        service.create_customer(payload)
-    assert "شناسه ملی" in str(excinfo.value) or "قبلاً ثبت شده" in str(excinfo.value)
+def test_service_duplicate_national_id_raises_error(customer_service: CustomerService, payload: dict) -> None:
+    """A duplicate national identifier is rejected."""
+    customer_service.create_customer(payload)
+
+    duplicate = dict(payload, customer_code="CUST-0002")
+    with pytest.raises(CustomerValidationError) as excinfo:
+        customer_service.create_customer(duplicate)
+
+    assert "شناسه ملی" in str(excinfo.value)
 
 
-def test_service_update_customer(service: CustomerService) -> None:
-    """Test updating an existing customer."""
-    updates = {
-        "phone": "+982199887766",
-        "tier": "VIP",
-        "notes": "مشتری استراتژیک حوزه ترانزیت",
-    }
-    updated = service.update_customer(1, updates)
-    assert updated is not None
+def test_service_duplicate_code_raises_error(customer_service: CustomerService, payload: dict) -> None:
+    """A duplicate business code is rejected."""
+    customer_service.create_customer(payload)
+
+    with pytest.raises(CustomerValidationError):
+        customer_service.create_customer(dict(payload, national_id="9999999999"))
+
+
+def test_service_update_customer(customer_service: CustomerService, payload: dict) -> None:
+    """Updates are applied to the persisted customer."""
+    created = customer_service.create_customer(payload)
+
+    updated = customer_service.update_customer(
+        created.id,
+        {
+            "phone": "+982199887766",
+            "tier": CustomerTier.PLATINUM,
+            "notes": "مشتری استراتژیک حوزه ترانزیت",
+        },
+    )
+
     assert updated.phone == "+982199887766"
-    assert updated.tier == "VIP"
+    assert updated.tier == CustomerTier.PLATINUM
     assert updated.notes == "مشتری استراتژیک حوزه ترانزیت"
+
+    stored = customer_service.get_customer(created.id)
+    assert stored is not None
+    assert stored.tier == CustomerTier.PLATINUM
+
+
+def test_service_update_unknown_customer_raises(customer_service: CustomerService) -> None:
+    """Updating a missing customer raises a lookup error."""
+    with pytest.raises(LookupError):
+        customer_service.update_customer(4242, {"phone": "02100000000"})
+
+
+def test_service_requires_name_and_phone(customer_service: CustomerService) -> None:
+    """Mandatory fields are validated before touching the database."""
+    with pytest.raises(CustomerValidationError):
+        customer_service.create_customer({"customer_code": "CUST-0003"})
+
+    with pytest.raises(CustomerValidationError):
+        customer_service.create_customer({"customer_code": "CUST-0004", "name": "بدون تلفن"})
+
+
+def test_service_deactivate_customer(customer_service: CustomerService, payload: dict) -> None:
+    """A deactivated customer disappears from the repository."""
+    created = customer_service.create_customer(payload)
+
+    assert customer_service.deactivate_customer(created.id) is True
+    assert customer_service.get_customer(created.id) is None

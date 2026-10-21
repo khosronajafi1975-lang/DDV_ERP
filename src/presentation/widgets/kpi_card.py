@@ -45,7 +45,7 @@ class KpiCard(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("kpiCard")
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.setMinimumHeight(92)
 
         palette = theme.palette
@@ -93,7 +93,7 @@ class KpiCard(QFrame):
 
         value_label = QLabel(value)
         value_label.setObjectName("kpiValue")
-        value_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         layout.addLayout(header)
         layout.addWidget(value_label)

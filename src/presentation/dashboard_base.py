@@ -48,7 +48,7 @@ class BaseDashboardView(QWidget):
     def __init__(self, metrics_provider=None, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("dashboardView")
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.setStyleSheet(f"background-color: {theme.palette.app_background};")
 
         self._metrics_provider = metrics_provider
@@ -113,7 +113,13 @@ class BaseDashboardView(QWidget):
         return header
 
     def build_kpi_row(self, metrics: Sequence) -> QWidget:
-        """ردیف کارت‌های KPI از روی شاخص‌های واقعی."""
+        """ردیف کارت‌های KPI از روی شاخص‌های واقعی.
+
+        Returns
+        -------
+        QWidget
+            یک کانتینر با چیدمان افقی که کارت‌ها را در خود دارد.
+        """
         row = QHBoxLayout()
         row.setSpacing(theme.spacing.md)
         for metric in metrics:
@@ -129,7 +135,10 @@ class BaseDashboardView(QWidget):
                 trend=trend,
             )
             row.addWidget(card, 1)
-        return row
+
+        container = QWidget()
+        container.setLayout(row)
+        return container
 
     def build_empty_state(self, reason: str) -> QWidget:
         """حالت خالی استاندارد."""

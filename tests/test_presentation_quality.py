@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """تست‌های کیفیت لایهٔ Presentation.
 
 این تست‌ها «گارد» قوانین R5، R7 و R9 دستورالعمل DIR-2026-10-21 هستند:
@@ -23,6 +22,12 @@ PRESENTATION_DIRS = (
     REPO_ROOT / "src" / "modules",
 )
 SHARED_WIDGETS_DIR = REPO_ROOT / "src" / "presentation" / "widgets"
+
+#: فایل تعریف توکن‌ها؛ خودِ این فایل مرجع رنگ است و استثناست.
+THEME_FILE = REPO_ROOT / "src" / "presentation" / "styles" / "theme.py"
+
+#: فایل پایهٔ داشبورد؛ خودِ این فایل تنها تعریف‌کنندهٔ BaseDashboardView است.
+DASHBOARD_BASE_FILE = REPO_ROOT / "src" / "presentation" / "dashboard_base.py"
 
 HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b")
 
@@ -59,11 +64,7 @@ FORBIDDEN_WIDGET_NAMES = {
 
 
 def _python_files(root: Path) -> list[Path]:
-    return [
-        path
-        for path in root.rglob("*.py")
-        if "__pycache__" not in path.parts
-    ]
+    return [path for path in root.rglob("*.py") if "__pycache__" not in path.parts]
 
 
 def _presentation_sources() -> list[Path]:
@@ -81,6 +82,8 @@ def _presentation_sources() -> list[Path]:
 )
 def test_no_hardcoded_hex_colours(path: Path) -> None:
     """R7: رنگ hex هاردکد در Presentation ممنوع است."""
+    if path == THEME_FILE:
+        pytest.skip("theme.py مرجع تعریف توکن‌های رنگ است.")
     source = path.read_text(encoding="utf-8-sig", errors="replace")
     matches = HEX_COLOR.findall(source)
     assert not matches, (
@@ -126,14 +129,14 @@ def test_theme_tokens_have_no_hardcoded_colors_in_library() -> None:
     for path in _python_files(SHARED_WIDGETS_DIR):
         source = path.read_text(encoding="utf-8-sig", errors="replace")
         matches = HEX_COLOR.findall(source)
-        assert not matches, (
-            f"{path.relative_to(REPO_ROOT).as_posix()}: رنگ hex هاردکد: {sorted(set(matches))[:8]}"
-        )
+        assert not matches, f"{path.relative_to(REPO_ROOT).as_posix()}: رنگ hex هاردکد: {sorted(set(matches))[:8]}"
 
 
 def test_no_module_defines_its_own_dashboard_base() -> None:
     """هیچ ماژولی نباید پایهٔ داشبورد مستقل داشته باشد."""
     for path in _presentation_sources():
+        if path == DASHBOARD_BASE_FILE:
+            continue
         source = path.read_text(encoding="utf-8-sig", errors="replace")
         assert "class BaseDashboardView" not in source, (
             f"{path.relative_to(REPO_ROOT).as_posix()}: پایهٔ داشبورد تکراری."

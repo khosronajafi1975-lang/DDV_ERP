@@ -13,6 +13,8 @@ import logging
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
+from src.presentation.styles.theme import theme
+
 logger = logging.getLogger("DDV_ERP.Presentation.ErrorView")
 
 __all__ = ["ErrorView", "ModuleLoadErrorView"]
@@ -30,27 +32,28 @@ class ErrorView(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("errorView")
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        palette = theme.palette
         self.setStyleSheet(
-            """
-            QFrame#errorView {
-                background-color: #FEF2F2;
-                border: 1px solid #FECACA;
-                border-radius: 12px;
-            }
-            QLabel#errorTitle {
-                color: #991B1B;
-                font-size: 15px;
+            f"""
+            QFrame#errorView {{
+                background-color: {palette.red_50};
+                border: 1px solid {palette.red_200};
+                border-radius: {theme.radius.xl}px;
+            }}
+            QLabel#errorTitle {{
+                color: {palette.red_700};
+                font-size: {theme.typography.body_large}px;
                 font-weight: 700;
-            }
-            QLabel#errorMessage {
-                color: #7F1D1D;
-                font-size: 13px;
-            }
-            QLabel#errorDetail {
-                color: #9CA3AF;
-                font-size: 11px;
-            }
+            }}
+            QLabel#errorMessage {{
+                color: {palette.red_800};
+                font-size: {theme.typography.body}px;
+            }}
+            QLabel#errorDetail {{
+                color: {palette.slate_400};
+                font-size: {theme.typography.small}px;
+            }}
             """
         )
 
@@ -73,11 +76,11 @@ class ErrorView(QFrame):
             detail_label = QLabel(detail)
             detail_label.setObjectName("errorDetail")
             detail_label.setWordWrap(True)
-            detail_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            detail_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             layout.addWidget(detail_label)
 
     @staticmethod
-    def create(title: str, message: str, detail: str = "") -> ErrorView:
+    def make(title: str, message: str, detail: str = "") -> ErrorView:
         """ساخت و ثبت یک نمای خطا در لاگ."""
         logger.error("%s | %s | %s", title, message, detail)
         return ErrorView(title, message, detail)

@@ -92,6 +92,7 @@ select = [
 ignore = [
     "E501",    # line length is owned by the formatter
     "ERA001",  # commented-out code detector is too noisy for Persian comments
+    "A003",    # "id" as a primary-key attribute name is the SQLAlchemy convention
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -99,6 +100,11 @@ ignore = [
 "scripts/**" = ["T20", "S101", "PTH", "N802", "N803", "N806"]
 "tools/**" = ["T20", "S101", "PTH", "N802", "N803", "N806"]
 "alembic/versions/**" = ["E501", "N802", "N803", "N806"]
+# CLI entry points: printing to stdout/stderr is their contract, not a smell.
+"src/module_runner.py" = ["T20"]
+"src/main.py" = ["T20"]
+"src/__main__.py" = ["T20"]
+"run_dg.py" = ["T20"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["src", "config"]

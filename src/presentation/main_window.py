@@ -65,11 +65,7 @@ class ExecutiveDashboardView(BaseDashboardView):
 
         snapshot = self.load_snapshot()
         if snapshot is None or not snapshot.has_data:
-            reason = (
-                snapshot.unavailable_reason
-                if snapshot is not None
-                else "ارائه‌دهندهٔ داده در دسترس نیست."
-            )
+            reason = snapshot.unavailable_reason if snapshot is not None else "ارائه‌دهندهٔ داده در دسترس نیست."
             self._content_layout.addWidget(self.build_empty_state(reason))
             return
 
@@ -102,9 +98,7 @@ class ExecutiveDashboardView(BaseDashboardView):
             """
         )
         quick_layout = QVBoxLayout(quick_access)
-        quick_layout.setContentsMargins(
-            theme.spacing.lg, theme.spacing.lg, theme.spacing.lg, theme.spacing.lg
-        )
+        quick_layout.setContentsMargins(theme.spacing.lg, theme.spacing.lg, theme.spacing.lg, theme.spacing.lg)
         quick_layout.setSpacing(theme.spacing.sm)
 
         panel_title = QLabel("دسترسی سریع")
@@ -113,8 +107,8 @@ class ExecutiveDashboardView(BaseDashboardView):
 
         for entry in MODULES[:6]:
             button = QPushButton(f"{entry.code} — {entry.title}")
-            button.setLayoutDirection(Qt.RightToLeft)
-            button.setCursor(Qt.PointingHandCursor)
+            button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setStyleSheet(
                 f"""
                 QPushButton {{
@@ -132,9 +126,7 @@ class ExecutiveDashboardView(BaseDashboardView):
                 }}
                 """
             )
-            button.clicked.connect(
-                lambda _checked=False, code=entry.code: self.navigate_requested.emit(code)
-            )
+            button.clicked.connect(lambda _checked=False, code=entry.code: self.navigate_requested.emit(code))
             quick_layout.addWidget(button)
 
         quick_layout.addStretch(1)
@@ -151,7 +143,7 @@ class SystemSidebar(QFrame):
         super().__init__(parent)
         self.setObjectName("systemSidebar")
         self.setFixedWidth(280)
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.buttons: dict[str, QPushButton] = {}
         self._build()
 
@@ -168,7 +160,7 @@ class SystemSidebar(QFrame):
         )
 
         container = QWidget()
-        container.setLayoutDirection(Qt.RightToLeft)
+        container.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         container.setStyleSheet("background: transparent;")
 
         layout = QVBoxLayout(container)
@@ -178,8 +170,8 @@ class SystemSidebar(QFrame):
         for entry in (MAIN_MODULE, *MODULES):
             button = QPushButton(entry.title)
             button.setCheckable(True)
-            button.setLayoutDirection(Qt.RightToLeft)
-            button.setCursor(Qt.PointingHandCursor)
+            button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setStyleSheet(
                 f"""
                 QPushButton {{
