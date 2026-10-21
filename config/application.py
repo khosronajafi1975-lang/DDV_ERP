@@ -1,18 +1,27 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from DDV_ERP.config.environment import get_environment
+"""
+Application Level Settings - DDV ERP
+"""
+
+from pydantic import Field
+from pydantic_settings import BaseSettings
+
+from config.environment import get_environment
+
 
 class ApplicationConfig(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_prefix="DDV_APP_",
-        env_file=".env",
-        env_file_encoding="utf-8",
-        extra="ignore"
-    )
-    
-    title: str = "D.D.Vala ERP"
-    debug: bool = get_environment() != "prod"
-    secret_key: str = "placeholder_development_secret_key_change_in_production"
-    api_gateway_url: str = "http://localhost:8000"
-    request_timeout_seconds: int = 30
+    """Core application runtime configurations."""
+
+    app_name: str = Field(default="DDV ERP Enterprise", description="Application Title")
+    app_slug: str = Field(default="ddv-erp", description="Slug Identifier")
+    debug: bool = Field(default_factory=lambda: get_environment() != "prod")
+    secret_key: str = Field(default="ddv-erp-insecure-dev-secret-key-change-in-prod")
+    api_base_url: str = Field(default="http://localhost:8000")
+    request_timeout_seconds: int = Field(default=30)
+
+    class Config:
+        env_prefix = "DDV_APP_"
+        case_sensitive = False
+        extra = "ignore"
+
 
 application_config = ApplicationConfig()

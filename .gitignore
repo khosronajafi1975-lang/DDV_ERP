@@ -15,10 +15,37 @@ htmlcov/
 
 # Environment secrets
 .env
+.env.*
+!.env.example
 
 # Database files
 *.db
 *.sqlite3
+*.db-journal
+
+# Logs & runtime artifacts
+logs/
+*.log
+
+# Build / distribution
+build/
+dist/
+*.egg-info/
+*.whl
+
+# Editor / OS
+*.bak
+*.tmp
+*.orig
+*.rej
+
+# Tooling caches
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+coverage.xml
+.idea/
+.vscode/
 
 # IDEs & OS
 .vscode/
@@ -32,3 +59,6 @@ ai-context.zip
 docs_bundle.txt
 Project_Structure_D_DDV_ERP.txt
 تست
+تست 1
+تست 2
+*تست*

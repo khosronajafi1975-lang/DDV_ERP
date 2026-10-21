@@ -9,18 +9,27 @@ from alembic import context
 # 1. افزودن مسیر ریشه پروژه به PYTHONPATH
 sys.path.insert(0, abspath(join(dirname(__file__), '..')))
 
-# 2. ایمپورت Base و رجیستری مدل‌ها
+# 2. ایمپورت تنظیمات مرکزی پایگاه داده برای حل تعارض DSN
+try:
+    from config.database import db_config
+except ImportError:
+    from DDV_ERP.config.database import db_config
+
+# 3. ایمپورت Base و رجیستری مدل‌ها
 from src.infrastructure.database.base import Base
 from src.infrastructure.database.registry import register_models
 
-# 3. رجیستر کردن تمام مدل‌های متادیتا
+# 4. رجیستر کردن تمام مدل‌های متادیتا
 register_models()
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# 4. اتصال به متادیتای یکپارچه
+# تزریق پویای آدرس دیتابیس از کانفیگ مرکزی (جلوگیری از خواندن مقدار پیش‌فرض dd_vala)
+config.set_main_option("sqlalchemy.url", db_config.sync_url)
+
+# 5. اتصال به متادیتای یکپارچه
 target_metadata = Base.metadata
 
 def include_object(object, name, type_, reflected, compare_to):

@@ -1,18 +1,16 @@
-"""
-DDV_ERP Master Data - Logistics Module
-File: DDV_ERP/src/masterdata/logistics/incoterms.py
-Purpose: Incoterms 2020 international trade rules reference model.
+"""Master Data - Incoterms Entity.
+
+Incoterms 2020 reference data entity for DDV ERP.
+Refactored in Task-001 to inherit from unified declarative Base.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime
 from enum import Enum
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Boolean, DateTime, Enum as SQLEnum, Integer, String
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from typing import Optional
+from sqlalchemy import Boolean, DateTime, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
 
-
-class Base(DeclarativeBase):
-    pass
+from src.infrastructure.database.base import Base
 
 
 class TransportModeCategory(str, Enum):
@@ -20,45 +18,24 @@ class TransportModeCategory(str, Enum):
     SEA_WATERWAY = "SEA_WATERWAY"
 
 
-class IncotermModel(Base):
-    """
-    SQLAlchemy 2.0 model for Incoterms (ICC 2020) reference data.
-    """
+class Incoterm(Base):
+    """Incoterm reference data entity (Incoterms 2020)."""
+
     __tablename__ = "md_incoterms"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(3), unique=True, nullable=False, index=True)
-    version: Mapped[int] = mapped_column(Integer, default=2020, nullable=False)
-    name_en: Mapped[str] = mapped_column(String(100), nullable=False)
-    name_fa: Mapped[str] = mapped_column(String(100), nullable=False)
-    transport_category: Mapped[TransportModeCategory] = mapped_column(
-        SQLEnum(TransportModeCategory), nullable=False
-    )
-    risk_transfer_point_en: Mapped[str] = mapped_column(String(255), nullable=False)
-    risk_transfer_point_fa: Mapped[str] = mapped_column(String(255), nullable=False)
-    cost_transfer_point_en: Mapped[str] = mapped_column(String(255), nullable=False)
-    cost_transfer_point_fa: Mapped[str] = mapped_column(String(255), nullable=False)
+    version: Mapped[str] = mapped_column(String(4), default="2020", nullable=False)
+
+    name_en: Mapped[str] = mapped_column(String(128), nullable=False)
+    name_fa: Mapped[str] = mapped_column(String(128), nullable=False)
+
+    transport_category: Mapped[str] = mapped_column(String(32), nullable=False)
+    risk_transfer_point_en: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    cost_transfer_point_en: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
-
-class IncotermSchema(BaseModel):
-    """Pydantic schema for Incoterms serialization."""
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    code: str = Field(..., min_length=3, max_length=3, description="3-letter Incoterm rule code")
-    version: int = 2020
-    name_en: str
-    name_fa: str
-    transport_category: TransportModeCategory
-    risk_transfer_point_en: str
-    risk_transfer_point_fa: str
-    cost_transfer_point_en: str
-    cost_transfer_point_fa: str
-    is_active: bool = True
-    created_at: datetime
+    def __repr__(self) -> str:
+        return f"<Incoterm(code='{self.code}', version='{self.version}')>"

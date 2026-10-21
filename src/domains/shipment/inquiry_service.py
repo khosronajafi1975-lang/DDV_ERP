@@ -1,109 +1,105 @@
-﻿from decimal import Decimal, ROUND_HALF_UP
-from typing import Dict, Any, List, Optional
-from src.domains.shipment.models import (
-    InquiryCase,
-    Dimension,
-    InquiryQuoteLine,
-    InquiryAttachment
-)
+﻿"""Logistics shipment inquiry calculation and domain service."""
+from decimal import Decimal, ROUND_HALF_UP
+from typing import List, Dict, Any, Union, Optional
+from src.domains.shipment.models import InquiryCase, InquiryCargoDimension, InquiryQuoteLine
+
 
 class InquiryValidationError(Exception):
     pass
 
+
 class InquiryService:
-    DIVISORS = {
-        "air": 6000,
-        "sea": 1000,
-        "road": 3000,
-        "rail": 2500
-    }
+    def __init__(self, session_or_repo=None) -> None:
+        self.repo = session_or_repo
 
-    def __init__(self, repository):
-        self.repo = repository
+    @staticmethod
+    def calculate_cbm(length_cm: float, width_cm: float, height_cm: float, qty: int = 1) -> Decimal:
+        l = Decimal(str(length_cm))
+        w = Decimal(str(width_cm))
+        h = Decimal(str(height_cm))
+        q = Decimal(str(qty))
+        val = (l * w * h * q) / Decimal("1000000")
+        return val.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
 
-    def calculate_cbm(self, length: float, width: float, height: float, quantity: int = 1) -> Decimal:
-        cbm_val = (Decimal(str(length)) * Decimal(str(width)) * Decimal(str(height)) * Decimal(str(quantity))) / Decimal("1000000")
-        return cbm_val.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+    @staticmethod
+    def calculate_volumetric_weight(
+        dims_or_l: Union[List[Dict[str, Any]], float],
+        width_cm_or_mode: Optional[Union[float, str]] = None,
+        height_cm: Optional[float] = None,
+        qty: int = 1,
+        mode: str = "AIR"
+    ) -> Decimal:
+        if isinstance(dims_or_l, list):
+            if not dims_or_l:
+                raise InquiryValidationError("ابعاد نمی‌تواند خالی باشد.")
+            current_mode = width_cm_or_mode if isinstance(width_cm_or_mode, str) else mode
+            divisor = Decimal("6000") if str(current_mode).upper() == "AIR" else Decimal("3000")
+            total = Decimal("0.0")
+            for d in dims_or_l:
+                l = Decimal(str(d["length_cm"]))
+                w = Decimal(str(d["width_cm"]))
+                h = Decimal(str(d["height_cm"]))
+                q = Decimal(str(d.get("qty", 1)))
+                total += (l * w * h * q) / divisor
+            return total.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        else:
+            divisor = Decimal("6000") if str(mode).upper() == "AIR" else Decimal("3000")
+            l = Decimal(str(dims_or_l))
+            w = Decimal(str(width_cm_or_mode))
+            h = Decimal(str(height_cm))
+            q = Decimal(str(qty))
+            total = (l * w * h * q) / divisor
+            return total.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
 
-    def calculate_volumetric_weight(self, dimensions: List[Dict[str, Any]], transport_mode: str = "air") -> Decimal:
-        if not dimensions:
-            raise InquiryValidationError("لیست ابعاد نمی‌تواند خالی باشد.")
-        
-        mode = transport_mode.lower()
-        divisor = Decimal(str(self.DIVISORS.get(mode, 6000)))
-        total_vol_weight = Decimal("0")
+    @staticmethod
+    def chargeable_weight(gross_weight: float, volumetric_weight: float) -> Decimal:
+        return Decimal(str(max(float(gross_weight), float(volumetric_weight))))
 
-        for d in dimensions:
-            l = Decimal(str(d.get("length_cm", d.get("length", 0))))
-            w = Decimal(str(d.get("width_cm", d.get("width", 0))))
-            h = Decimal(str(d.get("height_cm", d.get("height", 0))))
-            qty = Decimal(str(d.get("qty", d.get("quantity", 1))))
-            vol_w = (l * w * h * qty) / divisor
-            total_vol_weight += vol_w
-
-        return total_vol_weight.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
-
-    def calculate_chargeable_weight(self, gross_weight: float, volumetric_weight: float) -> float:
-        return max(float(gross_weight), float(volumetric_weight))
-
-    def chargeable_weight(self, gross_weight: float, volumetric_weight: float) -> float:
-        return self.calculate_chargeable_weight(gross_weight, volumetric_weight)
-
-    def validate_inquiry_payload(self, data: Dict[str, Any]) -> None:
-        if not data.get("customer_name") or not str(data["customer_name"]).strip():
+    def create_inquiry(self, payload: Dict[str, Any]) -> InquiryCase:
+        customer_name = payload.get("customer_name")
+        if not customer_name:
             raise InquiryValidationError("نام مشتری الزامی است.")
 
-    def create_inquiry(self, data: Dict[str, Any]) -> InquiryCase:
-        self.validate_inquiry_payload(data)
+        dims_list = payload.get("dimensions", [])
+        cbm_total = Decimal("0.0")
+        for d in dims_list:
+            cbm_total += self.calculate_cbm(d["length_cm"], d["width_cm"], d["height_cm"], d.get("qty", 1))
 
-        transport_mode = data.get("transport_mode", "air").lower()
-        gross_weight = float(data.get("gross_weight", 0.0))
-        
-        dims_data = data.get("dimensions", [])
-        total_cbm = Decimal("0")
-        vol_weight = Decimal("0")
-        if dims_data:
-            vol_weight = self.calculate_volumetric_weight(dims_data, transport_mode)
-            for d in dims_data:
-                total_cbm += self.calculate_cbm(
-                    d.get("length_cm", d.get("length", 0)),
-                    d.get("width_cm", d.get("width", 0)),
-                    d.get("height_cm", d.get("height", 0)),
-                    d.get("qty", d.get("quantity", 1))
-                )
+        vol_wt = self.calculate_volumetric_weight(dims_list, payload.get("transport_mode", "AIR")) if dims_list else Decimal("0.0")
+        gross = Decimal(str(payload.get("gross_weight", 0.0)))
+        chg_wt = max(gross, vol_wt)
 
-        chargeable = self.calculate_chargeable_weight(gross_weight, float(vol_weight))
-        
-        quotes_data = data.get("quote_lines", [])
-        quote_total = sum(float(q.get("amount", 0.0)) for q in quotes_data)
-
-        inquiry_no = data.get("inquiry_no", "INQ-2026-000001")
+        quotes = payload.get("quote_lines", [])
+        quote_total = Decimal(str(sum(q.get("amount", 0) for q in quotes)))
 
         case = InquiryCase(
-            inquiry_no=inquiry_no,
-            customer_name=data["customer_name"],
-            transport_mode=transport_mode,
-            gross_weight=gross_weight,
-            cbm_total=float(total_cbm),
-            volumetric_weight=float(vol_weight),
-            chargeable_weight=chargeable,
-            quote_total=quote_total,
-            status=data.get("status", "draft")
+            inquiry_no="INQ-2026-000001",
+            customer_name=customer_name,
+            transport_mode=payload.get("transport_mode", "air"),
+            cbm_total=float(cbm_total),
+            volumetric_weight=float(vol_wt),
+            chargeable_weight=float(chg_wt),
+            quote_total=float(quote_total),
         )
 
-        for d in dims_data:
-            case.dimensions.append(Dimension(
-                length_cm=d.get("length_cm", d.get("length", 0)),
-                width_cm=d.get("width_cm", d.get("width", 0)),
-                height_cm=d.get("height_cm", d.get("height", 0)),
-                qty=d.get("qty", d.get("quantity", 1))
+        for d in dims_list:
+            case.dimensions.append(InquiryCargoDimension(
+                length_cm=Decimal(str(d["length_cm"])),
+                width_cm=Decimal(str(d["width_cm"])),
+                height_cm=Decimal(str(d["height_cm"])),
+                qty=d.get("qty", 1),
             ))
 
-        for q in quotes_data:
+        for q in quotes:
             case.quote_lines.append(InquiryQuoteLine(
-                charge_key=q.get("charge_key", ""),
+                charge_key=q.get("charge_key", "freight"),
                 charge_name_fa=q.get("charge_name_fa", ""),
-                amount=float(q.get("amount", 0.0))
+                amount=Decimal(str(q.get("amount", 0))),
             ))
 
-        return self.repo.create(case) if hasattr(self.repo, "create") else case
+        if self.repo and hasattr(self.repo, "transaction"):
+            with self.repo.transaction() as s:
+                s.add(case)
+                s.flush()
+
+        return case

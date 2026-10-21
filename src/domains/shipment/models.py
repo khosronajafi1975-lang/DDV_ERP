@@ -1,128 +1,116 @@
-﻿from datetime import datetime, timezone
-from enum import Enum
-from typing import List, Optional
+﻿# src/domains/shipment/models.py
+"""
+Legacy Domain Shipment Models - Compatibility Layer
+Configured with extend_existing=True to prevent duplicate metadata registration
+conflicts with src.modules.dg01_shipment_management.models.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Optional
+
 from sqlalchemy import (
-    Column, Integer, String, Float, Boolean, DateTime,
-    ForeignKey, Text, Enum as SQLEnum
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
 )
 from sqlalchemy.orm import relationship
+
 from src.infrastructure.database.base import Base
 
-def utc_now():
-    return datetime.now(timezone.utc)
-
-class Priority(str, Enum):
-    LOW = "low"
-    NORMAL = "normal"
-    MEDIUM = "medium"
-    HIGH = "high"
-    URGENT = "urgent"
-
-class TransportMode(str, Enum):
-    AIR = "air"
-    SEA = "sea"
-    ROAD = "road"
-    RAIL = "rail"
-
-class Incoterms(str, Enum):
-    EXW = "EXW"
-    FCA = "FCA"
-    CPT = "CPT"
-    CIP = "CIP"
-    DAP = "DAP"
-    DPU = "DPU"
-    DDP = "DDP"
-    FAS = "FAS"
-    FOB = "FOB"
-    CFR = "CFR"
-    CIF = "CIF"
 
 class InquiryCase(Base):
     __tablename__ = "inquiry_cases"
+    __table_args__ = {"extend_existing": True}
 
-    id = Column(Integer, primary_key=True, index=True)
-    inquiry_no = Column(String(50), unique=True, nullable=False, index=True)
-    customer_name = Column(String(255), nullable=False)
-    status = Column(String(50), default="draft")
-    priority = Column(String(50), default="normal")
-    transport_mode = Column(String(50), default="air")
-    incoterm = Column(String(20), nullable=True)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    inquiry_number = Column(String(50), unique=True, nullable=False, index=True)
+    customer_id = Column(Integer, nullable=True, index=True)
+    customer_name = Column(String(200), nullable=True)
+    status = Column(String(50), default="DRAFT", nullable=False, index=True)
+    transport_mode = Column(String(50), nullable=True)
+    cargo_type = Column(String(100), nullable=True)
     origin_country = Column(String(100), nullable=True)
     origin_city = Column(String(100), nullable=True)
     destination_country = Column(String(100), nullable=True)
     destination_city = Column(String(100), nullable=True)
-    gross_weight = Column(Float, default=0.0)
-    cbm_total = Column(Float, default=0.0)
-    volumetric_weight = Column(Float, default=0.0)
-    chargeable_weight = Column(Float, default=0.0)
-    quote_total = Column(Float, default=0.0)
-    created_at = Column(DateTime, default=utc_now)
+    incoterm = Column(String(10), nullable=True)
+    total_weight_kg = Column(Float, default=0.0)
+    total_volume_cbm = Column(Float, default=0.0)
+    target_price = Column(Numeric(18, 2), nullable=True)
+    currency = Column(String(10), default="USD")
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
-    dimensions = relationship("Dimension", back_populates="inquiry", cascade="all, delete-orphan")
-    quote_lines = relationship("InquiryQuoteLine", back_populates="inquiry", cascade="all, delete-orphan")
-    attachments = relationship("InquiryAttachment", back_populates="inquiry", cascade="all, delete-orphan")
+    cargo_dimensions = relationship(
+        "InquiryCargoDimension",
+        back_populates="inquiry_case",
+        cascade="all, delete-orphan",
+    )
+    quote_lines = relationship(
+        "InquiryQuoteLine",
+        back_populates="inquiry_case",
+        cascade="all, delete-orphan",
+    )
+    attachments = relationship(
+        "InquiryAttachment",
+        back_populates="inquiry_case",
+        cascade="all, delete-orphan",
+    )
 
-    def __init__(self, **kwargs):
-        if "inquiry_number" in kwargs and "inquiry_no" not in kwargs:
-            kwargs["inquiry_no"] = kwargs.pop("inquiry_number")
-        super().__init__(**kwargs)
 
-class Dimension(Base):
+class InquiryCargoDimension(Base):
     __tablename__ = "inquiry_cargo_dimensions"
+    __table_args__ = {"extend_existing": True}
 
-    id = Column(Integer, primary_key=True, index=True)
-    inquiry_id = Column(Integer, ForeignKey("inquiry_cases.id", ondelete="CASCADE"), nullable=True)
-    length_cm = Column(Float, nullable=False, default=0.0)
-    width_cm = Column(Float, nullable=False, default=0.0)
-    height_cm = Column(Float, nullable=False, default=0.0)
-    qty = Column(Integer, nullable=False, default=1)
-    weight_kg = Column(Float, nullable=True, default=0.0)
-    cbm = Column(Float, nullable=True, default=0.0)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    inquiry_case_id = Column(Integer, ForeignKey("inquiry_cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    package_type = Column(String(50), nullable=True)
+    quantity = Column(Integer, default=1, nullable=False)
+    length_cm = Column(Float, default=0.0)
+    width_cm = Column(Float, default=0.0)
+    height_cm = Column(Float, default=0.0)
+    gross_weight_kg = Column(Float, default=0.0)
+    is_stackable = Column(Boolean, default=False)
 
-    inquiry = relationship("InquiryCase", back_populates="dimensions")
+    inquiry_case = relationship("InquiryCase", back_populates="cargo_dimensions")
 
-    def __init__(self, **kwargs):
-        if "case_id" in kwargs:
-            kwargs["inquiry_id"] = kwargs.pop("case_id")
-        if "quantity" in kwargs and "qty" not in kwargs:
-            kwargs["qty"] = kwargs.pop("quantity")
-        super().__init__(**kwargs)
-
-InquiryCargoDimension = Dimension
-CargoItem = Dimension
 
 class InquiryQuoteLine(Base):
     __tablename__ = "inquiry_quote_lines"
+    __table_args__ = {"extend_existing": True}
 
-    id = Column(Integer, primary_key=True, index=True)
-    inquiry_id = Column(Integer, ForeignKey("inquiry_cases.id", ondelete="CASCADE"), nullable=True)
-    charge_key = Column(String(100), nullable=False)
-    charge_name_fa = Column(String(255), nullable=True)
-    amount = Column(Float, nullable=False, default=0.0)
-    currency = Column(String(10), default="USD")
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    inquiry_case_id = Column(Integer, ForeignKey("inquiry_cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    service_type = Column(String(100), nullable=False)
+    currency = Column(String(10), default="USD", nullable=False)
+    buy_rate = Column(Numeric(18, 2), default=0.0)
+    sell_rate = Column(Numeric(18, 2), default=0.0)
+    carrier_agent = Column(String(200), nullable=True)
+    validity_date = Column(DateTime, nullable=True)
+    remarks = Column(Text, nullable=True)
 
-    inquiry = relationship("InquiryCase", back_populates="quote_lines")
+    inquiry_case = relationship("InquiryCase", back_populates="quote_lines")
 
-    def __init__(self, **kwargs):
-        if "case_id" in kwargs:
-            kwargs["inquiry_id"] = kwargs.pop("case_id")
-        super().__init__(**kwargs)
 
 class InquiryAttachment(Base):
     __tablename__ = "inquiry_attachments"
+    __table_args__ = {"extend_existing": True}
 
-    id = Column(Integer, primary_key=True, index=True)
-    inquiry_id = Column(Integer, ForeignKey("inquiry_cases.id", ondelete="CASCADE"), nullable=True)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    inquiry_case_id = Column(Integer, ForeignKey("inquiry_cases.id", ondelete="CASCADE"), nullable=False, index=True)
     file_name = Column(String(255), nullable=False)
-    file_path = Column(String(500), nullable=True)
-    file_size = Column(Integer, nullable=True, default=0)
-    uploaded_at = Column(DateTime, default=utc_now)
+    file_path = Column(String(500), nullable=False)
+    file_type = Column(String(50), nullable=True)
+    file_size_kb = Column(Integer, default=0)
+    uploaded_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    inquiry = relationship("InquiryCase", back_populates="attachments")
-
-    def __init__(self, **kwargs):
-        if "case_id" in kwargs:
-            kwargs["inquiry_id"] = kwargs.pop("case_id")
-        if "file_size_bytes" in kwargs and "file_size" not in kwargs:
-            kwargs["file_size"] = kwargs.pop("file_size_bytes")
-        super().__init__(**kwargs)
+    inquiry_case = relationship("InquiryCase", back_populates="attachments")

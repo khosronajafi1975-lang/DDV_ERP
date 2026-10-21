@@ -1,20 +1,19 @@
-﻿# -*- coding: utf-8 -*-
 """
-DDV_ERP - Canonical Navigation Shell & Modular Dynamic Router
-Location: src/presentation/navigation_shell.py
-Full Production Implementation. Connects Sidebar DG01-DG21 directly to module views.
+???? ?????? ? ????? ???? ?????? D.D.Vala ERP
+????? ?? ???????????? ??????? ???? ?????? (v1.0.0-PROD-CANONICAL)
+???????? ???? ?? ?? ???? ??????? DG01 ?? DG21? ?????????? ??? ? ?????? ???????.
 """
 
 from __future__ import annotations
 
 import importlib
+import inspect
 import logging
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import Optional
 
-from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QFont, QColor
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -25,133 +24,189 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.presentation.widgets.placeholder_page import PlaceholderPage
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from src.infrastructure.database.lifecycle import DatabaseManager
+    from src.infrastructure.database import DatabaseManager
 
-logger = logging.getLogger("DDV_ERP.Presentation.NavigationShell")
+logger = logging.getLogger("DDV_ERP.NavigationShell")
 
-# رجیستری متمرکز نگاشت سایدبار به کلاس‌ها و پکیج‌های ماژولار
-MODULE_REGISTRY: Dict[str, Dict[str, str]] = {
+MODULE_REGISTRY: dict[str, dict[str, str]] = {
     "DG01": {
-        "title": "مدیریت پرونده‌ها و استعلام حمل",
-        "module": "src.modules.dg01_shipment_management.main_view",
-        "class": "ShippingInquiryView",
+        "title": "?????? ??????? ? ?????? ???",
+        "module": "src.modules.dg01_shipment.views",
+        "class": "ShipmentManagementView",
     },
     "DG02": {
-        "title": "مدیریت ارتباط با مشتریان (CRM)",
-        "module": "src.modules.dg02_customer_management.main_view",
-        "class": "CustomerView",
+        "title": "?????? ??????? ? ?????",
+        "module": "src.modules.dg02_customer_management.presentation.views.dg02_dashboard_view",
+        "class": "DG02CustomerManagementView",
     },
     "DG03": {
-        "title": "مدیریت شرکا و نمایندگان",
-        "module": "src.modules.dg03_partner_management.main_view",
-        "class": "PartnerManagementView",
+        "title": "?????? ???? ? ?????????",
+        "module": "src.modules.dg03_partners_agents.presentation.views.dg03_dashboard_view",
+        "class": "DG03PartnersAgentsView",
     },
     "DG04": {
-        "title": "مدیریت کالا و انبارداری",
-        "module": "src.modules.dg04_cargo_management.main_view",
-        "class": "GoodsView",
+        "title": "?????? ??? ? ?????????",
+        "module": "src.modules.dg04_transport_logistics.presentation.views.dg04_dashboard_view",
+        "class": "DG04TransportLogisticsView",
     },
     "DG05": {
-        "title": "مدیریت ناوگان حمل‌ونقل",
-        "module": "src.modules.dg05_fleet_management.main_view",
-        "class": "FleetView",
+        "title": "?????? ??? ? ????",
+        "module": "src.modules.dg05_cargo_goods.presentation.views.dg05_dashboard_view",
+        "class": "DG05CargoGoodsView",
     },
     "DG06": {
-        "title": "مدیریت رانندگان",
-        "module": "src.modules.dg06_driver_management.main_view",
-        "class": "DriverView",
+        "title": "?????? ?????? ? ???????",
+        "module": "src.modules.dg06_fleet_management.presentation.views.dg06_dashboard_view",
+        "class": "DG06FleetManagementView",
     },
     "DG07": {
-        "title": "مدیریت گمرک و ترخیص",
-        "module": "src.modules.dg07_customs_management.main_view",
-        "class": "CustomsView",
+        "title": "?????? ????????",
+        "module": "src.modules.dg07_driver_management.presentation.views.dg07_dashboard_view",
+        "class": "DG07DriverManagementView",
     },
     "DG08": {
-        "title": "مدیریت اسناد و مدارک",
-        "module": "src.modules.dg08_document_management.main_view",
-        "class": "DocsView",
+        "title": "????? ? ???? ?????",
+        "module": "src.modules.dg08_customs_clearance.presentation.views.dg08_dashboard_view",
+        "class": "DG08CustomsClearanceView",
     },
     "DG09": {
-        "title": "مدیریت مالی و حسابداری",
-        "module": "src.modules.dg09_accounting.main_view",
-        "class": "FinanceAccountingView",
+        "title": "????? ? ??????? ??????????",
+        "module": "src.modules.dg09_documents_correspondence.presentation.views.dg09_dashboard_view",
+        "class": "DG09DocumentsCorrespondenceView",
     },
     "DG10": {
-        "title": "مدیریت خزانه‌داری و صرافی",
-        "module": "src.modules.dg10_treasury.main_view",
-        "class": "TreasuryView",
+        "title": "???????? ???? ? ????? ??",
+        "module": "src.modules.dg10_financial_accounting.presentation.views.dg10_dashboard_view",
+        "class": "DG10FinancialAccountingView",
     },
     "DG11": {
-        "title": "مدیریت فروش و بازاریابی",
-        "module": "src.modules.dg11_sales.main_view",
-        "class": "SalesView",
+        "title": "?????????? ? ???????",
+        "module": "src.modules.dg11_treasury_management.presentation.views.dg11_dashboard_view",
+        "class": "DG11TreasuryView",
     },
     "DG12": {
-        "title": "مدیریت انبارداری مرکزی",
-        "module": "src.modules.dg12_warehouse.main_view",
-        "class": "WarehouseView",
+        "title": "???? ? ????",
+        "module": "src.modules.dg12_bank_and_currency.presentation.views.dg12_dashboard_view",
+        "class": "DG12BankCurrencyView",
     },
     "DG13": {
-        "title": "مدیریت منابع انسانی و دستمزد",
-        "module": "src.modules.dg13_hr.main_view",
-        "class": "HrView",
+        "title": "???????? ? ???????? ????",
+        "module": "src.modules.dg13_reports_management.presentation.views.dg13_dashboard_view",
+        "class": "DG13ReportsView",
     },
     "DG14": {
-        "title": "مدیریت حقوقی و قراردادها",
-        "module": "src.modules.dg14_legal.main_view",
-        "class": "LegalView",
+        "title": "??? ????? ? ????? ????",
+        "module": "src.modules.dg14_bi_management.presentation.views.dg14_dashboard_view",
+        "class": "DG14BIView",
     },
     "DG15": {
-        "title": "مدیریت تدارکات و خرید",
-        "module": "src.modules.dg15_procurement.main_view",
-        "class": "ProcurementView",
+        "title": "?????? ? ?????? ???????",
+        "module": "src.modules.dg15_tracking_management.presentation.views.dg15_dashboard_view",
+        "class": "DG15DashboardView",
     },
     "DG16": {
-        "title": "هوش تجاری و گزارشات تحلیلی",
-        "module": "src.modules.dg16_business_intelligence.main_view",
-        "class": "BiView",
+        "title": "??????? ? ???????",
+        "module": "src.modules.dg16_notifications_tasks.presentation.views.dg16_dashboard_view",
+        "class": "DG16NotificationsTasksDashboardView",
     },
     "DG17": {
-        "title": "مدیریت فرآیندها و گردش کار (BPM)",
-        "module": "src.modules.dg17_workflow.main_view",
-        "class": "WorkflowView",
+        "title": "?????? ???? ? ???????",
+        "module": "src.modules.dg17_search_management.presentation.views.dg17_dashboard_view",
+        "class": "DG17SearchManagementDashboardView",
     },
     "DG18": {
-        "title": "تنظیمات پایه و پیکربندی سامانه",
-        "module": "src.modules.dg18_system_configuration.main_view",
-        "class": "SystemSettingsView",
+        "title": "?????? ?????? ? ???????",
+        "module": "src.modules.dg18_access_management.presentation.views.dg18_dashboard_view",
+        "class": "DG18AccessManagementDashboardView",
     },
     "DG19": {
-        "title": "مدیریت دسترسی و امنیت سیستم",
-        "module": "src.modules.dg19_security.main_view",
-        "class": "AccessManagementView",
+        "title": "??????? ? ???????? ?????",
+        "module": "src.modules.dg19_system_settings.presentation.views.dg19_dashboard_view",
+        "class": "DG19SystemSettingsDashboardView",
     },
     "DG20": {
-        "title": "ارتباطات و وب‌سرویس‌های خارجی",
-        "module": "src.modules.dg20_integrations.main_view",
-        "class": "IntegrationsView",
+        "title": "????? ????????? ? ???????????",
+        "module": "src.modules.dg20_foreign_relations.presentation.views.dg20_dashboard_view",
+        "class": "DG20ForeignRelationsDashboardView",
     },
     "DG21": {
-        "title": "داشبورد مدیریتی کلان",
-        "module": "src.modules.dg21_executive_dashboard.main_view",
-        "class": "MainDashboardView",
+        "title": "??????? ?????? ???? ? ????????",
+        "module": "src.modules.dg21_management_dashboard.presentation.views.dg21_dashboard_view",
+        "class": "DashboardManagementView",
     },
 }
 
 
+def instantiate_view(
+    cls: type,
+    db_manager: Optional[DatabaseManager] = None,
+    parent: Optional[QWidget] = None,
+) -> Optional[QWidget]:
+    """?????????? ???? ????? ?? ???? ?????????? ?????? ? ????? ??????? ???? ??? ?????"""
+    try:
+        sig = inspect.signature(cls.__init__)
+        params = sig.parameters
+        kwargs: dict[str, object] = {}
+
+        if "parent" in params:
+            kwargs["parent"] = parent
+        if "db_manager" in params:
+            kwargs["db_manager"] = db_manager
+        elif "db" in params:
+            kwargs["db"] = db_manager
+
+        return cls(**kwargs)
+    except Exception as e:
+        logger.error(f"??? ?? ????? ??? {cls.__name__}: {e}")
+        try:
+            return cls(parent)
+        except Exception:
+            try:
+                return cls()
+            except Exception as final_e:
+                logger.critical(f"???? ???? ?? ?????????? {cls.__name__}: {final_e}")
+                return None
+
+
+class PlaceholderPage(QWidget):
+    """???? ?????? ??? ? ???? ?? ????? ??? ????? ?????? ???????? ???"""
+
+    def __init__(
+        self,
+        module_name: str,
+        description: str = "?? ??? ????? ?? ??????????? ? ????????? ?????...",
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        layout = QVBoxLayout(self)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        title = QLabel(module_name, self)
+        title.setFont(QFont("Segoe UI", 16, QFont.Weight.Bold))
+        title.setStyleSheet("color: #F8FAFC;")
+
+        desc = QLabel(description, self)
+        desc.setFont(QFont("Segoe UI", 11))
+        desc.setStyleSheet("color: #94A3B8; margin-top: 8px;")
+
+        layout.addWidget(title)
+        layout.addWidget(desc)
+
+
 class DashboardShell(QWidget):
     """
-    پوسته اصلی سیستم D.D.Vala ERP شامل نوار ابزار بالا، سایدبار راست‌چین استاندارد و رجیستری ماژول‌ها
+    ????? ???? ????? D.D.Vala ERP ???? ???? ????? ????? ??????? ???????? ????????? ? ??????? ????????.
     """
 
-    def __init__(self, db_manager: DatabaseManager, parent: QWidget | None = None) -> None:
+    def __init__(self, db_manager: Optional[DatabaseManager] = None, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.db_manager = db_manager
-        self._nav_buttons: Dict[str, QPushButton] = {}
-        self._views_cache: Dict[str, QWidget] = {}
+        self._nav_buttons: dict[str, QPushButton] = {}
+        self._views_cache: dict[str, QWidget] = {}
 
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._setup_ui()
@@ -162,84 +217,66 @@ class DashboardShell(QWidget):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        # نوار بالایی سیستم (Header)
+        # ???? ?????? ????? (Header)
         self.header = self._build_top_header()
         root_layout.addWidget(self.header)
 
-        # بدنه اصلی (سایدبار سمت راست + محیط کاربری سمت چپ)
-        body = QWidget()
+        # ???? ???? (??????? ??? ???? + ???? ?????? ??? ??)
+        body = QWidget(self)
         body.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         body_layout = QHBoxLayout(body)
         body_layout.setContentsMargins(0, 0, 0, 0)
         body_layout.setSpacing(0)
 
-        self._stack = QStackedWidget()
-        self._stack.setStyleSheet("background-color: #F8FAFC;")
+        self._stack = QStackedWidget(body)
+        self._stack.setStyleSheet("background-color: #0B132B;")
         self._stack.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
 
         sidebar = self._build_sidebar()
 
-        # چیدمان بر اساس جهت راست به چپ: سایدبار در راست، محتوا در چپ
+        # ?????? ?? ???? ??? ???? ?? ??: ??????? ?? ????? ????? ?? ??
         body_layout.addWidget(sidebar)
         body_layout.addWidget(self._stack, stretch=1)
 
         root_layout.addWidget(body, stretch=1)
 
     def _build_top_header(self) -> QWidget:
-        header = QFrame()
-        header.setFixedHeight(64)
+        header = QFrame(self)
+        header.setFixedHeight(56)
         header.setStyleSheet(
             """
             QFrame {
-                background-color: #FFFFFF;
-                border-bottom: 1px solid #E2E8F0;
+                background-color: #0E1A38;
+                border-bottom: 1px solid #1E293B;
             }
-        """
+            """
         )
 
         layout = QHBoxLayout(header)
-        layout.setContentsMargins(20, 0, 20, 0)
+        layout.setContentsMargins(16, 0, 16, 0)
         layout.setSpacing(12)
+        layout.setDirection(QHBoxLayout.Direction.RightToLeft)
 
-        # بخش راست: عنوان نرم‌افزار و دکمه منو
+        # ??? ????: ????? ?????????
         right_box = QHBoxLayout()
-        right_box.setSpacing(12)
+        right_box.setSpacing(10)
 
-        toggle_btn = QPushButton("☰")
-        toggle_btn.setFixedSize(36, 36)
-        toggle_btn.setCursor(Qt.PointingHandCursor)
-        toggle_btn.setStyleSheet(
-            """
-            QPushButton {
-                background: transparent;
-                border: 1px solid #E2E8F0;
-                border-radius: 6px;
-                font-size: 16px;
-                color: #475569;
-            }
-            QPushButton:hover {
-                background: #F1F5F9;
-            }
-        """
-        )
+        title_lbl = QLabel("?????? ?????? ??????? ? ?????? ????????? | D.D.Vala ERP", header)
+        title_lbl.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
+        title_lbl.setStyleSheet("color: #FFFFFF; border: none;")
 
-        title_lbl = QLabel("سامانه مدیریت سازمانی و لجستیک بین‌الملل | D.D.Vala ERP")
-        title_lbl.setFont(QFont("Segoe UI", 11, QFont.Bold))
-        title_lbl.setStyleSheet("color: #0F172A; border: none;")
-
-        right_box.addWidget(toggle_btn)
         right_box.addWidget(title_lbl)
 
-        # بخش چپ: وضعیت کاربر و آنلاین بودن
+        # ??? ??: ????? ????? ? ?????? ????
         left_box = QHBoxLayout()
-        left_box.setSpacing(16)
+        left_box.setSpacing(14)
 
-        user_lbl = QLabel("مدیر سیستم (ادمین ارشد)")
-        user_lbl.setFont(QFont("Segoe UI", 10))
-        user_lbl.setStyleSheet("color: #334155; border: none;")
+        user_lbl = QLabel("???? ????? (????? ????)", header)
+        user_lbl.setFont(QFont("Segoe UI", 9))
+        user_lbl.setStyleSheet("color: #94A3B8; border: none;")
 
-        status_badge = QLabel("● آنلاین")
-        status_badge.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        status_badge = QLabel("? ????", header)
+        status_badge.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
         status_badge.setStyleSheet("color: #10B981; border: none;")
 
         left_box.addWidget(status_badge)
@@ -252,74 +289,101 @@ class DashboardShell(QWidget):
         return header
 
     def _build_sidebar(self) -> QWidget:
-        sidebar = QFrame()
+        sidebar = QFrame(self)
         sidebar.setFixedWidth(270)
         sidebar.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         sidebar.setStyleSheet(
             """
             QFrame {
-                background-color: #0B2238;
+                background-color: #0F3260;
                 border-left: 1px solid #1E3A5F;
             }
-        """
+            """
         )
 
         layout = QVBoxLayout(sidebar)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        # سربرگ و لوگوی سایدبار
-        brand_frame = QFrame()
-        brand_frame.setFixedHeight(75)
-        brand_frame.setStyleSheet("background-color: #081B2D; border-bottom: 1px solid #1E3A5F;")
+        # ????? ? ????? ???????
+        brand_frame = QFrame(sidebar)
+        brand_frame.setFixedHeight(68)
+        brand_frame.setStyleSheet("background-color: #0A2342; border-bottom: 1px solid #1E3A5F;")
         brand_layout = QVBoxLayout(brand_frame)
-        brand_layout.setAlignment(Qt.AlignCenter)
+        brand_layout.setContentsMargins(14, 8, 14, 8)
+        brand_layout.setSpacing(2)
 
-        brand_title = QLabel("D.D.Vala ERP")
-        brand_title.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        brand_title = QLabel("D.D.Vala ERP", brand_frame)
+        brand_title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         brand_title.setStyleSheet("color: #FFFFFF; border: none;")
+        brand_title.setAlignment(Qt.AlignmentFlag.AlignRight)
 
-        brand_sub = QLabel("حمل و نقل بین‌المللی")
+        brand_sub = QLabel("??? ? ??? ?????????? ????????? ????", brand_frame)
         brand_sub.setFont(QFont("Segoe UI", 8))
-        brand_sub.setStyleSheet("color: #94A3B8; border: none;")
+        brand_sub.setStyleSheet("color: #93C5FD; border: none;")
+        brand_sub.setAlignment(Qt.AlignmentFlag.AlignRight)
 
-        brand_layout.addWidget(brand_title, alignment=Qt.AlignCenter)
-        brand_layout.addWidget(brand_sub, alignment=Qt.AlignCenter)
+        brand_layout.addWidget(brand_title)
+        brand_layout.addWidget(brand_sub)
         layout.addWidget(brand_frame)
 
-        # اسکرول لیست ماژول‌ها
-        scroll = QScrollArea()
+        # ?????? ???? ???????? ?? ??? ????????? ?????????? ?? ?????
+        scroll = QScrollArea(sidebar)
         scroll.setWidgetResizable(True)
         scroll.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        scroll.setStyleSheet("background: transparent; border: none;")
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setStyleSheet(
+            """
+            QScrollArea {
+                background: transparent;
+                border: none;
+            }
+            QScrollBar:vertical {
+                border: none;
+                background-color: #0A2342;
+                width: 12px;
+                margin: 0px;
+            }
+            QScrollBar::handle:vertical {
+                background-color: #1E40AF;
+                min-height: 25px;
+                border-radius: 6px;
+            }
+            QScrollBar::handle:vertical:hover {
+                background-color: #3B82F6;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                height: 0px;
+            }
+            """
+        )
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         menu_container = QWidget()
         menu_container.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         menu_container.setStyleSheet("background: transparent;")
         menu_layout = QVBoxLayout(menu_container)
-        menu_layout.setContentsMargins(8, 12, 8, 12)
-        menu_layout.setSpacing(4)
+        menu_layout.setContentsMargins(6, 8, 6, 8)
+        menu_layout.setSpacing(2)
 
-        # ۱. دکمه داشبورد مدیریت
-        btn_dash = self._create_nav_button("dashboard", "📊", "داشبورد مدیریت")
+        # ?. ???? ??????? ?????? ????
+        btn_dash = self._create_nav_button("dashboard", "??", "??????? ?????? ???????")
         menu_layout.addWidget(btn_dash)
 
-        # ۲. ایجاد دکمه‌های مرتب‌شده DG01 تا DG21 با تراز راست‌به‌چپ
+        # ?. ????? ???????? ???????? DG01 ?? DG21
         for dg_code, info in MODULE_REGISTRY.items():
-            btn = self._create_nav_button(dg_code, "📁", f"{dg_code} - {info['title']}")
+            btn = self._create_nav_button(dg_code, "??", f"{dg_code} - {info['title']}")
             menu_layout.addWidget(btn)
 
         menu_layout.addStretch()
         scroll.setWidget(menu_container)
-        layout.addWidget(scroll)
+        layout.addWidget(scroll, stretch=1)
 
         return sidebar
 
     def _create_nav_button(self, route_key: str, icon_symbol: str, label_text: str) -> QPushButton:
         btn = QPushButton(f"  {icon_symbol}   {label_text}")
-        btn.setFixedHeight(40)
-        btn.setCursor(Qt.PointingHandCursor)
+        btn.setFixedHeight(38)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setFont(QFont("Segoe UI", 9))
         btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         btn.setStyleSheet(
@@ -328,21 +392,22 @@ class DashboardShell(QWidget):
                 color: #CBD5E1;
                 background-color: transparent;
                 border: none;
-                border-radius: 6px;
+                border-radius: 4px;
                 text-align: right;
-                padding-right: 14px;
+                padding-right: 12px;
                 padding-left: 8px;
             }
             QPushButton:hover {
-                background-color: #1E3A5F;
+                background-color: #1E293B;
                 color: #FFFFFF;
             }
             QPushButton:checked {
-                background-color: #0284C7;
+                background-color: #1E40AF;
                 color: #FFFFFF;
                 font-weight: bold;
+                border-right: 3px solid #60A5FA;
             }
-        """
+            """
         )
         btn.setCheckable(True)
         btn.setAutoExclusive(True)
@@ -351,7 +416,7 @@ class DashboardShell(QWidget):
         return btn
 
     def navigate(self, route: str) -> None:
-        """هدایت سیستم به ویجت مورد نظر همراه با مدیریت کش و بارگذاری ماژولار"""
+        """????? ????? ?? ???? ???? ??? ????? ?? ?????? ??? ???????? ??????? ? ????? ???? ??????????"""
         if route in self._nav_buttons:
             self._nav_buttons[route].setChecked(True)
 
@@ -364,13 +429,19 @@ class DashboardShell(QWidget):
 
         if route == "dashboard":
             try:
-                from src.modules.dg21_executive_dashboard.main_view import MainDashboardView
-                new_view = MainDashboardView()
+                from src.modules.dg21_management_dashboard.presentation.views.dg21_dashboard_view import (
+                    DashboardManagementView,
+                )
+                new_view = instantiate_view(DashboardManagementView, db_manager=self.db_manager, parent=self._stack)
             except Exception as e:
-                logger.error(f"Failed to load MainDashboardView: {e}")
+                logger.error(f"??? ?? ???????? DashboardManagementView: {e}")
+                new_view = None
+
+            if new_view is None:
                 new_view = PlaceholderPage(
-                    title="داشبورد مدیریتی",
-                    description="خطا در فراخوانی داشبورد کلان.",
+                    module_name="??????? ??????? ???????",
+                    description="?? ??? ?????????? ??????? ???? ??????.",
+                    parent=self._stack,
                 )
         elif route in MODULE_REGISTRY:
             reg = MODULE_REGISTRY[route]
@@ -380,17 +451,18 @@ class DashboardShell(QWidget):
 
             try:
                 mod = importlib.import_module(mod_path)
-                view_cls = getattr(mod, cls_name)
-
-                try:
-                    new_view = view_cls(db_manager=self.db_manager)
-                except TypeError:
-                    new_view = view_cls()
+                view_cls = getattr(mod, cls_name, None)
+                if view_cls is not None:
+                    new_view = instantiate_view(view_cls, db_manager=self.db_manager, parent=self._stack)
             except Exception as ex:
-                logger.warning(f"Could not load module {route} ({mod_path}): {ex}")
+                logger.warning(f"??? ????? ???????? ????? {route} ({mod_path}): {ex}")
+                new_view = None
+
+            if new_view is None:
                 new_view = PlaceholderPage(
-                    title=f"ماژول «{title}»",
-                    description=f"ماژول {route} در دست تکمیل منطق عملیاتی و پایگاه داده است.",
+                    module_name=f"{route} - {title}",
+                    description=f"????? {route} ?? ??? ????? ?? ???????? ??????? ???.",
+                    parent=self._stack,
                 )
 
         if new_view is not None:
@@ -398,3 +470,4 @@ class DashboardShell(QWidget):
             self._views_cache[route] = new_view
             self._stack.addWidget(new_view)
             self._stack.setCurrentWidget(new_view)
+            logger.info(f"?????? ?? {route} ?? ?????? ????? ??.")

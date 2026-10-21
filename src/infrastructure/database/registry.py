@@ -1,119 +1,106 @@
-# D:\DDV_ERP\src\infrastructure\database\registry.py
+# src/infrastructure/database/registry.py
+"""
+DDV_ERP Database Model Registry - Robust Implementation
+Handles dynamic registration of modules with path verification.
+"""
 
+from __future__ import annotations
+
+import importlib
 import logging
+import os
+from typing import List
+
 from src.infrastructure.database.base import Base
 
-# Tier-1 and Core Master Data Modules
-from src.masterdata.base import lookups, units
-from src.masterdata.finance import (
-    accounts,
-    banks,
-    cost_centers,
-    currencies as fin_currencies,
-    payment_methods,
-    tax_codes,
-)
-from src.masterdata.geography import (
-    airports,
-    borders,
-    cities,
-    core_models as geo_core,
-    countries,
-    customs,
-    ports,
-    provinces,
-    rail_terminals,
-    zipcodes,
-    zones,
-)
-from src.masterdata.logistics import (
-    cargo_types,
-    container_types,
-    core_models as log_core,
-    currencies as log_currencies,
-    dangerous_goods,
-    exchange_rates,
-    hs_codes,
-    incoterms,
-    iso_tanks,
-    operation_types,
-    package_types,
-    shipment_types,
-    temperatures,
-    trailer_types,
-    transport_modes,
-    units as log_units,
-    vehicle_types,
-)
-from src.masterdata.numbering import sequences
-from src.masterdata.organization import (
-    companies,
-    company_types,
-    departments,
-    job_titles,
-    languages,
-    permissions,
-    roles,
-)
-from src.masterdata.templates import document_templates
-from src.masterdata.validators import master_validators
+logger = logging.getLogger("DDV_ERP.DatabaseRegistry")
 
-logger = logging.getLogger(__name__)
+# Define all potential modules
+REGISTERED_MODULE_PATHS: List[str] = [
+    "src.masterdata.base.enums",
+    "src.masterdata.base.lookups",
+    "src.masterdata.base.units",
+    "src.masterdata.finance.accounts",
+    "src.masterdata.finance.banks",
+    "src.masterdata.finance.cost_centers",
+    "src.masterdata.finance.currencies",
+    "src.masterdata.finance.payment_methods",
+    "src.masterdata.finance.tax_codes",
+    "src.masterdata.geography.countries",
+    "src.masterdata.geography.provinces",
+    "src.masterdata.geography.cities",
+    "src.masterdata.geography.ports",
+    "src.masterdata.geography.borders",
+    "src.masterdata.geography.airports",
+    "src.masterdata.geography.rail_terminals",
+    "src.masterdata.geography.customs",
+    "src.masterdata.geography.zones",
+    "src.masterdata.geography.zipcodes",
+    "src.masterdata.logistics.cargo_types",
+    "src.masterdata.logistics.container_types",
+    "src.masterdata.logistics.currencies",
+    "src.masterdata.logistics.dangerous_goods",
+    "src.masterdata.logistics.exchange_rates",
+    "src.masterdata.logistics.hs_codes",
+    "src.masterdata.logistics.incoterms",
+    "src.masterdata.logistics.iso_tanks",
+    "src.masterdata.logistics.operation_types",
+    "src.masterdata.logistics.package_types",
+    "src.masterdata.logistics.shipment_types",
+    "src.masterdata.logistics.temperatures",
+    "src.masterdata.logistics.trailer_types",
+    "src.masterdata.logistics.transport_modes",
+    "src.masterdata.logistics.units",
+    "src.masterdata.logistics.vehicle_types",
+    "src.masterdata.organization.companies",
+    "src.masterdata.organization.company_types",
+    "src.masterdata.organization.departments",
+    "src.masterdata.organization.job_titles",
+    "src.masterdata.organization.languages",
+    "src.masterdata.organization.permissions",
+    "src.masterdata.organization.roles",
+    "src.masterdata.numbering.sequences",
+    "src.masterdata.templates.document_templates",
+    "src.masterdata.validators.master_validators",
+    
+    # Active Modules (Check existence before import)
+    "src.modules.dg01_shipment_management.models",
+    "src.modules.dg02_customer_management.models",
+    "src.modules.dg03_partner_management.models",
+    
+    # Legacy Infrastructure
+    "src.infrastructure.database.models.crm",
+]
 
+def _check_module_exists(module_path: str) -> bool:
+    """Verifies if the module path exists on filesystem relative to project root."""
+    parts = module_path.split('.')
+    # بررسی فایل .py مستقیم یا دایرکتوری پکیج (دارای __init__.py یا ماژول دایرکتوری)
+    file_path = os.path.join(*parts) + ".py"
+    dir_path = os.path.join(*parts)
+    package_init_path = os.path.join(*parts, "__init__.py")
+    
+    return os.path.exists(file_path) or os.path.exists(package_init_path) or os.path.isdir(dir_path)
 
-def register_models() -> None:
-    """Registers all declarative ORM models by importing their module definitions.
+def _safe_import(module_path: str):
+    """Safely import a module only if it exists."""
+    if not _check_module_exists(module_path):
+        logger.debug("Skipping non-existent module: %s", module_path)
+        return None
+        
+    try:
+        mod = importlib.import_module(module_path)
+        return mod
+    except Exception as e:
+        logger.error("Error loading module '%s': %s", module_path, e)
+        return None
 
-    Ensures that Base.metadata contains complete DDL mappings for
-    Finance, Logistics, Geography, Organization, and Numbering domains.
-    """
-    _ = (
-        Base,
-        lookups,
-        units,
-        accounts,
-        banks,
-        cost_centers,
-        fin_currencies,
-        payment_methods,
-        tax_codes,
-        airports,
-        borders,
-        cities,
-        geo_core,
-        countries,
-        customs,
-        ports,
-        provinces,
-        rail_terminals,
-        zipcodes,
-        zones,
-        cargo_types,
-        container_types,
-        log_core,
-        log_currencies,
-        dangerous_goods,
-        exchange_rates,
-        hs_codes,
-        incoterms,
-        iso_tanks,
-        operation_types,
-        package_types,
-        shipment_types,
-        temperatures,
-        trailer_types,
-        transport_modes,
-        log_units,
-        vehicle_types,
-        sequences,
-        companies,
-        company_types,
-        departments,
-        job_titles,
-        languages,
-        permissions,
-        roles,
-        document_templates,
-        master_validators,
-    )
-    logger.debug("All master data models registered successfully on Base.metadata.")
+def register_models() -> Base:
+    """Imports all validated database models."""
+    loaded_count = 0
+    for path in REGISTERED_MODULE_PATHS:
+        if _safe_import(path):
+            loaded_count += 1
+            
+    logger.info("DatabaseRegistry: Successfully registered %d models.", loaded_count)
+    return Base

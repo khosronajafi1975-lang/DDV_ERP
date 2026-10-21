@@ -1,15 +1,20 @@
 """
 Core geography models: Country, Location, Branch.
 Integrated directly with Central Base metadata.
+
+CANONICAL NOTE:
+- This file is authoritative for geography masterdata mappings.
+- Avoid duplicate SQLAlchemy class names across modules.
 """
 from __future__ import annotations
 
 import enum
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import Enum, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -34,25 +39,65 @@ class Country(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
+
+    # Canonical ISO fields
     iso_code_2: Mapped[str] = mapped_column(
         String(2), unique=True, index=True, nullable=False
     )
     iso_code_3: Mapped[Optional[str]] = mapped_column(
         String(3), unique=True, index=True, nullable=True
     )
+    iso_numeric: Mapped[Optional[str]] = mapped_column(
+        String(3), nullable=True
+    )
+
+    # Names
     name_fa: Mapped[str] = mapped_column(
         String(150), index=True, nullable=False
     )
     name_en: Mapped[Optional[str]] = mapped_column(
         String(150), nullable=True
     )
+
+    # Telecom / sanctions / activation
     phone_code: Mapped[Optional[str]] = mapped_column(
         String(10), nullable=True
     )
+    is_sanctioned: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
 
+    # Audit timestamps
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    # Relationships
     locations: Mapped[list["Location"]] = relationship(
         "Location", back_populates="country"
     )
+
+    # Compatibility accessors
+    @property
+    def iso_alpha2(self) -> str:
+        return self.iso_code_2
+
+    @property
+    def iso_alpha3(self) -> Optional[str]:
+        return self.iso_code_3
+
+    @property
+    def dial_code(self) -> Optional[str]:
+        return self.phone_code
+
+    def __repr__(self) -> str:
+        return f"<Country(id={self.id}, code='{self.iso_code_2}', name_fa='{self.name_fa}')>"
 
 
 class Location(Base):
