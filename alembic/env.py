@@ -1,31 +1,26 @@
 import sys
+from os.path import abspath, dirname, join
 from logging.config import fileConfig
-from pathlib import Path
 
-from sqlalchemy import engine_from_config, pool
-
+from sqlalchemy import engine_from_config
+from sqlalchemy import pool
 from alembic import context
 
 # 1. افزودن مسیر ریشه پروژه به PYTHONPATH
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, abspath(join(dirname(__file__), '..')))
 
 # 2. ایمپورت تنظیمات مرکزی پایگاه داده برای حل تعارض DSN
 try:
-    from config.database import db_config  # noqa: E402
+    from config.database import db_config
 except ImportError:
     from DDV_ERP.config.database import db_config
 
 # 3. ایمپورت Base و رجیستری مدل‌ها
-from src.infrastructure.database.base import Base  # noqa: E402
-from src.infrastructure.database.registry import register_models  # noqa: E402
+from src.infrastructure.database.base import Base
+from src.infrastructure.database.registry import register_models
 
 # 4. رجیستر کردن تمام مدل‌های متادیتا
-#    بررسی پوشش مهاجرت‌ها در حین تولید revision جدید ممکن نیست (revision
-#    در حال تولید هنوز روی دیسک نوشته نشده است)؛ بنابراین این بررسی در
-#    مسیرهای دیگر (register_models) انجام می‌شود.
-register_models(verify_migrations=False)
+register_models()
 
 config = context.config
 if config.config_file_name is not None:
@@ -37,10 +32,10 @@ config.set_main_option("sqlalchemy.url", db_config.sync_url)
 # 5. اتصال به متادیتای یکپارچه
 target_metadata = Base.metadata
 
-
-def include_object(object, name, type_, reflected, compare_to):  # noqa: A002, ARG001
-    return not (type_ == "table" and name == "alembic_version")
-
+def include_object(object, name, type_, reflected, compare_to):
+    if type_ == "table" and name == "alembic_version":
+        return False
+    return True
 
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
@@ -56,7 +51,6 @@ def run_migrations_offline() -> None:
 
     with context.begin_transaction():
         context.run_migrations()
-
 
 def run_migrations_online() -> None:
     connectable = engine_from_config(
@@ -76,7 +70,6 @@ def run_migrations_online() -> None:
 
         with context.begin_transaction():
             context.run_migrations()
-
 
 if context.is_offline_mode():
     run_migrations_offline()

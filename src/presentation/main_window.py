@@ -1,17 +1,14 @@
-"""پنجرهٔ اصلی و داشبورد اجرایی سامانهٔ D.D.Vala ERP.
+﻿"""پنجرهٔ اصلی و داشبورد اجرایی سامانهٔ D.D.Vala ERP.
 
-این ماژول **تنها** پوستهٔ (Shell) سامانه است. پیش از این، چهار پوستهٔ رقیب
-(``main_window``، ``navigation_shell``، ``sidebar`` و ``run_desktop.py``) وجود
-داشت که هیچ‌کدام با دیگری کار نمی‌کرد.
-
+این ماژول تنها پوستهٔ (Shell) استاندارد سامانه است.
 قانون R5 رعایت می‌شود: داشبورد اجرایی هیچ عدد ساختگی نمایش نمی‌دهد؛ داده‌ها
-از ``DashboardQueryService`` خوانده می‌شوند و در نبود داده، حالت خالی نمایش
-داده می‌شود.
+از DashboardQueryService خوانده می‌شوند و در نبود داده، حالت خالی نمایش داده می‌شود.
 """
 
 from __future__ import annotations
 
 import logging
+from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -105,7 +102,7 @@ class ExecutiveDashboardView(BaseDashboardView):
         panel_title.setObjectName("panelTitle")
         quick_layout.addWidget(panel_title)
 
-        for entry in MODULES[:6]:
+        for entry in MODULES[1:7]:  # شش ماژول عملیاتی پس از داشبورد اصلی
             button = QPushButton(f"{entry.code} — {entry.title}")
             button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -148,7 +145,7 @@ class SystemSidebar(QFrame):
         self._build()
 
     def _build(self) -> None:
-        """ساخت دکمه‌های ماژول از رجیستری canonical."""
+        """ساخت دکمه‌های ماژول از رجیستری رسمی بدون کلید تکراری."""
         palette = theme.palette
         self.setStyleSheet(
             f"""
@@ -167,7 +164,8 @@ class SystemSidebar(QFrame):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        for entry in (MAIN_MODULE, *MODULES):
+        # پیمایش دقیق روی MODULES که خود شامل MAIN_MODULE در ابتدای لیست است
+        for entry in MODULES:
             button = QPushButton(entry.title)
             button.setCheckable(True)
             button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -215,9 +213,9 @@ class SystemSidebar(QFrame):
         )
         scroll.setWidget(container)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(scroll)
+        layout_self = QVBoxLayout(self)
+        layout_self.setContentsMargins(0, 0, 0, 0)
+        layout_self.addWidget(scroll)
 
     def handle_click(self, code: str) -> None:
         """فعال‌کردن دکمهٔ انتخاب‌شده و انتشار کد ماژول."""
@@ -274,6 +272,10 @@ class MainWindow(QMainWindow):
         self.stacked_widget.addWidget(dashboard)
         self.loaded_views[MAIN_MODULE.code] = dashboard
 
+        # فعال‌سازی اولیه دکمه داشبورد در سایدبار
+        if MAIN_MODULE.code in self.sidebar.buttons:
+            self.sidebar.buttons[MAIN_MODULE.code].setChecked(True)
+
     def _build_metrics_provider(self):
         """ساخت ارائه‌دهندهٔ دادهٔ داشبورد (در صورت امکان)."""
         try:
@@ -287,12 +289,40 @@ class MainWindow(QMainWindow):
             logger.warning("ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست: %s", exc)
             return None
 
-    def navigate_to_module(self, code: str) -> None:
-        """بارگذاری و نمایش ماژول انتخاب‌شده.
+    def create_placeholder_view(self, code: str, title: str) -> QWidget:
+        """ایجاد نمای جایگزین استاندارد برای ماژول‌های فاقد ویجت آماده."""
+        palette = theme.palette
+        panel = QFrame()
+        panel.setStyleSheet(
+            f"""
+            QFrame {{
+                background-color: {palette.surface};
+                border: 1px solid {palette.border};
+                border-radius: {theme.radius.xl}px;
+                margin: 40px;
+            }}
+            """
+        )
+        layout = QVBoxLayout(panel)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.setSpacing(theme.spacing.md)
 
-        خطا هرگز بلعیده نمی‌شود: در صورت شکست بارگذاری، یک نمای خطای صریح به
-        کاربر نشان داده می‌شود و استثنا به‌صورت کامل در لاگ ثبت می‌گردد.
-        """
+        title_label = QLabel(f"ماژول: {title} ({code})")
+        title_label.setStyleSheet(
+            f"font-size: {theme.typography.title}px; font-weight: bold; color: {palette.text_primary};"
+        )
+        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        desc_label = QLabel("این ماژول در ساختار سامانه ثبت شده و در حال یکپارچه‌سازی نهایی می‌باشد.")
+        desc_label.setStyleSheet(f"font-size: {theme.typography.body}px; color: {palette.text_secondary};")
+        desc_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        layout.addWidget(title_label)
+        layout.addWidget(desc_label)
+        return panel
+
+    def navigate_to_module(self, code: str) -> None:
+        """بارگذاری و نمایش ماژول انتخاب‌شده با مدیریت کامل خطا."""
         if code in self.loaded_views:
             self.stacked_widget.setCurrentWidget(self.loaded_views[code])
             return
@@ -304,8 +334,12 @@ class MainWindow(QMainWindow):
 
         try:
             view_class = load_view_class(entry)
-            loaded_widget = view_class()
-        except Exception as exc:  # noqa: BLE001 - خطا باید به کاربر نمایش داده شود
+            if view_class is not None:
+                loaded_widget = view_class()
+            else:
+                loaded_widget = self.create_placeholder_view(entry.code, entry.title)
+        except Exception as exc:  # noqa: BLE001 - نمایش خطای دقیق بدون کرش سامانه
+            logger.error("خطا در ایجاد نمونه ویوی ماژول %s: %s", code, exc, exc_info=True)
             loaded_widget = ModuleLoadErrorView(entry.code, entry.title, exc)
 
         self.stacked_widget.addWidget(loaded_widget)

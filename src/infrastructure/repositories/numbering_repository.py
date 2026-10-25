@@ -16,6 +16,24 @@ from sqlalchemy.orm import Session
 
 from src.masterdata.numbering.sequences import DocumentSequence
 
+#: Separators that belong *between* the prefix and the counter.
+SEPARATORS = ("-", "_", "/", " ")
+
+
+def format_document_number(prefix: str, counter: int, padding: int, suffix: str) -> str:
+    """Render a document number out of its sequence definition.
+
+    The separator between the prefix and the counter may be stored either in
+    the prefix (``"INQ-"``) or as a pure separator suffix (``"-"``); both
+    definitions render the canonical ``INQ-000001`` form.
+    """
+    prefix = prefix or ""
+    suffix = suffix or ""
+    number = f"{counter:0{padding}d}"
+    if suffix in SEPARATORS and prefix and not prefix.endswith(SEPARATORS):
+        return f"{prefix}{suffix}{number}"
+    return f"{prefix}{number}{suffix}"
+
 
 class DocumentSequenceError(RuntimeError):
     """Raised when a document sequence is missing, inactive or unusable."""
@@ -44,9 +62,12 @@ class DocumentNumberGenerator:
         sequence.current_value = int(sequence.current_value or 0) + 1
         self.session.flush()
 
-        padding = int(sequence.padding or 0)
-        number = f"{sequence.prefix}{sequence.current_value:0{padding}d}"
-        return f"{number}{sequence.suffix or ''}"
+        return format_document_number(
+            sequence.prefix,
+            sequence.current_value,
+            int(sequence.padding or 0),
+            sequence.suffix or "",
+        )
 
 
 def next_document_number(session: Session, document_type: str) -> str:
@@ -54,4 +75,10 @@ def next_document_number(session: Session, document_type: str) -> str:
     return DocumentNumberGenerator(session).next_number(document_type)
 
 
-__all__ = ["DocumentNumberGenerator", "DocumentSequenceError", "next_document_number"]
+__all__ = [
+    "SEPARATORS",
+    "DocumentNumberGenerator",
+    "DocumentSequenceError",
+    "format_document_number",
+    "next_document_number",
+]

@@ -1,150 +1,173 @@
-"""D.D.Vala ERP — نقطهٔ ورود انحصاری سامانه.
-
-این ماژول تنها نقطهٔ ورود اجرایی برنامه است. پیش از این، سه ورودی رقیب
-(``src/main.py``، ``src/bootstrap.py`` و ۲۱ اسکریپت ``run_dg*.py``) وجود داشت که
-هیچ‌کدام کامل نبودند؛ ``src/bootstrap.py`` حتی با ایمپورت ``DDV_ERP.config`` و
-امضای نادرست ``MainWindow`` حتی یک بار هم اجرا نمی‌شد.
-
-چرخهٔ عمر اینجا تعریف می‌شود:
-
-1. پیکربندی لاگ (کنسول + فایل چرخشی)
-2. راه‌اندازی زیرساخت پایگاه داده (بدون ساخت خودسرانهٔ جداول)
-3. ساخت ``QApplication`` با فونت و راستای صحیح
-4. اجرای حلقهٔ رویداد و آزادسازی منابع در ``finally``
+﻿# -*- coding: utf-8 -*-
+"""
+D.D.Vala ERP - سامانه یکپارچه برنامه‌ریزی منابع سازمانی و لجستیک بین‌المللی
+Enterprise Resource Planning & International Logistics Core Engine
+نقطه ورود انحصاری، بوت‌استرپ و ارکستراسیون لایه‌های برنامه
 """
 
-from __future__ import annotations
-
-import logging
+import os
 import sys
-from logging.handlers import RotatingFileHandler
+import logging
+import traceback
 from pathlib import Path
 
-# اطمینان از قرار گرفتن ریشه پروژه در sys.path (اجرای مستقیم ``python src/main.py``)
+# -----------------------------------------------------------------------------
+# ۱. پیکربندی مسیرهای پایه و رجیستری سیستمی
+# -----------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtGui import QFont  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+# -----------------------------------------------------------------------------
+# ۲. راه‌اندازی و تنظیم ساختار لاگینگ استاندارد
+# -----------------------------------------------------------------------------
+LOG_DIR = BASE_DIR / "logs"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+LOG_FILE = LOG_DIR / "ddv_erp_app.log"
 
-from config.logging import logging_config  # noqa: E402
-from src.presentation.main_window import MainWindow  # noqa: E402
-from src.presentation.styles import resolve_ui_font  # noqa: E402
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] [%(name)s:%(lineno)d] - %(message)s",
+    handlers=[
+        logging.FileHandler(str(LOG_FILE), encoding="utf-8"),
+        logging.StreamHandler(sys.stdout),
+    ],
+)
+logger = logging.getLogger("DDV_ERP.Bootstrap")
 
-logger = logging.getLogger("DDV_ERP.Main")
+# -----------------------------------------------------------------------------
+# ۳. بارگذاری پیش‌نیازهای رابط کاربری PySide6
+# -----------------------------------------------------------------------------
+from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtGui import QFont, QIcon
+from PySide6.QtCore import Qt, QCoreApplication
 
-__all__ = ["setup_logging", "init_database", "build_application", "main", "run"]
+from src.presentation.main_window import MainWindow
 
 
-def setup_logging() -> None:
-    """پیکربندی لاگ سامانه: کنسول + فایل چرخشی.
-
-    این تابع هرگز استثنا پرتاب نمی‌کند؛ اگر مسیر فایل قابل نوشتن نبود،
-    سامانه باید همچنان با لاگ کنسولی کار کند.
+# -----------------------------------------------------------------------------
+# ۴. مدیریت، وارسی سلامت و راه‌اندازی لایه پایگاه داده
+# -----------------------------------------------------------------------------
+def initialize_database_subsystem() -> bool:
     """
-    level = getattr(logging, logging_config.level.upper(), logging.INFO)
-    fmt = logging_config.log_format
-
-    root = logging.getLogger()
-    root.setLevel(level)
-    for handler in list(root.handlers):
-        root.removeHandler(handler)
-
-    formatter = logging.Formatter(fmt)
-
-    if logging_config.log_to_console:
-        console = logging.StreamHandler(stream=sys.stdout)
-        console.setFormatter(formatter)
-        root.addHandler(console)
-
-    if logging_config.log_to_file:
-        try:
-            from config.paths import paths
-
-            log_dir = Path(logging_config.log_dir)
-            if not log_dir.is_absolute():
-                log_dir = paths.root_dir / log_dir
-            log_dir.mkdir(parents=True, exist_ok=True)
-            file_handler = RotatingFileHandler(
-                log_dir / logging_config.log_filename,
-                maxBytes=logging_config.max_bytes,
-                backupCount=logging_config.backup_count,
-                encoding="utf-8",
-            )
-            file_handler.setFormatter(formatter)
-            root.addHandler(file_handler)
-        except OSError as exc:
-            root.warning("امکان فعال‌سازی لاگ فایل وجود ندارد: %s", exc)
-
-
-def init_database() -> object | None:
-    """راه‌اندازی زیرساخت پایگاه داده.
-
-    هرگز جدولی به‌صورت خودسرانه ساخته نمی‌شود (قانون R1): اسکیما در اختیار
-    Alembic است. در صورت عدم دسترسی به پایگاه داده، سامانه **همچنان اجرا
-    می‌شود** و خطا به‌صورت شفاف در لاگ ثبت می‌گردد.
-
-    Returns
-    -------
-    object | None
-        نمونهٔ ``DatabaseManager`` در صورت موفقیت، وگرنه ``None``.
+    بررسی، اعتبارسنجی اتصال و راه‌اندازی ساختار پایگاه داده بدون نادیده‌گرفتن خطاها.
+    گزارش‌دهی صریح به جای مسکوت‌سازی استثناها.
     """
+    logger.info("شروع فاز راه‌اندازی و بازبینی ارتباط با پایگاه داده...")
+    
+    # اولویت اول: استفاده از پیکربندی استاندارد config/database.py
     try:
-        from src.infrastructure.database import DatabaseManager, register_models
+        from config.database import init_db, check_db_connection
+        logger.info("ماژول config.database با موفقیت لود شد. بررسی پینگ کانکشن...")
+        if check_db_connection():
+            init_db()
+            logger.info("پایگاه داده با موفقیت مقداردهی اولیه شد.")
+            return True
+        else:
+            logger.warning("برقراری اتصال پایگاه داده از طریق config.database ناموفق بود.")
+    except ImportError:
+        logger.debug("متد check_db_connection در config.database موجود نبود، ادامه بررسی مسیر لایه زیرساخت...")
+    except Exception as e:
+        logger.error(f"خطای عدم توفیق در راه‌اندازی پایگاه داده از config.database: {str(e)}")
+        logger.error(traceback.format_exc())
 
-        register_models()
-        db_manager = DatabaseManager()
-        db_manager.init_database()
-    except Exception as exc:  # noqa: BLE001 - نبود DB نباید مانع اجرای GUI شود
-        logger.error("راه‌اندازی پایگاه داده ناموفق بود: %s", exc, exc_info=True)
-        return None
+    # اولویت دوم: بررسی لایه زیرساخت src.infrastructure.database
+    try:
+        from src.infrastructure.database import session_manager
+        logger.info("تلاش برای راه‌اندازی از طریق session_manager لایه زیرساخت...")
+        if hasattr(session_manager, "init_db"):
+            session_manager.init_db()
+            logger.info("پایگاه داده توسط session_manager.init_db() با موفقیت راه‌اندازی شد.")
+            return True
+        elif hasattr(session_manager, "initialize_database"):
+            session_manager.initialize_database()
+            logger.info("پایگاه داده توسط session_manager.initialize_database() با موفقیت راه‌اندازی شد.")
+            return True
+        else:
+            logger.error("متد معتبری برای مقداردهی پایگاه داده در session_manager یافت نشد.")
+    except Exception as e:
+        logger.error(f"خطا در فراخوانی session_manager: {str(e)}")
+        logger.error(traceback.format_exc())
 
-    logger.info("زیرساخت پایگاه داده با موفقیت راه‌اندازی شد.")
-    return db_manager
+    return False
 
 
-def build_application(argv: list[str] | None = None) -> tuple[QApplication, MainWindow, object | None]:
-    """ساخت ``QApplication``، پنجرهٔ اصلی و مدیر پایگاه داده."""
-    app = QApplication(argv if argv is not None else sys.argv)
-    app.setApplicationName("DDV ERP")
-    app.setOrganizationName("D.D.Vala")
-    app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-    app.setStyle("Fusion")
+# -----------------------------------------------------------------------------
+# ۵. تنظیمات محیط، استایل و تایپوگرافی سازمانی
+# -----------------------------------------------------------------------------
+def configure_environment_and_dpi():
+    """تنظیمات مقیاس‌بندی و تفکیک‌پذیری بالا برای نمایشگرهای مختلف"""
+    os.environ["QT_AUTO_SCREEN_SCALE_FACTOR"] = "1"
+    QCoreApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
 
-    font: QFont = resolve_ui_font(10)
+
+def apply_corporate_typography(app: QApplication):
+    """اعمال تایپوگرافی استاندارد فارسی راست‌به‌چپ با فال‌بک‌های امن"""
+    preferred_fonts = ["Shabnam", "B Yekan", "Vazirmatn", "IRANSans", "Segoe UI", "Tahoma"]
+    font = QFont()
+    font.setFamilies(preferred_fonts)
+    font.setPointSize(10)
+    font.setWeight(QFont.Normal)
     app.setFont(font)
-    logger.info("فونت رابط کاربری: %s", font.family() or "پیش‌فرض سیستم‌عامل")
-
-    db_manager = init_database()
-    window = MainWindow(db_manager)
-    return app, window, db_manager
 
 
-def main(argv: list[str] | None = None) -> int:
-    """نقطهٔ شروع برنامه. کد خروج را برمی‌گرداند."""
-    setup_logging()
-    logger.info("آغاز چرخهٔ عمر سامانهٔ D.D.Vala ERP ...")
+# -----------------------------------------------------------------------------
+# ۶. نمایش خطاهای بحرانی اولیه در قالب دیالوگ بومی سیستم‌عامل
+# -----------------------------------------------------------------------------
+def display_startup_error(title: str, message: str, detailed_text: str = ""):
+    """نمایش هشدار بصری در صورت بروز خطای بحرانی در زمان استارت‌آپ"""
+    error_box = QMessageBox()
+    error_box.setIcon(QMessageBox.Critical)
+    error_box.setWindowTitle(title)
+    error_box.setText(message)
+    if detailed_text:
+        error_box.setDetailedText(detailed_text)
+    error_box.setStandardButtons(QMessageBox.Ok)
+    error_box.exec()
 
-    app, window, db_manager = build_application(argv)
-    window.showMaximized()
+
+# -----------------------------------------------------------------------------
+# ۷. نقطه ورود اصلی (Main Loop)
+# -----------------------------------------------------------------------------
+def main():
+    logger.info("=" * 60)
+    logger.info("آغاز اجرای فرآیند اصلی DDV_ERP Core Platform...")
+    logger.info(f"دایرکتوری ریشه سامانه: {BASE_DIR}")
+
+    configure_environment_and_dpi()
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("DDV_ERP")
+    app.setApplicationDisplayName("سامانه جامع لجستیک و حمل و نقل بین‌المللی D.D.Vala")
+    app.setOrganizationName("D.D.Vala Logistics")
+    app.setOrganizationDomain("ddvala.com")
+    app.setLayoutDirection(Qt.RightToLeft)
+
+    apply_corporate_typography(app)
+
+    # مقداردهی و وارسی وضعیت پایگاه داده
+    db_initialized = initialize_database_subsystem()
+    if not db_initialized:
+        logger.warning("سامانه پایگاه داده در دسترس نیست یا اتصال برقرار نشد. ادامه در حالت ایزوله/آفلاین...")
 
     try:
-        return app.exec()
-    finally:
-        if db_manager is not None and hasattr(db_manager, "close"):
-            try:
-                db_manager.close()
-            except Exception as exc:  # noqa: BLE001 - آزادسازی نباید اجرا را متوقف کند
-                logger.warning("آزادسازی منابع پایگاه داده با خطا مواجه شد: %s", exc)
-        logger.info("سامانه با موفقیت خاتمه یافت.")
+        logger.info("ساخت و راه‌اندازی پنجره اصلی سیستم (MainWindow)...")
+        window = MainWindow()
+        window.showMaximized()
+        logger.info("پنجره اصلی با موفقیت به کاربر نمایش داده شد.")
+    except Exception as exc:
+        fatal_error_msg = f"خطای پیش‌بینی‌نشده در ساختار یا رندر پنجره اصلی رخ داد: {str(exc)}"
+        logger.critical(fatal_error_msg)
+        error_details = traceback.format_exc()
+        logger.critical(error_details)
+        display_startup_error("خطای اجرای پنجره اصلی", fatal_error_msg, error_details)
+        sys.exit(1)
 
-
-def run() -> None:
-    """نقطهٔ ورود ماژول (``python -m src``)."""
-    sys.exit(main())
+    exit_code = app.exec()
+    logger.info(f"اتمام چرخه اجرای سامانه DDV_ERP با کد خروجی: {exit_code}")
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":
-    run()
+    main()
