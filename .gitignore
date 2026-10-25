@@ -91,3 +91,8 @@ Project_Structure_D_DDV_ERP.txt
 تست 1
 تست 2
 *تست*
+
+# Audit and Schema dumps
+audit_*.txt
+database_architecture_report.txt
+live_db_schema.txt
