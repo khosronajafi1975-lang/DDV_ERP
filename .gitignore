@@ -96,3 +96,5 @@ Project_Structure_D_DDV_ERP.txt
 audit_*.txt
 database_architecture_report.txt
 live_db_schema.txt
+audit/
+run_phase1.ps1
