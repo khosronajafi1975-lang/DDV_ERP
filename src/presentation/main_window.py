@@ -1,6 +1,6 @@
 ﻿"""پنجرهٔ اصلی و داشبورد اجرایی سامانهٔ D.D.Vala ERP.
 
-این ماژول تنها پوستهٔ (Shell) استاندارد سامانه است.
+این ماژول پوستهٔ (Shell) استاندارد سامانه است.
 قانون R5 رعایت می‌شود: داشبورد اجرایی هیچ عدد ساختگی نمایش نمی‌دهد؛ داده‌ها
 از DashboardQueryService خوانده می‌شوند و در نبود داده، حالت خالی نمایش داده می‌شود.
 """
@@ -8,9 +8,9 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QCursor, QMouseEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -26,8 +26,8 @@ from PySide6.QtWidgets import (
 from src.presentation.dashboard_base import BaseDashboardView
 from src.presentation.module_registry import (
     MAIN_MODULE,
-    MODULE_BY_CODE,
     MODULES,
+    get_module_by_code,
     load_view_class,
 )
 from src.presentation.styles.theme import theme
@@ -37,17 +37,41 @@ logger = logging.getLogger("DDV_ERP.Presentation.MainWindow")
 
 __all__ = ["ExecutiveDashboardView", "SystemSidebar", "MainWindow"]
 
+MODULE_ICON_MAP: dict[str, str] = {
+    "dashboard": "📊",
+    "cargo": "📦",
+    "customers": "👥",
+    "partners": "🤝",
+    "transport": "🚛",
+    "inventory": "🏢",
+    "fleet": "🚚",
+    "drivers": "🪪",
+    "customs": "📑",
+    "documents": "📁",
+    "accounting": "💰",
+    "treasury": "🏦",
+    "banking": "💳",
+    "reports": "📈",
+    "analytics": "📉",
+    "tracking": "🛰️",
+    "tasks": "📋",
+    "search": "🔍",
+    "security": "🛡️",
+    "settings": "⚙️",
+    "international": "🌐",
+    "management": "🏛️",
+}
+
 
 class ExecutiveDashboardView(BaseDashboardView):
     """داشبورد اجرایی: نمای کلی وضعیت سامانه از داده‌های واقعی."""
 
     module_code = "DG-MAIN"
-
-    #: هنگام کلیک روی «دسترسی سریع»، کد ماژول درخواست می‌شود.
     navigate_requested = Signal(str)
 
     def __init__(self, metrics_provider=None, parent=None) -> None:
         super().__init__(metrics_provider=metrics_provider, parent=parent)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._build()
 
     def _build(self) -> None:
@@ -62,7 +86,11 @@ class ExecutiveDashboardView(BaseDashboardView):
 
         snapshot = self.load_snapshot()
         if snapshot is None or not snapshot.has_data:
-            reason = snapshot.unavailable_reason if snapshot is not None else "ارائه‌دهندهٔ داده در دسترس نیست."
+            reason = (
+                snapshot.unavailable_reason
+                if snapshot is not None
+                else "ارائه‌دهندهٔ داده در دسترس نیست."
+            )
             self._content_layout.addWidget(self.build_empty_state(reason))
             return
 
@@ -70,7 +98,11 @@ class ExecutiveDashboardView(BaseDashboardView):
         kpi_row.setSpacing(theme.spacing.md)
         for metric in snapshot.metrics:
             kpi_row.addWidget(
-                KpiCard(title=metric.label, value=metric.value, trend_text=metric.trend_text),
+                KpiCard(
+                    title=metric.label,
+                    value=metric.value,
+                    trend_text=metric.trend_text,
+                ),
                 1,
             )
         self._content_layout.addLayout(kpi_row)
@@ -94,16 +126,23 @@ class ExecutiveDashboardView(BaseDashboardView):
             }}
             """
         )
+
         quick_layout = QVBoxLayout(quick_access)
-        quick_layout.setContentsMargins(theme.spacing.lg, theme.spacing.lg, theme.spacing.lg, theme.spacing.lg)
+        quick_layout.setContentsMargins(
+            theme.spacing.lg,
+            theme.spacing.lg,
+            theme.spacing.lg,
+            theme.spacing.lg,
+        )
         quick_layout.setSpacing(theme.spacing.sm)
 
         panel_title = QLabel("دسترسی سریع")
         panel_title.setObjectName("panelTitle")
         quick_layout.addWidget(panel_title)
 
-        for entry in MODULES[1:7]:  # شش ماژول عملیاتی پس از داشبورد اصلی
-            button = QPushButton(f"{entry.code} — {entry.title}")
+        for entry in MODULES[:6]:
+            icon = MODULE_ICON_MAP.get(entry.icon_name, "▪")
+            button = QPushButton(f"{icon}  {entry.code} — {entry.title}")
             button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setStyleSheet(
@@ -123,7 +162,10 @@ class ExecutiveDashboardView(BaseDashboardView):
                 }}
                 """
             )
-            button.clicked.connect(lambda _checked=False, code=entry.code: self.navigate_requested.emit(code))
+            button.clicked.connect(
+                lambda _checked=False, code=entry.code:
+                self.navigate_requested.emit(code)
+            )
             quick_layout.addWidget(button)
 
         quick_layout.addStretch(1)
@@ -131,86 +173,144 @@ class ExecutiveDashboardView(BaseDashboardView):
         self._content_layout.addLayout(panels)
 
 
+class SidebarItemWidget(QFrame):
+    """کادر کوچک هر سرفصل سایدبار (تراز کامل به سمت راست)."""
+    clicked = Signal(str)
+
+    def __init__(self, code: str, title: str, icon_glyph: str, parent=None):
+        super().__init__(parent)
+        self.code = code
+        self.title = title
+        self.is_active = False
+
+        self.setFixedSize(242, 40)  # عرض ثابت متناسب با سایدبار ۲۶۰ پیکسلی (با احتساب مارجین‌ها)
+        self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+
+        palette = theme.palette
+
+        box = QHBoxLayout(self)
+        box.setContentsMargins(10, 0, 10, 0)
+        box.setSpacing(8)
+
+        self.lbl_icon = QLabel(icon_glyph, self)
+        self.lbl_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_icon.setFixedWidth(22)
+        self.lbl_icon.setStyleSheet("background: transparent; font-size: 15px;")
+
+        self.lbl_title = QLabel(title, self)
+        self.lbl_title.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.lbl_title.setStyleSheet(f"background: transparent; color: {palette.text_inverse}; font-size: 12px; font-weight: 500;")
+
+        box.addWidget(self.lbl_icon)
+        box.addWidget(self.lbl_title)
+        box.addStretch(1)
+
+        self._apply_style()
+
+    def mousePressEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.code)
+        super().mousePressEvent(event)
+
+    def set_active(self, active: bool):
+        self.is_active = active
+        self._apply_style()
+
+    def _apply_style(self):
+        palette = theme.palette
+        if self.is_active:
+            self.setStyleSheet(f"""
+                QFrame {{
+                    background-color: {palette.sky_600};
+                    border: 1px solid {palette.sky_400};
+                    border-radius: {theme.radius.md}px;
+                }}
+            """)
+            self.lbl_title.setStyleSheet("background: transparent; color: #FFFFFF; font-size: 12px; font-weight: bold;")
+        else:
+            self.setStyleSheet(f"""
+                QFrame {{
+                    background-color: transparent;
+                    border: 1px solid rgba(255, 255, 255, 0.1);
+                    border-radius: {theme.radius.md}px;
+                }}
+                QFrame:hover {{
+                    background-color: {palette.slate_800};
+                    border: 1px solid rgba(255, 255, 255, 0.25);
+                }}
+            """)
+            self.lbl_title.setStyleSheet(f"background: transparent; color: {palette.text_inverse}; font-size: 12px; font-weight: 500;")
+
+
 class SystemSidebar(QFrame):
-    """سایدبار راست‌چین ماژول‌های DG."""
+    """سایدبار اصلی ماژول‌های DG با چسبندگی کامل به ضلع راست ستون."""
 
     module_selected = Signal(str)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("systemSidebar")
-        self.setFixedWidth(280)
+        self.setFixedWidth(260)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        self.buttons: dict[str, QPushButton] = {}
+        self.buttons: dict[str, SidebarItemWidget] = {}
         self._build()
 
     def _build(self) -> None:
-        """ساخت دکمه‌های ماژول از رجیستری رسمی بدون کلید تکراری."""
         palette = theme.palette
         self.setStyleSheet(
             f"""
             QFrame#systemSidebar {{
                 background-color: {palette.navy_900};
                 border: none;
+                border-left: 1px solid {palette.slate_800};
+            }}
+            QScrollArea {{
+                border: none;
+                background-color: {palette.navy_900};
+            }}
+            QWidget#sidebarContainer {{
+                background-color: {palette.navy_900};
+            }}
+            QScrollBar:vertical {{
+                width: 5px;
+                background: transparent;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {palette.slate_700};
+                border-radius: 2px;
             }}
             """
         )
 
         container = QWidget()
+        container.setObjectName("sidebarContainer")
+        container.setFixedWidth(260)
         container.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        container.setStyleSheet("background: transparent;")
 
+        # تنظیم پدینگ‌ها به گونه‌ای که کادرها کاملاً به سمت راست ستون بچسبند
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
+        layout.setContentsMargins(0, 12, 9, 12)
+        layout.setSpacing(5)
+        layout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
 
-        # پیمایش دقیق روی MODULES که خود شامل MAIN_MODULE در ابتدای لیست است
-        for entry in MODULES:
-            button = QPushButton(entry.title)
-            button.setCheckable(True)
-            button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setStyleSheet(
-                f"""
-                QPushButton {{
-                    background-color: transparent;
-                    color: {palette.text_inverse};
-                    text-align: right;
-                    padding-right: 16px;
-                    padding-left: 10px;
-                    padding-top: 9px;
-                    padding-bottom: 9px;
-                    border-radius: {theme.radius.md}px;
-                    font-size: {theme.typography.body}px;
-                    font-weight: 500;
-                    border: none;
-                }}
-                QPushButton:hover {{
-                    background-color: {palette.slate_800};
-                    color: {palette.text_inverse};
-                }}
-                QPushButton:checked {{
-                    background-color: {palette.sky_600};
-                    color: {palette.text_inverse};
-                    font-weight: bold;
-                }}
-                """
-            )
-            button.clicked.connect(lambda _checked=False, code=entry.code: self.handle_click(code))
-            layout.addWidget(button)
-            self.buttons[entry.code] = button
+        all_entries = [MAIN_MODULE] + [
+            module for module in MODULES
+            if module.code != MAIN_MODULE.code
+        ]
+
+        for entry in all_entries:
+            icon_glyph = MODULE_ICON_MAP.get(entry.icon_name, "▪")
+            item = SidebarItemWidget(entry.code, entry.title, icon_glyph)
+            item.clicked.connect(self.handle_click)
+            
+            layout.addWidget(item, 0, Qt.AlignmentFlag.AlignRight)
+            self.buttons[entry.code] = item
+
+        layout.addStretch(1)
 
         scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setStyleSheet(
-            f"""
-            QScrollArea {{ border: none; background-color: {palette.navy_900}; }}
-            QScrollBar:vertical {{ width: 6px; background: transparent; }}
-            QScrollBar::handle:vertical {{ background: {palette.slate_700}; border-radius: 3px; }}
-            """
-        )
+        scroll.setWidgetResizable(False)  # غیرفعال کردن تغییر اندازه خودکار جهت حفظ عرض ثابت کانتینر در سمت راست
         scroll.setWidget(container)
 
         layout_self = QVBoxLayout(self)
@@ -218,19 +318,20 @@ class SystemSidebar(QFrame):
         layout_self.addWidget(scroll)
 
     def handle_click(self, code: str) -> None:
-        """فعال‌کردن دکمهٔ انتخاب‌شده و انتشار کد ماژول."""
-        for module_code, button in self.buttons.items():
-            button.setChecked(module_code == code)
+        """فعال‌کردن آیتم انتخاب‌شده و انتشار کد ماژول."""
+        for module_code, item in self.buttons.items():
+            item.set_active(module_code == code)
         self.module_selected.emit(code)
 
 
 class MainWindow(QMainWindow):
-    """پنجرهٔ اصلی: سایدبار ۲۱ ماژول DG + ناحیهٔ نمایش ویو."""
+    """پنجرهٔ اصلی: سایدبار ماژول‌ها و ناحیهٔ نمایش ویو."""
 
     def __init__(self, db_manager: object | None = None, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("D.D.Vala ERP - سامانه جامع حمل و نقل بین‌المللی")
         self.setMinimumSize(1200, 720)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
 
         self.db_manager = db_manager
         self.stacked_widget = QStackedWidget()
@@ -239,60 +340,86 @@ class MainWindow(QMainWindow):
         self._setup_layout()
 
     def _setup_layout(self) -> None:
-        """چیدمان اصلی پنجره."""
+        """چیدمان اصلی پنجره: سایدبار در سمت راست و محتوا در سمت چپ."""
         palette = theme.palette
+
         central = QWidget()
+        central.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        central.setStyleSheet(
+            f"background-color: {palette.app_background};"
+        )
         self.setCentralWidget(central)
-        central.setStyleSheet(f"background-color: {palette.app_background};")
 
         root_layout = QHBoxLayout(central)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
+        # ۱. ساخت سایدبار
         self.sidebar = SystemSidebar()
         self.sidebar.module_selected.connect(self.navigate_to_module)
-        root_layout.addWidget(self.sidebar)
 
+        # ۲. ناحیه محتوا و صفحات
         scroll_area = QScrollArea()
         scroll_area.setWidgetResizable(True)
-        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll_area.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         scroll_area.setStyleSheet(
             f"""
-            QScrollArea {{ border: none; background-color: {palette.app_background}; }}
-            QScrollBar:vertical {{ width: 6px; background: transparent; }}
-            QScrollBar::handle:vertical {{ background: {palette.slate_300}; border-radius: 3px; }}
+            QScrollArea {{
+                border: none;
+                background-color: {palette.app_background};
+            }}
+            QScrollBar:vertical {{
+                width: 6px;
+                background: transparent;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {palette.slate_300};
+                border-radius: 3px;
+            }}
             """
         )
         scroll_area.setWidget(self.stacked_widget)
+
+        root_layout.addWidget(self.sidebar, stretch=0)
         root_layout.addWidget(scroll_area, stretch=1)
 
-        dashboard = ExecutiveDashboardView(metrics_provider=self._build_metrics_provider())
+        dashboard = ExecutiveDashboardView(
+            metrics_provider=self._build_metrics_provider()
+        )
         dashboard.navigate_requested.connect(self.navigate_to_module)
         self.stacked_widget.addWidget(dashboard)
         self.loaded_views[MAIN_MODULE.code] = dashboard
 
-        # فعال‌سازی اولیه دکمه داشبورد در سایدبار
         if MAIN_MODULE.code in self.sidebar.buttons:
-            self.sidebar.buttons[MAIN_MODULE.code].setChecked(True)
+            self.sidebar.handle_click(MAIN_MODULE.code)
 
     def _build_metrics_provider(self):
-        """ساخت ارائه‌دهندهٔ دادهٔ داشبورد (در صورت امکان)."""
+        """ساخت ارائه‌دهندهٔ دادهٔ داشبورد، در صورت امکان."""
         try:
             from src.infrastructure.analytics.dashboard_query_service import (
                 DashboardQueryService,
             )
             from src.infrastructure.database.session import sync_engine
 
-            return DashboardQueryService(engine_factory=lambda: sync_engine)
-        except Exception as exc:  # noqa: BLE001 - نبود DB نباید مانع باز شدن برنامه شود
-            logger.warning("ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست: %s", exc)
+            return DashboardQueryService(
+                engine_factory=lambda: sync_engine
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست: %s",
+                exc,
+            )
             return None
 
     def create_placeholder_view(self, code: str, title: str) -> QWidget:
-        """ایجاد نمای جایگزین استاندارد برای ماژول‌های فاقد ویجت آماده."""
+        """ایجاد نمای جایگزین استاندارد برای ماژول‌های فاقد ویوی آماده."""
         palette = theme.palette
         panel = QFrame()
+        panel.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         panel.setStyleSheet(
             f"""
             QFrame {{
@@ -303,18 +430,30 @@ class MainWindow(QMainWindow):
             }}
             """
         )
+
         layout = QVBoxLayout(panel)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.setSpacing(theme.spacing.md)
 
         title_label = QLabel(f"ماژول: {title} ({code})")
         title_label.setStyleSheet(
-            f"font-size: {theme.typography.title}px; font-weight: bold; color: {palette.text_primary};"
+            f"""
+            font-size: {theme.typography.title}px;
+            font-weight: bold;
+            color: {palette.text_primary};
+            """
         )
         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        desc_label = QLabel("این ماژول در ساختار سامانه ثبت شده و در حال یکپارچه‌سازی نهایی می‌باشد.")
-        desc_label.setStyleSheet(f"font-size: {theme.typography.body}px; color: {palette.text_secondary};")
+        desc_label = QLabel(
+            "این ماژول در ساختار سامانه ثبت شده و در حال یکپارچه‌سازی نهایی می‌باشد."
+        )
+        desc_label.setStyleSheet(
+            f"""
+            font-size: {theme.typography.body}px;
+            color: {palette.text_secondary};
+            """
+        )
         desc_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         layout.addWidget(title_label)
@@ -322,12 +461,12 @@ class MainWindow(QMainWindow):
         return panel
 
     def navigate_to_module(self, code: str) -> None:
-        """بارگذاری و نمایش ماژول انتخاب‌شده با مدیریت کامل خطا."""
+        """بارگذاری و نمایش ماژول انتخاب‌شده با مدیریت خطا."""
         if code in self.loaded_views:
             self.stacked_widget.setCurrentWidget(self.loaded_views[code])
             return
 
-        entry = MODULE_BY_CODE.get(code)
+        entry = get_module_by_code(code)
         if entry is None:
             logger.error("کد ماژول ناشناخته دریافت شد: %s", code)
             return
@@ -337,10 +476,22 @@ class MainWindow(QMainWindow):
             if view_class is not None:
                 loaded_widget = view_class()
             else:
-                loaded_widget = self.create_placeholder_view(entry.code, entry.title)
-        except Exception as exc:  # noqa: BLE001 - نمایش خطای دقیق بدون کرش سامانه
-            logger.error("خطا در ایجاد نمونه ویوی ماژول %s: %s", code, exc, exc_info=True)
-            loaded_widget = ModuleLoadErrorView(entry.code, entry.title, exc)
+                loaded_widget = self.create_placeholder_view(
+                    entry.code,
+                    entry.title,
+                )
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "خطا در ایجاد نمونه ویوی ماژول %s: %s",
+                code,
+                exc,
+                exc_info=True,
+            )
+            loaded_widget = ModuleLoadErrorView(
+                entry.code,
+                entry.title,
+                exc,
+            )
 
         self.stacked_widget.addWidget(loaded_widget)
         self.loaded_views[code] = loaded_widget

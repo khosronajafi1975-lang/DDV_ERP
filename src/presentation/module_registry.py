@@ -7,15 +7,25 @@ from __future__ import annotations
 
 import importlib
 import logging
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Type
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QMainWindow, QWidget
 
 logger = logging.getLogger("DDV_ERP.Presentation.ModuleRegistry")
 
+_CODE_CANON_RE = re.compile(r"^DG(?P<num>\d{2})$")
 
-@dataclass
+
+def normalize_module_code(code: str) -> str:
+    """کد ماژول را به قالب canonical تست‌ها تبدیل می‌کند: DG01..DG21"""
+    raw = (code or "").strip().upper()
+    raw = raw.replace("DG-", "DG")
+    return raw
+
+
+@dataclass(frozen=True)
 class ModuleDescriptor:
     """توصیف‌گر متادیتای هر ماژول در سامانه DDV_ERP"""
 
@@ -272,8 +282,13 @@ OFFICIAL_MODULES: List[ModuleDescriptor] = [
 # متغیر MODULES دقیقاً مطابق انتظار main_window.py
 MODULES: List[ModuleDescriptor] = OFFICIAL_MODULES
 
-# نگاشت کد به دیسکریپتور (پشتیبانی از نام‌های مختلف)
-MODULE_BY_CODE: Dict[str, ModuleDescriptor] = {m.code: m for m in OFFICIAL_MODULES}
+# نگاشت canonical کد به دیسکریپتور (کلیدها فقط DG01..DG21 مطابق تست)
+MODULE_BY_CODE: Dict[str, ModuleDescriptor] = {}
+for m in OFFICIAL_MODULES:
+    canon = normalize_module_code(m.code)
+    MODULE_BY_CODE[canon] = m
+
+# سازگاری عقب‌رو (اگر جای دیگری از این نام استفاده شده باشد)
 _MODULES_BY_CODE: Dict[str, ModuleDescriptor] = MODULE_BY_CODE
 
 
@@ -283,8 +298,8 @@ def get_all_modules() -> List[ModuleDescriptor]:
 
 
 def get_module_by_code(code: str) -> Optional[ModuleDescriptor]:
-    """یافتن دیسکریپتور یک ماژول بر اساس کد یکتا (مانند DG-01)"""
-    return MODULE_BY_CODE.get(code)
+    """یافتن دیسکریپتور یک ماژول بر اساس کد یکتا (DG01 یا DG-01)."""
+    return MODULE_BY_CODE.get(normalize_module_code(code))
 
 
 def load_view_class(module_descriptor: ModuleDescriptor) -> Optional[Type[QWidget]]:
@@ -312,3 +327,45 @@ def load_view_class(module_descriptor: ModuleDescriptor) -> Optional[Type[QWidge
             exc_info=True,
         )
         return None
+
+
+def validate_registry() -> List[str]:
+    """اعتبارسنجی رجیستری canonical. خروجی: لیست خطاها؛ در حالت سالم []."""
+    errors: List[str] = []
+
+    # 1) تعداد ماژول‌ها
+    if len(MODULES) != 21:
+        errors.append(f"MODULES must contain exactly 21 modules, got {len(MODULES)}.")
+
+    # 2) کدهای مورد انتظار
+    expected_codes = {f"DG{index:02d}" for index in range(1, 22)}
+    actual_codes = {normalize_module_code(m.code) for m in MODULES}
+
+    missing = sorted(expected_codes - actual_codes)
+    extra = sorted(actual_codes - expected_codes)
+
+    if missing:
+        errors.append("Missing DG modules: " + ", ".join(missing))
+    if extra:
+        errors.append("Unexpected DG module codes: " + ", ".join(extra))
+
+    # 3) یکتایی کدها
+    seen: set[str] = set()
+    for m in MODULES:
+        c = normalize_module_code(m.code)
+        if c in seen:
+            errors.append(f"Duplicate module code: {c}")
+        seen.add(c)
+
+    # 4) سلامت view ها: QWidget باشند و QMainWindow نباشند
+    for m in MODULES:
+        view_cls = load_view_class(m)
+        if view_cls is None:
+            errors.append(
+                f"{normalize_module_code(m.code)}: view class is not importable or not a QWidget."
+            )
+            continue
+        if issubclass(view_cls, QMainWindow):
+            errors.append(f"{normalize_module_code(m.code)}: view must not be a QMainWindow.")
+
+    return errors

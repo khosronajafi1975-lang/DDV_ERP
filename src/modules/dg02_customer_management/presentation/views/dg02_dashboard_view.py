@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """D.D.Vala ERP - DG02: داشبورد مدیریت ارتباط با مشتریان (CRM).
 
 پیش از این، این ویو یک کارت KPI محلی با پنج عدد کاملاً ساختگی («۱,۲۴۸ مشتری»،
@@ -14,8 +15,9 @@
 from __future__ import annotations
 
 import logging
+from typing import Optional, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
@@ -23,12 +25,23 @@ from PySide6.QtWidgets import (
     QPushButton,
     QVBoxLayout,
     QWidget,
+    QStackedWidget,
+    QFrame,
 )
 
 from src.core.contracts.dashboard_metrics import DashboardSnapshot
 from src.presentation.dashboard_base import BaseDashboardView
 from src.presentation.styles.theme import theme
 from src.presentation.widgets import SectionCard
+
+# تلاش برای لود امن ویوی جدول مدیریت مشتریان
+try:
+    from src.modules.dg02_crm.views.customer_management_view import CustomerManagementView as CustomerTableView
+except ImportError:
+    try:
+        from .customer_management_view import CustomerManagementView as CustomerTableView
+    except ImportError:
+        CustomerTableView = None
 
 logger = logging.getLogger("DDV_ERP.Modules.DG02.Views")
 
@@ -112,28 +125,64 @@ def _button_style() -> str:
     )
 
 
+class ClickableSectionCard(SectionCard):
+    """کارت بخش با قابلیت دریافت رویداد کلیک برای ناوبری."""
+    clicked = Signal(str)
+
+    def __init__(self, title: str, description: str, icon: str, badge: str, parent: Optional[QWidget] = None):
+        super().__init__(title=title, description=description, icon=icon, badge=badge, parent=parent)
+        self.code = badge
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.code)
+        super().mousePressEvent(event)
+
+
 class DG02CustomerManagementView(BaseDashboardView):
     """داشبورد مدیریت ارتباط با مشتریان (CRM) — DG02."""
 
     module_code = "DG02"
+    navigation_requested = Signal(str)
+    record_submitted = Signal(str, dict)
 
     def __init__(self, metrics_provider=None, parent=None) -> None:
         super().__init__(metrics_provider=metrics_provider, parent=parent)
         if self._metrics_provider is None:
             self._metrics_provider = _default_metrics_provider()
 
+        # ساخت لایه پشته‌ای درون کانتینر محتوای اصلی BaseDashboardView
+        self._stack = QStackedWidget()
+        self._dashboard_container = QWidget()
+        self._dashboard_layout = QVBoxLayout(self._dashboard_container)
+        self._dashboard_layout.setContentsMargins(0, 0, 0, 0)
+        self._dashboard_layout.setSpacing(theme.spacing.md)
+
         self._metrics_host = QWidget()
         self._metrics_layout = QVBoxLayout(self._metrics_host)
         self._metrics_layout.setContentsMargins(0, 0, 0, 0)
         self._metrics_layout.setSpacing(theme.spacing.sm)
 
-        self._build_ui()
+        # ساختار UI داشبورد
+        self._build_dashboard_ui()
+
+        # ساخت صفحه مدیریت مشتریان (زیرسیستم 01)
+        self._customer_page_container = self._build_customer_management_page()
+
+        # افزودن به StackedWidget
+        self._stack.addWidget(self._dashboard_container)       # صفحه 0: داشبورد اصلی
+        self._stack.addWidget(self._customer_page_container)   # صفحه 1: جدول و فرم مشتریان
+
+        # افزودن پشته به محتوای اصلی BaseDashboardView
+        self._content_layout.addWidget(self._stack)
+
         self.refresh_metrics()
 
     # ------------------------------------------------------------------
-    # چیدمان
+    # چیدمان داشبورد
     # ------------------------------------------------------------------
-    def _build_ui(self) -> None:
+    def _build_dashboard_ui(self) -> None:
         header_row = QHBoxLayout()
         header_row.setSpacing(theme.spacing.md)
         header_row.addWidget(_module_badge("👥"))
@@ -144,26 +193,89 @@ class DG02CustomerManagementView(BaseDashboardView):
             ),
             stretch=1,
         )
+
+        # دکمه میانبر ورود مستقیم به مدیریت مشتریان
+        btn_manage_customers = QPushButton("مدیریت مشتریان (01)")
+        btn_manage_customers.setStyleSheet(_button_style())
+        btn_manage_customers.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_manage_customers.clicked.connect(self._open_customer_management)
+        header_row.addWidget(btn_manage_customers)
+
         refresh_button = QPushButton("بازخوانی داده‌ها")
         refresh_button.setStyleSheet(_button_style())
         refresh_button.clicked.connect(self.refresh_metrics)
         header_row.addWidget(refresh_button)
-        self._content_layout.addLayout(header_row)
+        self._dashboard_layout.addLayout(header_row)
 
-        self._content_layout.addWidget(_section_title("شاخص‌های کلیدی"))
-        self._content_layout.addWidget(self._metrics_host)
+        self._dashboard_layout.addWidget(_section_title("شاخص‌های کلیدی"))
+        self._dashboard_layout.addWidget(self._metrics_host)
 
-        self._content_layout.addWidget(_section_title("زیر مجموعه‌ها"))
+        self._dashboard_layout.addWidget(_section_title("زیر مجموعه‌ها"))
         grid = QGridLayout()
         grid.setSpacing(theme.spacing.md)
         for index, (code, title, description, icon) in enumerate(_SUBMODULES):
+            card = ClickableSectionCard(title=title, description=description, icon=icon, badge=code)
+            card.clicked.connect(self._handle_submodule_click)
             grid.addWidget(
-                SectionCard(title=title, description=description, icon=icon, badge=code),
+                card,
                 index // 4,
                 index % 4,
             )
-        self._content_layout.addLayout(grid)
-        self._content_layout.addStretch(1)
+        self._dashboard_layout.addLayout(grid)
+        self._dashboard_layout.addStretch(1)
+
+    # ------------------------------------------------------------------
+    # چیدمان صفحه زیرمجموعه مشتریان (01)
+    # ------------------------------------------------------------------
+    def _build_customer_management_page(self) -> QWidget:
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.sm)
+
+        # هدر اختصاصی برگشت به داشبورد
+        nav_bar = QHBoxLayout()
+        nav_bar.setContentsMargins(theme.spacing.xs, theme.spacing.xs, theme.spacing.xs, theme.spacing.xs)
+        btn_back = QPushButton("← بازگشت به داشبورد CRM")
+        btn_back.setStyleSheet(_button_style())
+        btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_back.clicked.connect(self.show_dashboard)
+        nav_bar.addWidget(btn_back)
+        nav_bar.addStretch()
+
+        layout.addLayout(nav_bar)
+
+        # لود ویجت جدول مدیریت مشتریان
+        if CustomerTableView is not None:
+            self._customer_view = CustomerTableView()
+            if hasattr(self._customer_view, "record_submitted"):
+                self._customer_view.record_submitted.connect(self.record_submitted.emit)
+            layout.addWidget(self._customer_view, 1)
+        else:
+            empty_msg = QLabel("ویوی CustomerManagementView یافت نشد یا در دسترس نیست.")
+            empty_msg.setStyleSheet(f"color: {theme.palette.text_secondary}; padding: 20px;")
+            layout.addWidget(empty_msg)
+
+        return container
+
+    # ------------------------------------------------------------------
+    # هدایت و رویدادهای کلیک
+    # ------------------------------------------------------------------
+    def _handle_submodule_click(self, code: str) -> None:
+        """پردازش کلیک روی کارت‌های ۱۵‌گانه CRM."""
+        self.navigation_requested.emit(f"DG02-{code}")
+        if code == "01":
+            self._open_customer_management()
+        else:
+            logger.info("زیرماژول DG02-%s انتخاب شد.", code)
+
+    def _open_customer_management(self) -> None:
+        """انتقال به صفحه مدیریت مشتریان."""
+        self._stack.setCurrentIndex(1)
+
+    def show_dashboard(self) -> None:
+        """بازگشت به نمای اصلی داشبورد."""
+        self._stack.setCurrentIndex(0)
 
     # ------------------------------------------------------------------
     # چرخهٔ داده
