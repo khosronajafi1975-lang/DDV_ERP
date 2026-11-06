@@ -1,0 +1,3 @@
+﻿CRM STEP 08 - RUNTIME WIRING CHECK
+-----------------------------------
+Searching for Composition Root (Service instantiation)...

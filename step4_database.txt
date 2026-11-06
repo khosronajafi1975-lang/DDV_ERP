@@ -1,0 +1,441 @@
+﻿
+==================== FILE: src/domains/crm/customer/models.py ====================
+"""Pure CRM domain model for the customer aggregate.
+
+This module contains **no** ORM and **no** SQLAlchemy import whatsoever.  It
+declares the domain entities of the customer aggregate and the
+:class:`CustomerRepository` *protocol* that the application layer depends on.
+The single concrete ORM implementation lives in
+:mod:`src.infrastructure.repositories.crm_repository` and satisfies this
+protocol.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Protocol, runtime_checkable
+
+from src.core.enums import (
+    CustomerStatus,
+    CustomerTier,
+    CustomerType,
+    InteractionType,
+)
+
+
+@dataclass(slots=True)
+class CustomerContactEntity:
+    """A contact person attached to a customer."""
+
+    id: int | None = None
+    customer_id: int | None = None
+    name: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    role: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    is_primary: bool = False
+
+
+@dataclass(slots=True)
+class CustomerInteractionEntity:
+    """A logged interaction (call, meeting, e-mail, ...) with a customer."""
+
+    id: int | None = None
+    customer_id: int | None = None
+    interaction_type: InteractionType = InteractionType.CALL
+    subject: str = ""
+    interaction_date: datetime | None = None
+    description: str | None = None
+    follow_up_date: date | None = None
+    is_completed: bool = True
+    notes: str | None = None
+
+
+@dataclass(slots=True)
+class CustomerEntity:
+    """The customer aggregate root as the domain sees it."""
+
+    id: int | None = None
+    customer_code: str = ""
+    name: str = ""
+    company_name: str | None = None
+    customer_type: CustomerType = CustomerType.CORPORATE
+    tier: CustomerTier = CustomerTier.BRONZE
+    status: CustomerStatus = CustomerStatus.ACTIVE
+    national_id: str | None = None
+    economic_code: str | None = None
+    registration_number: str | None = None
+    phone: str = ""
+    mobile: str | None = None
+    email: str | None = None
+    website: str | None = None
+    postal_code: str | None = None
+    address: str | None = None
+    city: str | None = None
+    province: str | None = None
+    credit_limit: Decimal = field(default_factory=lambda: Decimal("0.00"))
+    current_balance: Decimal = field(default_factory=lambda: Decimal("0.00"))
+    is_active: bool = True
+    is_deleted: bool = False
+    notes: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+@runtime_checkable
+class CustomerRepository(Protocol):
+    """Persistence contract required by the customer domain.
+
+    The only concrete implementation is
+    :class:`src.infrastructure.repositories.crm_repository.SqlCustomerRepository`.
+    Implementations MUST translate between the ORM rows and the domain
+    entities declared in this module and MUST never leak ORM instances to the
+    domain layer.
+    """
+
+    def create(self, customer: CustomerEntity) -> CustomerEntity:
+        """Persist a new customer and return the stored entity."""
+        ...
+
+    def get_by_id(self, customer_id: int) -> CustomerEntity | None:
+        """Return a customer by primary key, or ``None`` when not found."""
+        ...
+
+    def get_by_code(self, customer_code: str) -> CustomerEntity | None:
+        """Return a customer by its unique business code, or ``None``."""
+        ...
+
+    def get_by_national_id(self, national_id: str) -> CustomerEntity | None:
+        """Return a customer by national identifier, or ``None``."""
+        ...
+
+    def list_customers(
+        self,
+        *,
+        search: str | None = None,
+        customer_type: CustomerType | None = None,
+        tier: CustomerTier | None = None,
+        status: CustomerStatus | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[CustomerEntity]:
+        """Return a filtered, paginated list of active customers."""
+        ...
+
+    def update(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity | None:
+        """Apply ``updates`` to a customer and return the new state."""
+        ...
+
+    def soft_delete(self, customer_id: int) -> bool:
+        """Deactivate a customer (soft delete). Returns ``True`` on success."""
+        ...
+
+    def add_contact(self, customer_id: int, contact: CustomerContactEntity) -> CustomerContactEntity:
+        """Attach a contact person to a customer."""
+        ...
+
+    def add_interaction(self, customer_id: int, interaction: CustomerInteractionEntity) -> CustomerInteractionEntity:
+        """Append an interaction to the customer history."""
+        ...
+
+
+__all__ = [
+    "CustomerContactEntity",
+    "CustomerEntity",
+    "CustomerInteractionEntity",
+    "CustomerRepository",
+]
+
+
+==================== FILE: src/domains/crm/customer/repository.py ====================
+[Not Found in src/domains/crm/customer/repository.py]
+
+==================== FILE: src/domains/crm/customer/service.py ====================
+"""Customer application service.
+
+The service depends exclusively on the
+:class:`src.domains.crm.customer.models.CustomerRepository` protocol.  There
+is no in-memory fallback, no seed data and no hidden state: every call either
+persists through the repository or raises.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from src.core.enums import CustomerStatus, CustomerTier, CustomerType
+from src.domains.crm.customer.models import CustomerEntity, CustomerRepository
+
+
+class CustomerValidationError(ValueError):
+    """Raised when a customer payload violates a domain invariant."""
+
+
+class CustomerService:
+    """Use cases around the customer aggregate."""
+
+    def __init__(self, repo: CustomerRepository) -> None:
+        """Bind the service to a repository implementation."""
+        self.repo = repo
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _require(payload: Mapping[str, Any], field: str) -> str:
+        """Return a mandatory string field or raise a validation error."""
+        value = payload.get(field)
+        if value is None or not str(value).strip():
+            raise CustomerValidationError(f"فیلد «{field}» الزامی است.")
+        return str(value).strip()
+
+    @staticmethod
+    def _to_decimal(value: Any, field: str) -> Decimal:
+        """Convert a value into a :class:`~decimal.Decimal` safely."""
+        if value is None:
+            return Decimal("0.00")
+        try:
+            return Decimal(str(value))
+        except (InvalidOperation, ValueError) as exc:
+            raise CustomerValidationError(f"مقدار «{field}» عددی معتبر نیست.") from exc
+
+    @staticmethod
+    def _to_enum(enum_cls: Any, value: Any, default: Any) -> Any:
+        """Coerce ``value`` into ``enum_cls``, falling back to ``default``."""
+        if value is None:
+            return default
+        if isinstance(value, enum_cls):
+            return value
+        try:
+            return enum_cls(str(value).strip().upper())
+        except ValueError:
+            return default
+
+    # ------------------------------------------------------------------
+    # Use cases
+    # ------------------------------------------------------------------
+    def create_customer(self, payload: Mapping[str, Any]) -> CustomerEntity:
+        """Create and persist a customer.
+
+        ``customer_code`` is mandatory unless it can be derived from the
+        caller supplied ``code`` alias.
+        """
+        name = self._require(payload, "name")
+        phone = self._require(payload, "phone")
+        customer_code = payload.get("customer_code") or payload.get("code")
+        if customer_code is None or not str(customer_code).strip():
+            raise CustomerValidationError("فیلد «customer_code» الزامی است.")
+        customer_code = str(customer_code).strip()
+
+        national_id = payload.get("national_id")
+        national_id = str(national_id).strip() if national_id else None
+        if national_id and self.repo.get_by_national_id(national_id) is not None:
+            raise CustomerValidationError(f"مشتری با شناسه ملی {national_id} قبلاً در سیستم ثبت شده است.")
+        if self.repo.get_by_code(customer_code) is not None:
+            raise CustomerValidationError(f"مشتری با کد {customer_code} قبلاً در سیستم ثبت شده است.")
+
+        entity = CustomerEntity(
+            customer_code=customer_code,
+            name=name,
+            company_name=payload.get("company_name"),
+            customer_type=self._to_enum(CustomerType, payload.get("customer_type"), CustomerType.CORPORATE),
+            tier=self._to_enum(CustomerTier, payload.get("tier"), CustomerTier.BRONZE),
+            status=self._to_enum(CustomerStatus, payload.get("status"), CustomerStatus.ACTIVE),
+            national_id=national_id,
+            economic_code=payload.get("economic_code"),
+            registration_number=payload.get("registration_number"),
+            phone=phone,
+            mobile=payload.get("mobile"),
+            email=payload.get("email"),
+            website=payload.get("website"),
+            postal_code=payload.get("postal_code"),
+            address=payload.get("address"),
+            city=payload.get("city"),
+            province=payload.get("province"),
+            credit_limit=self._to_decimal(payload.get("credit_limit"), "credit_limit"),
+            current_balance=self._to_decimal(payload.get("current_balance"), "current_balance"),
+            notes=payload.get("notes"),
+        )
+        return self.repo.create(entity)
+
+    def update_customer(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity:
+        """Apply ``updates`` to an existing customer and persist them."""
+        if self.repo.get_by_id(customer_id) is None:
+            raise LookupError(f"مشتری با شناسه {customer_id} یافت نشد.")
+
+        payload = dict(updates)
+        if "national_id" in payload:
+            national_id = payload["national_id"]
+            national_id = str(national_id).strip() if national_id else None
+            existing = self.repo.get_by_national_id(national_id) if national_id else None
+            if existing is not None and existing.id != customer_id:
+                raise CustomerValidationError(f"مشتری با شناسه ملی {national_id} قبلاً در سیستم ثبت شده است.")
+            payload["national_id"] = national_id
+        if "customer_type" in payload:
+            payload["customer_type"] = self._to_enum(CustomerType, payload["customer_type"], CustomerType.CORPORATE)
+        if "tier" in payload:
+            payload["tier"] = self._to_enum(CustomerTier, payload["tier"], CustomerTier.BRONZE)
+        if "status" in payload:
+            payload["status"] = self._to_enum(CustomerStatus, payload["status"], CustomerStatus.ACTIVE)
+        if "credit_limit" in payload:
+            payload["credit_limit"] = self._to_decimal(payload["credit_limit"], "credit_limit")
+        if "current_balance" in payload:
+            payload["current_balance"] = self._to_decimal(payload["current_balance"], "current_balance")
+
+        updated = self.repo.update(customer_id, payload)
+        if updated is None:
+            raise LookupError(f"مشتری با شناسه {customer_id} یافت نشد.")
+        return updated
+
+    def get_customer(self, customer_id: int) -> CustomerEntity | None:
+        """Return a customer by id, or ``None``."""
+        return self.repo.get_by_id(customer_id)
+
+    def list_customers(
+        self,
+        *,
+        search: str | None = None,
+        customer_type: CustomerType | None = None,
+        tier: CustomerTier | None = None,
+        status: CustomerStatus | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[CustomerEntity]:
+        """Return a filtered list of customers."""
+        return self.repo.list_customers(
+            search=search,
+            customer_type=customer_type,
+            tier=tier,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+
+    def deactivate_customer(self, customer_id: int) -> bool:
+        """Soft-delete a customer."""
+        return self.repo.soft_delete(customer_id)
+
+
+__all__ = ["CustomerService", "CustomerValidationError"]
+
+
+==================== FILE: src/infrastructure/database/lifecycle.py ====================
+"""Database lifecycle management.
+
+Alembic is the **single** schema authority of DDV ERP (rule R1).  This module
+therefore never creates, alters or drops a table.  It only verifies that
+
+* the database server is reachable, and
+* the applied migration revision matches the revision files of the code base.
+
+Use ``alembic upgrade head`` to change the schema.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from src.infrastructure.database.engine import get_engine
+from src.infrastructure.database.schema_audit import project_root
+
+logger = logging.getLogger("DDV_ERP.Infrastructure")
+
+
+class DatabaseNotInitializedError(RuntimeError):
+    """Raised when the database schema is not migrated up to the code base."""
+
+
+class DatabaseManager:
+    """Verifies the state of the database connection and of the schema."""
+
+    def __init__(self, engine: Engine | None = None) -> None:
+        """Bind the manager to the application engine (the single engine)."""
+        self.engine = engine or get_engine()
+
+    # ------------------------------------------------------------------
+    # Connectivity
+    # ------------------------------------------------------------------
+    def check_connection(self) -> None:
+        """Verify that the database answers a trivial query."""
+        with self.engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        logger.info("Database connection verified.")
+
+    # ------------------------------------------------------------------
+    # Migration state
+    # ------------------------------------------------------------------
+    @staticmethod
+    def head_revision() -> str | None:
+        """Return the head revision declared by the Alembic revision files."""
+        config = Config()
+        config.set_main_option("script_location", str(project_root() / "alembic"))
+        script = ScriptDirectory.from_config(config)
+        return script.get_current_head()
+
+    def current_revision(self) -> str | None:
+        """Return the revision currently applied to the database."""
+        with self.engine.connect() as connection:
+            result = connection.execute(text("SELECT version_num FROM alembic_version")).first()
+        return result[0] if result else None
+
+    def check_migrations(self) -> str:
+        """Verify that the database schema matches the code base.
+
+        Returns:
+            The revision that is currently applied.
+
+        Raises:
+            DatabaseNotInitializedError: when the database has never been
+                migrated or is behind the revision files of the code base.
+        """
+        applied = self.current_revision()
+        head = self.head_revision()
+
+        if applied is None:
+            raise DatabaseNotInitializedError(
+                "پایگاه داده هنوز مهاجرت نشده است. دستور «alembic upgrade head» را اجرا کنید."
+            )
+        if head is not None and applied != head:
+            raise DatabaseNotInitializedError(
+                f"نسخهٔ اعمال‌شدهٔ پایگاه داده ({applied}) با نسخهٔ کد ({head}) "
+                "هم‌خوانی ندارد. دستور «alembic upgrade head» را اجرا کنید."
+            )
+        logger.info("Database schema is up to date (revision %s).", applied)
+        return applied
+
+    # ------------------------------------------------------------------
+    # Compatibility entry point
+    # ------------------------------------------------------------------
+    def init_database(self) -> None:
+        """Verify connectivity and migration state.
+
+        This method used to create the schema with ``metadata.create_all``,
+        which competed with Alembic.  It now performs a read-only check and
+        never modifies the database.
+        """
+        self.check_connection()
+        self.check_migrations()
+
+    def get_session(self) -> Session:
+        """Return a new database session bound to the application engine."""
+        return Session(self.engine)
+
+
+__all__ = [
+    "DatabaseManager",
+    "DatabaseNotInitializedError",
+]
+

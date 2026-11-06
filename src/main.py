@@ -36,13 +36,14 @@ logging.basicConfig(
 logger = logging.getLogger("DDV_ERP.Bootstrap")
 
 # -----------------------------------------------------------------------------
-# ۳. بارگذاری پیش‌نیازهای رابط کاربری PySide6
+# ۳. بارگذاری پیش‌نیازهای رابط کاربری PySide6 و مدیریت تم
 # -----------------------------------------------------------------------------
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtCore import Qt, QCoreApplication
 
 from src.presentation.main_window import MainWindow
+from src.presentation.styles import theme_manager
 
 
 # -----------------------------------------------------------------------------
@@ -138,6 +139,10 @@ def main():
     configure_environment_and_dpi()
 
     app = QApplication(sys.argv)
+    
+    # اعمال سیستم مدیریت تم یکپارچه پیش از ساخت پنجره‌ها
+    theme_manager.apply_theme(app)
+
     app.setApplicationName("DDV_ERP")
     app.setApplicationDisplayName("سامانه جامع لجستیک و حمل و نقل بین‌المللی D.D.Vala")
     app.setOrganizationName("D.D.Vala Logistics")

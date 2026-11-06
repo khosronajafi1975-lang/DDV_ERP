@@ -1,0 +1,374 @@
+# -*- coding: utf-8 -*-
+"""D.D.Vala ERP - DG02: ویوی مدیریت مشتریان (Customer Management View).
+منطبق بر تصویر مرجع شماره ۲ با پس‌زمینه روشن، نوار ابزار مدرن، فیلترهای پیشرفته، جدول استاندارد و تگ‌های وضعیت.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Optional, Dict, Any
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QGridLayout,
+    QLabel,
+    QPushButton,
+    QLineEdit,
+    QComboBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
+    QFrame,
+    QMessageBox,
+    QAbstractItemView,
+)
+
+logger = logging.getLogger("DDV_ERP.Modules.DG02.Views.CustomerManagement")
+
+__all__ = ["CustomerManagementView"]
+
+
+class CustomerManagementView(QWidget):
+    """ویوی مدیریت مشتریان ماژول CRM — منطبق بر نمونه عملیاتی روشن و مدرن (تصویر ۲)."""
+
+    record_submitted = Signal(str, dict)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        # پس‌زمینه کلی روشن مطابق تصویر نمونه دوم
+        self.setStyleSheet("background-color: #F8FAFC; color: #1E293B;")
+
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(20, 20, 20, 20)
+        main_layout.setSpacing(16)
+
+        # ۱. هدر اصلی شامل عنوان در راست و دکمه بازگشت در چپ (یا در نوار ابزار)
+        main_layout.addLayout(self._build_top_header())
+
+        # ۲. نوار ابزار بالای صفحه (Action Toolbar) با دکمه‌های مدرن
+        main_layout.addLayout(self._build_action_toolbar())
+
+        # ۳. پنل فیلترهای پیشرفته جستجو
+        main_layout.addLayout(self._build_filter_panel())
+
+        # ۴. جدول داده‌ها (Data Table)
+        main_layout.addWidget(self._build_data_table(), 1)
+
+        # ۵. نوار پایین (Pagination & Stats)
+        main_layout.addLayout(self._build_footer_bar())
+
+    def _build_top_header(self) -> QHBoxLayout:
+        """ساخت هدر بالای صفحه شامل عنوان 'مدیریت مشتریان' در راست و ابزار کمکی در چپ."""
+        layout = QHBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        # عنوان بخش در سمت راست
+        lbl_title = QLabel("👥 مدیریت مشتریان")
+        lbl_title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0F172A;")
+        layout.addWidget(lbl_title)
+
+        layout.addStretch()
+
+        # دکمه بازگشت به داشبورد CRM در سمت چپ
+        self.btn_back = QPushButton("← بازگشت به داشبورد CRM")
+        self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_back.setStyleSheet("""
+            QPushButton {
+                background-color: #FFFFFF;
+                color: #2563EB;
+                border: 1px solid #CBD5E1;
+                border-radius: 6px;
+                padding: 6px 14px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #EFF6FF;
+                border-color: #2563EB;
+            }
+        """)
+        layout.addWidget(self.btn_back)
+
+        return layout
+
+    def _build_action_toolbar(self) -> QHBoxLayout:
+        """ساخت نوار ابزار عملیاتی (مشتری جدید، ویرایش، حذف، چاپ، اکسل و ...)."""
+        layout = QHBoxLayout()
+        layout.setSpacing(8)
+
+        self.btn_new = QPushButton("+ مشتری جدید")
+        self.btn_new.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_new.setStyleSheet(self._primary_button_style())
+        self.btn_new.clicked.connect(self.open_new_customer_dialog)
+        layout.addWidget(self.btn_new)
+
+        self.btn_edit = QPushButton("✏️ ویرایش")
+        self.btn_edit.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_edit.setStyleSheet(self._toolbar_button_style())
+        self.btn_edit.clicked.connect(self._on_edit_clicked)
+        layout.addWidget(self.btn_edit)
+
+        self.btn_delete = QPushButton("🗑️ حذف")
+        self.btn_delete.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_delete.setStyleSheet(self._danger_button_style())
+        self.btn_delete.clicked.connect(self._on_delete_clicked)
+        layout.addWidget(self.btn_delete)
+
+        self.btn_print = QPushButton("🖨️ چاپ")
+        self.btn_print.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_print.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_print)
+
+        self.btn_excel = QPushButton("📊 خروجی Excel")
+        self.btn_excel.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_excel.setStyleSheet(self._success_button_style())
+        layout.addWidget(self.btn_excel)
+
+        self.btn_email = QPushButton("✉️ ارسال ایمیل")
+        self.btn_email.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_email.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_email)
+
+        self.btn_report = QPushButton("📈 گزارش")
+        self.btn_report.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_report.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_report)
+
+        self.btn_more = QPushButton("⋮ بیشتر")
+        self.btn_more.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_more.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_more)
+
+        layout.addStretch()
+        return layout
+
+    def _build_filter_panel(self) -> QGridLayout:
+        """ساخت فیلترهای جستجوی پیشرفته در کادر روشن مجزا."""
+        layout = QGridLayout()
+        layout.setSpacing(10)
+
+        # فیلد سرچ متنی بزرگ
+        self.txt_search = QLineEdit()
+        self.txt_search.setPlaceholderText("🔍 جستجوی نام مشتری، کد مشتری، کد اقتصادی...")
+        self.txt_search.setStyleSheet(self._input_style())
+        layout.addWidget(self.txt_search, 0, 0, 1, 3)
+
+        # کومبوباکس‌های فیلتر متناظر با تصویر ۲
+        self.combo_type = QComboBox()
+        self.combo_type.addItems(["نوع مشتری: همه", "حقیقی", "حقوقی", "دولتی"])
+        self.combo_type.setStyleSheet(self._input_style())
+        layout.addWidget(self.combo_type, 0, 3)
+
+        self.combo_category = QComboBox()
+        self.combo_category.addItems(["نوع شروع: همه", "صادراتی", "وارداتی", "ترانزیت"])
+        self.combo_category.setStyleSheet(self._input_style())
+        layout.addWidget(self.combo_category, 0, 4)
+
+        self.combo_country = QComboBox()
+        self.combo_country.addItems(["کشور: همه", "ایران", "چین", "امارات", "ترکیه", "آلمان"])
+        self.combo_country.setStyleSheet(self._input_style())
+        layout.addWidget(self.combo_country, 0, 5)
+
+        self.combo_status = QComboBox()
+        self.combo_status.addItems(["وضعیت: همه", "فعال", "غیرفعال"])
+        self.combo_status.setStyleSheet(self._input_style())
+        layout.addWidget(self.combo_status, 0, 6)
+
+        # دکمه‌های فیلتر
+        btn_filter = QPushButton("⚙️ فیلتر پیشرفته")
+        btn_filter.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(btn_filter, 0, 7)
+
+        btn_apply = QPushButton("اعمال فیلتر")
+        btn_apply.setStyleSheet(self._primary_button_style())
+        layout.addWidget(btn_apply, 0, 8)
+
+        btn_reset = QPushButton("↺ پاک کردن")
+        btn_reset.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(btn_reset, 0, 9)
+
+        return layout
+
+    def _build_data_table(self) -> QTableWidget:
+        """ساخت جدول مدرن با پس‌زمینه سفید، خطوط تفکیک‌کننده ملایم و ستون وضعیت تگی."""
+        self.table = QTableWidget()
+        self.table.setColumnCount(12)
+        self.table.setHorizontalHeaderLabels([
+            "ردیف", "کد مشتری", "نام مشتری", "نوع مشتری", "کشور",
+            "شهر", "تلفن", "ایمیل", "نمایندگی", "گروه مشتری", "وضعیت", "عملیات"
+        ])
+        
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setStyleSheet("""
+            QTableWidget {
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-radius: 8px;
+                gridline-color: #F1F5F9;
+                color: #0F172A;
+            }
+            QHeaderView::section {
+                background-color: #F8FAFC;
+                color: #475569;
+                padding: 10px;
+                border: none;
+                border-bottom: 2px solid #CBD5E1;
+                font-weight: bold;
+                font-size: 13px;
+            }
+            QTableWidget::item {
+                padding: 8px;
+                border-bottom: 1px solid #F1F5F9;
+            }
+            QTableWidget::item:selected {
+                background-color: #EFF6FF;
+                color: #1D4ED8;
+            }
+        """)
+
+        sample_data = [
+            ("1", "C-0001", "آریا تجارت پارس", "شرکت", "ایران", "تهران", "021-88556677", "info@ariatrade.com", "آژانس ایران", "صادراتی", "فعال"),
+            ("2", "C-0002", "رویان لجستیک", "حقیقی", "چین", "مشهد", "021-44228811", "sales@royan-co.com", "شرکت سامان", "وارداتی", "غیرفعال"),
+            ("3", "C-0003", "پرشین لجستیک", "دوکت", "ایران", "مشهد", "021-33559900", "info@persianlog.com", "آژانس پارس", "شرکتی", "فعال"),
+            ("4", "C-0004", "سپهر نین تجارت", "شرکت", "چین", "اصفهان", "021-77889900", "marketing@sepanir.com", "-", "دولتی", "فعال"),
+            ("5", "C-0005", "فولاد تهران", "دوکت", "ایران", "تبریز", "021-66778855", "export@tehransteel.ir", "شرکت بین‌المللی", "صادراتی", "غیرفعال"),
+            ("6", "C-0006", "بهار تجارت", "شرکت", "آلمان", "تهران", "021-44663322", "info@bahar-trade.com", "آژانس ایران", "صادراتی", "فعال"),
+            ("7", "C-0007", "آسیا فود", "دولتی", "ایران", "تهران", "021-55887766", "sales@asiafood.ir", "آژانس پارس", "وارداتی", "فعال"),
+            ("8", "C-0008", "کیمیا صنعت", "دوکت", "امارات", "اصفهان", "021-88224411", "info@kimia-co.com", "-", "وارداتی", "فعال"),
+            ("9", "C-0009", "سایپا صادرات", "دولتی", "ترکیه", "شیراز", "021-99001122", "contact@saipaexport.com", "شرکت سامان", "دولتی", "فعال"),
+            ("10", "C-0010", "الوند تجارت", "دولتی", "روسیه", "شیراز", "021-77334455", "info@alvandtrade.com", "آژانس ایران", "مدیران", "فعال"),
+        ]
+
+        self.table.setRowCount(len(sample_data))
+        for row_idx, row_data in enumerate(sample_data):
+            for col_idx in range(10):
+                item = QTableWidgetItem(row_data[col_idx])
+                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.table.setItem(row_idx, col_idx, item)
+            
+            # ستون یازدهم: وضعیت (تگ رنگی فعال/غیرفعال مطابق تصویر ۲)
+            status_text = row_data[10]
+            status_btn = QPushButton(status_text)
+            status_btn.setEnabled(False)
+            if status_text == "فعال":
+                status_btn.setStyleSheet("background-color: #DCFCE7; color: #166534; border-radius: 4px; padding: 4px 8px; font-weight: bold;")
+            else:
+                status_btn.setStyleSheet("background-color: #FEE2E2; color: #991B1B; border-radius: 4px; padding: 4px 8px; font-weight: bold;")
+            
+            status_container = QWidget()
+            status_layout = QHBoxLayout(status_container)
+            status_layout.setContentsMargins(4, 4, 4, 4)
+            status_layout.addWidget(status_btn)
+            status_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.table.setCellWidget(row_idx, 10, status_container)
+
+            # ستون دوازدهم: دکمه‌های عملیاتی (مشاهده، ویرایش، منو)
+            ops_widget = QWidget()
+            ops_layout = QHBoxLayout(ops_widget)
+            ops_layout.setContentsMargins(2, 2, 2, 2)
+            ops_layout.setSpacing(4)
+
+            btn_view = QPushButton("👁️")
+            btn_view.setToolTip("مشاهده پرونده")
+            btn_view.setStyleSheet("background: transparent; border: none; font-size: 14px; cursor: pointer;")
+            
+            btn_edit_row = QPushButton("✏️")
+            btn_edit_row.setToolTip("ویرایش")
+            btn_edit_row.setStyleSheet("background: transparent; border: none; font-size: 14px; cursor: pointer;")
+
+            btn_menu = QPushButton("⋮")
+            btn_menu.setToolTip("سایر عملیات")
+            btn_menu.setStyleSheet("background: transparent; border: none; font-size: 14px; cursor: pointer;")
+
+            ops_layout.addWidget(btn_view)
+            ops_layout.addWidget(btn_edit_row)
+            ops_layout.addWidget(btn_menu)
+            ops_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+            self.table.setCellWidget(row_idx, 11, ops_widget)
+
+        return self.table
+
+    def _build_footer_bar(self) -> QHBoxLayout:
+        """ساخت نوار پایین جدول (تعداد کل رکوردها و صفحه‌بندی مدرن)."""
+        layout = QHBoxLayout()
+
+        lbl_count = QLabel("تعداد کل رکوردها: ۱۲۵ | نمایش 1 - 10 از 125 مورد")
+        lbl_count.setStyleSheet("color: #64748B; font-size: 12px; font-weight: 500;")
+        layout.addWidget(lbl_count)
+
+        layout.addStretch()
+
+        pagination_layout = QHBoxLayout()
+        pagination_layout.setSpacing(4)
+        
+        btn_prev = QPushButton("‹")
+        btn_prev.setFixedSize(30, 30)
+        btn_prev.setStyleSheet(self._toolbar_button_style())
+        pagination_layout.addWidget(btn_prev)
+
+        for p in ["1", "2", "3", "4", "5", "...", "13"]:
+            btn_page = QPushButton(p)
+            btn_page.setFixedSize(30, 30)
+            if p == "1":
+                btn_page.setStyleSheet(self._primary_button_style())
+            else:
+                btn_page.setStyleSheet(self._toolbar_button_style())
+            pagination_layout.addWidget(btn_page)
+
+        btn_next = QPushButton("›")
+        btn_next.setFixedSize(30, 30)
+        btn_next.setStyleSheet(self._toolbar_button_style())
+        pagination_layout.addWidget(btn_next)
+
+        layout.addLayout(pagination_layout)
+        return layout
+
+    def open_new_customer_dialog(self) -> None:
+        QMessageBox.information(
+            self,
+            "ثبت مشتری جدید",
+            "فرم ثبت اطلاعات هویتی، تماس و تجاری مشتری جدید باز شد.\n(متصل به سرویس ثبت پرونده DG02)"
+        )
+
+    def _on_edit_clicked(self) -> None:
+        selected = self.table.currentRow()
+        if selected >= 0:
+            cust_name = self.table.item(selected, 2).text()
+            QMessageBox.information(self, "ویرایش مشتری", f"ویرایش اطلاعات مشتری: {cust_name}")
+        else:
+            QMessageBox.warning(self, "خطا", "لطفاً یک مشتری را از جدول انتخاب کنید.")
+
+    def _on_delete_clicked(self) -> None:
+        selected = self.table.currentRow()
+        if selected >= 0:
+            cust_name = self.table.item(selected, 2).text()
+            QMessageBox.question(
+                self,
+                "حذف مشتری",
+                f"آیا از حذف پرونده مشتری «{cust_name}» اطمینان دارید؟",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
+        else:
+            QMessageBox.warning(self, "خطا", "لطفاً یک مشتری را از جدول انتخاب کنید.")
+
+    # استایل‌های تم روشن و مدرن (مناسب نرم‌افزارهای سازمانی تراز اول)
+    def _primary_button_style(self) -> str:
+        return "background-color: #2563EB; color: white; font-weight: bold; border-radius: 6px; padding: 6px 14px;"
+
+    def _success_button_style(self) -> str:
+        return "background-color: #059669; color: white; font-weight: bold; border-radius: 6px; padding: 6px 14px;"
+
+    def _danger_button_style(self) -> str:
+        return "background-color: #DC2626; color: white; font-weight: bold; border-radius: 6px; padding: 6px 14px;"
+
+    def _toolbar_button_style(self) -> str:
+        return "background-color: #FFFFFF; color: #334155; border: 1px solid #CBD5E1; border-radius: 6px; padding: 6px 12px; font-weight: 500;"
+
+    def _input_style(self) -> str:
+        return "background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 6px; padding: 6px 10px;"

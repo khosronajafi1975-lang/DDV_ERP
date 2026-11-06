@@ -1,0 +1,519 @@
+﻿CRM STEP 08.1 - DEEP WIRING & REPOSITORY SEARCH
+Project root: D:\DDV_ERP
+--------------------------------------------------
+
+FILE: src\presentation\main_window.py
+  -- Line 403 --
+      401:         """ساخت ارائه‌دهندهٔ دادهٔ داشبورد، در صورت امکان."""
+      402:         try:
+      403:             from src.infrastructure.analytics.dashboard_query_service import (
+      404:                 DashboardQueryService,
+      405:             )
+
+FILE: src\presentation\module_registry.py
+  -- Line 194 --
+      192:         category="گزارشات",
+      193:         icon_name="reports",
+      194:         view_module="src.modules.dg13_reports_management.presentation.views.dg13_dashboard_view",
+      195:         view_class_name="DG13ReportsView",
+      196:         order=13,
+
+FILE: src\modules\ai_service.py
+  -- Line 4 --
+        2: """
+        3: DDV_ERP Core AI Inference Engine
+        4: Module: src/modules/ai_service.py
+        5: Author: Khosro (ERP Core Lead & Enterprise Architect)
+        6: Version: 2.0.0 (Production Canonical - Hardened for Ollama 0.6.3 + Pydantic 2.13.5)
+  -- Line 27 --
+       25: from pydantic import BaseModel, ConfigDict, Field, field_validator
+       26: 
+       27: logger = logging.getLogger("ddv_erp.ai_service")
+       28: 
+       29: # ---------------------------------------------------------------------------
+  -- Line 365 --
+      363: 
+      364: # ---------------------------------------------------------------------------
+      365: # Self-Test Execution Block (Executed directly via python ai_service.py)
+      366: # ---------------------------------------------------------------------------
+
+FILE: src\modules\dg01_shipment\repository.py
+  -- Line 79 --
+       77:             return
+       78: 
+       79:         from src.infrastructure.database.session import get_session
+       80: 
+       81:         with get_session() as session:
+  -- Line 81 --
+       79:         from src.infrastructure.database.session import get_session
+       80: 
+       81:         with get_session() as session:
+       82:             yield session
+       83: 
+  -- Line 107 --
+      105:         """
+      106:         from src.core.enums import ShipmentOperationType, ShipmentStatus
+      107:         from src.infrastructure.repositories.numbering_repository import (
+      108:             DocumentNumberGenerator,
+      109:         )
+
+FILE: src\modules\dg01_shipment\service.py
+  -- Line 8 --
+        6: 
+        7: * جستجوی مشتری از جدول واقعی ``crm_customers`` و از راه تنها پیاده‌سازی
+        8:   :class:`src.infrastructure.repositories.crm_repository.SqlCustomerRepository`
+        9:   انجام می‌شود،
+       10: * ذخیرهٔ پرونده از راه :class:`src.modules.dg01_shipment.repository.
+  -- Line 52 --
+       50:             مرز ذخیره‌سازی پروندهٔ حمل. اگر ``None`` باشد، ساخته می‌شود.
+       51:         """
+       52:         self._repository = repository or ShipmentCaseRepository(session_factory)
+       53: 
+       54:     # ------------------------------------------------------------------
+  -- Line 70 --
+       68:             return None
+       69: 
+       70:         from src.infrastructure.repositories.crm_repository import SqlCustomerRepository
+       71: 
+       72:         with self._repository.session_scope() as session:
+  -- Line 72 --
+       70:         from src.infrastructure.repositories.crm_repository import SqlCustomerRepository
+       71: 
+       72:         with self._repository.session_scope() as session:
+       73:             repository = SqlCustomerRepository(session)
+       74:             customer = None
+  -- Line 73 --
+       71: 
+       72:         with self._repository.session_scope() as session:
+       73:             repository = SqlCustomerRepository(session)
+       74:             customer = None
+       75:             for candidate in (normalized, normalized.upper()):
+  -- Line 139 --
+      137: 
+      138:         try:
+      139:             file_number = self._repository.save_case(data)
+      140:         except ShipmentCaseRepositoryError as exc:
+      141:             raise ShipmentServiceError(str(exc)) from exc
+
+FILE: src\modules\dg01_shipment\views.py
+  -- Line 79 --
+       77: 
+       78: #: خدمات لجستیکی قابل انتخاب در فرم.
+       79: _SERVICES: tuple[tuple[str, str], ...] = (
+       80:     ("پیکاپ از مبدا", "service_pickup"),
+       81:     ("تحویل در مقصد", "service_delivery"),
+  -- Line 110 --
+      108:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+      109:     try:
+      110:         from src.infrastructure.analytics.dashboard_query_service import (
+      111:             DashboardQueryService,
+      112:         )
+  -- Line 272 --
+      270:             self._metrics_provider = _default_metrics_provider()
+      271: 
+      272:         self._service_checkboxes: dict[str, QCheckBox] = {}
+      273:         self._summary_labels: dict[str, QLabel] = {}
+      274:         self._file_number = ""
+  -- Line 579 --
+      577:         services_layout.setContentsMargins(theme.spacing.md, theme.spacing.md, theme.spacing.md, theme.spacing.md)
+      578:         services_layout.setSpacing(theme.spacing.xs)
+      579:         for index, (label, key) in enumerate(_SERVICES):
+      580:             checkbox = QCheckBox(label)
+      581:             if key:
+  -- Line 582 --
+      580:             checkbox = QCheckBox(label)
+      581:             if key:
+      582:                 self._service_checkboxes[key] = checkbox
+      583:             services_layout.addWidget(checkbox, index // 2, index % 2)
+      584:         content_row.addWidget(services_frame, stretch=3)
+  -- Line 941 --
+      939:             "dimensions": dimensions,
+      940:         }
+      941:         for key, checkbox in self._service_checkboxes.items():
+      942:             payload[key] = checkbox.isChecked()
+      943:         return payload
+  -- Line 971 --
+      969:         self.txt_created.setText(datetime.now().strftime("%Y/%m/%d"))
+      970:         self.chk_license.setChecked(False)
+      971:         for checkbox in self._service_checkboxes.values():
+      972:             checkbox.setChecked(False)
+      973:         self.table_dims.setRowCount(1)
+
+FILE: src\modules\dg02_crm\views\customer_management_view.py
+  -- Line 170 --
+      168:         layout.addWidget(self.btn_email)
+      169: 
+      170:         self.btn_report = QPushButton("📈 گزارش ˅")
+      171:         self.btn_report.setCursor(Qt.CursorShape.PointingHandCursor)
+      172:         self.btn_report.setStyleSheet(self._toolbar_button_style())
+  -- Line 171 --
+      169: 
+      170:         self.btn_report = QPushButton("📈 گزارش ˅")
+      171:         self.btn_report.setCursor(Qt.CursorShape.PointingHandCursor)
+      172:         self.btn_report.setStyleSheet(self._toolbar_button_style())
+      173:         layout.addWidget(self.btn_report)
+  -- Line 172 --
+      170:         self.btn_report = QPushButton("📈 گزارش ˅")
+      171:         self.btn_report.setCursor(Qt.CursorShape.PointingHandCursor)
+      172:         self.btn_report.setStyleSheet(self._toolbar_button_style())
+      173:         layout.addWidget(self.btn_report)
+      174: 
+  -- Line 173 --
+      171:         self.btn_report.setCursor(Qt.CursorShape.PointingHandCursor)
+      172:         self.btn_report.setStyleSheet(self._toolbar_button_style())
+      173:         layout.addWidget(self.btn_report)
+      174: 
+      175:         self.btn_more = QPushButton("⋮ بیشتر")
+
+FILE: src\modules\dg02_customer_management\presentation\views\dg02_dashboard_view.py
+  -- Line 78 --
+       76:     """
+       77:     try:
+       78:         from src.infrastructure.analytics.dashboard_query_service import (
+       79:             DashboardQueryService,
+       80:         )
+
+FILE: src\modules\dg03_partners_agents\presentation\views\dg03_dashboard_view.py
+  -- Line 59 --
+       57:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       58:     try:
+       59:         from src.infrastructure.analytics.dashboard_query_service import (
+       60:             DashboardQueryService,
+       61:         )
+
+FILE: src\modules\dg04_transport_logistics\presentation\views\dg04_dashboard_view.py
+  -- Line 64 --
+       62:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       63:     try:
+       64:         from src.infrastructure.analytics.dashboard_query_service import (
+       65:             DashboardQueryService,
+       66:         )
+
+FILE: src\modules\dg05_cargo_goods\presentation\views\dg05_dashboard_view.py
+  -- Line 59 --
+       57:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       58:     try:
+       59:         from src.infrastructure.analytics.dashboard_query_service import (
+       60:             DashboardQueryService,
+       61:         )
+
+FILE: src\modules\dg06_fleet_management\presentation\views\dg06_dashboard_view.py
+  -- Line 64 --
+       62:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       63:     try:
+       64:         from src.infrastructure.analytics.dashboard_query_service import (
+       65:             DashboardQueryService,
+       66:         )
+
+FILE: src\modules\dg07_driver_management\presentation\views\dg07_dashboard_view.py
+  -- Line 64 --
+       62:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       63:     try:
+       64:         from src.infrastructure.analytics.dashboard_query_service import (
+       65:             DashboardQueryService,
+       66:         )
+
+FILE: src\modules\dg08_customs_clearance\presentation\views\dg08_dashboard_view.py
+  -- Line 60 --
+       58:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       59:     try:
+       60:         from src.infrastructure.analytics.dashboard_query_service import (
+       61:             DashboardQueryService,
+       62:         )
+
+FILE: src\modules\dg09_documents_correspondence\presentation\views\dg09_dashboard_view.py
+  -- Line 54 --
+       52:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       53:     try:
+       54:         from src.infrastructure.analytics.dashboard_query_service import (
+       55:             DashboardQueryService,
+       56:         )
+
+FILE: src\modules\dg10_financial_accounting\presentation\views\dg10_dashboard_view.py
+  -- Line 56 --
+       54:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       55:     try:
+       56:         from src.infrastructure.analytics.dashboard_query_service import (
+       57:             DashboardQueryService,
+       58:         )
+
+FILE: src\modules\dg11_treasury_management\presentation\views\dg11_dashboard_view.py
+  -- Line 56 --
+       54:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+       55:     try:
+       56:         from src.infrastructure.analytics.dashboard_query_service import (
+       57:             DashboardQueryService,
+       58:         )
+
+FILE: src\modules\dg12_bank_and_currency\presentation\views\dg12_dashboard_view.py
+  -- Line 109 --
+      107:     هرگز به در دسترس بودن پایگاه داده وابسته نباشد.
+      108:     """
+      109:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      110:     from src.infrastructure.database.engine import get_engine
+      111: 
+
+FILE: src\modules\dg13_reports_management\presentation\views\dg13_dashboard_view.py
+  -- Line 53 --
+       51: 
+       52: #: دسته‌بندی‌های گزارش — شرح ثابتِ قابلیت‌ها (بدون شمارشِ ساختگی).
+       53: _REPORT_CATEGORIES: tuple[tuple[str, str, str], ...] = (
+       54:     ("گزارش‌های مالی و حسابداری", "سود و زیان، مانده بدهکاران و گردش نقدی", "📑"),
+       55:     ("گزارش‌های عملیاتی حمل و نقل", "عملکرد ناوگان، رانندگان و ترخیص", "🚛"),
+  -- Line 65 --
+       63: 
+       64: #: ابزارهای گزارش — شرح ثابتِ قابلیت‌ها (بدون دادهٔ ساختگی).
+       65: _REPORT_ACTIONS: tuple[tuple[str, str, str], ...] = (
+       66:     ("دریافت گزارش‌ها", "دانلود گزارش‌های آماده", "📥"),
+       67:     ("اشتراک‌گذاری", "ارسال و اشتراک گزارش", "🔗"),
+  -- Line 140 --
+      138: def _default_metrics_provider() -> DashboardMetricsProvider:
+      139:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      140:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      141:     from src.infrastructure.database.engine import get_engine
+      142: 
+  -- Line 164 --
+      162: 
+      163:         self._kpi_layout: QVBoxLayout
+      164:         self._reports_layout: QVBoxLayout
+      165:         self._build_ui()
+      166:         self.refresh()
+  -- Line 184 --
+      182:         body.setSpacing(theme.spacing.lg)
+      183: 
+      184:         reports_frame, self._reports_layout = self._build_reports_panel()
+      185:         body.addWidget(reports_frame, 5)
+      186: 
+  -- Line 208 --
+      206:         return container
+      207: 
+      208:     def _build_reports_panel(self) -> tuple[QWidget, QVBoxLayout]:
+      209:         """کارت «فهرست گزارش‌ها» که محتوای آن از snapshot پر می‌شود."""
+      210:         frame = QFrame()
+  -- Line 243 --
+      241:         grid = QGridLayout()
+      242:         grid.setSpacing(theme.spacing.sm)
+      243:         for index, (title, description, icon) in enumerate(_REPORT_CATEGORIES):
+      244:             card = SectionCard(
+      245:                 title=title,
+  -- Line 271 --
+      269:         grid = QGridLayout()
+      270:         grid.setSpacing(theme.spacing.sm)
+      271:         for index, (title, description, icon) in enumerate(_REPORT_ACTIONS):
+      272:             card = SectionCard(
+      273:                 title=title,
+  -- Line 309 --
+      307:             self._kpi_layout.addWidget(self.build_empty_state(reason))
+      308: 
+      309:         self._clear_layout(self._reports_layout)
+      310:         if metrics:
+      311:             self._reports_layout.addWidget(self._build_metrics_table(metrics))
+  -- Line 311 --
+      309:         self._clear_layout(self._reports_layout)
+      310:         if metrics:
+      311:             self._reports_layout.addWidget(self._build_metrics_table(metrics))
+      312:         else:
+      313:             self._reports_layout.addWidget(self.build_empty_state(reason))
+  -- Line 313 --
+      311:             self._reports_layout.addWidget(self._build_metrics_table(metrics))
+      312:         else:
+      313:             self._reports_layout.addWidget(self.build_empty_state(reason))
+      314: 
+      315:     def _build_metrics_table(self, metrics: Sequence[MetricPoint]) -> QTableWidget:
+
+FILE: src\modules\dg14_bi_management\presentation\views\dg14_dashboard_view.py
+  -- Line 132 --
+      130: def _default_metrics_provider() -> DashboardMetricsProvider:
+      131:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      132:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      133:     from src.infrastructure.database.engine import get_engine
+      134: 
+
+FILE: src\modules\dg15_tracking_management\presentation\views\dg15_dashboard_view.py
+  -- Line 154 --
+      152: def _default_metrics_provider() -> DashboardMetricsProvider:
+      153:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      154:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      155:     from src.infrastructure.database.engine import get_engine
+      156: 
+
+FILE: src\modules\dg16_notifications_tasks\presentation\views\dg16_dashboard_view.py
+  -- Line 134 --
+      132: def _default_metrics_provider() -> DashboardMetricsProvider:
+      133:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      134:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      135:     from src.infrastructure.database.engine import get_engine
+      136: 
+
+FILE: src\modules\dg17_search_management\presentation\views\dg17_dashboard_view.py
+  -- Line 156 --
+      154: def _default_metrics_provider() -> DashboardMetricsProvider:
+      155:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      156:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      157:     from src.infrastructure.database.engine import get_engine
+      158: 
+
+FILE: src\modules\dg18_access_management\presentation\views\dg18_dashboard_view.py
+  -- Line 154 --
+      152: def _default_metrics_provider() -> DashboardMetricsProvider:
+      153:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      154:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      155:     from src.infrastructure.database.engine import get_engine
+      156: 
+
+FILE: src\modules\dg19_system_settings\presentation\views\dg19_dashboard_view.py
+  -- Line 194 --
+      192: def _default_metrics_provider() -> DashboardMetricsProvider:
+      193:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      194:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      195:     from src.infrastructure.database.engine import get_engine
+      196: 
+
+FILE: src\modules\dg20_foreign_relations\presentation\views\dg20_dashboard_view.py
+  -- Line 140 --
+      138: def _default_metrics_provider() -> DashboardMetricsProvider:
+      139:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      140:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      141:     from src.infrastructure.database.engine import get_engine
+      142: 
+
+FILE: src\modules\dg21_management_dashboard\presentation\views\dg21_dashboard_view.py
+  -- Line 131 --
+      129: def _default_metrics_provider() -> DashboardMetricsProvider:
+      130:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت تنبل می‌سازد."""
+      131:     from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+      132:     from src.infrastructure.database.engine import get_engine
+      133: 
+
+FILE: src\infrastructure\analytics\__init__.py
+  -- Line 9 --
+        7: from __future__ import annotations
+        8: 
+        9: from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+       10: 
+       11: __all__ = ["DashboardQueryService"]
+
+FILE: src\infrastructure\database\lifecycle.py
+  -- Line 103 --
+      101:         self.check_migrations()
+      102: 
+      103:     def get_session(self) -> Session:
+      104:         """Return a new database session bound to the application engine."""
+      105:         return Session(self.engine)
+
+FILE: src\infrastructure\database\session.py
+  -- Line 34 --
+       32: sync_engine: Engine = get_engine()
+       33: 
+       34: SyncSessionLocal = sessionmaker(
+       35:     bind=sync_engine,
+       36:     autoflush=False,
+  -- Line 50 --
+       48:         self._engine = engine or sync_engine
+       49:         self._session_factory = (
+       50:             SyncSessionLocal
+       51:             if engine is None
+       52:             else sessionmaker(
+  -- Line 89 --
+       87: 
+       88: 
+       89: def get_session_manager(engine: Engine | None = None) -> DatabaseSessionManager:
+       90:     global _session_manager_instance
+       91:     if _session_manager_instance is None:
+  -- Line 97 --
+       95: 
+       96: @contextmanager
+       97: def get_session() -> Generator[Session, None, None]:
+       98:     """Standard context manager for transactional database operations."""
+       99:     manager = get_session_manager()
+  -- Line 99 --
+       97: def get_session() -> Generator[Session, None, None]:
+       98:     """Standard context manager for transactional database operations."""
+       99:     manager = get_session_manager()
+      100:     with manager.session_scope() as session:
+      101:         yield session
+  -- Line 105 --
+      103: 
+      104: # Standard module-level aliases
+      105: session_scope = get_session
+      106: get_sync_session = get_session
+  -- Line 106 --
+      104: # Standard module-level aliases
+      105: session_scope = get_session
+      106: get_sync_session = get_session
+
+FILE: src\infrastructure\database\session_manager.py
+  -- Line 16 --
+       14: from src.infrastructure.database.session import (
+       15:     DatabaseSessionManager,
+       16:     get_session,
+       17:     get_session_manager,
+       18:     session_scope,
+  -- Line 17 --
+       15:     DatabaseSessionManager,
+       16:     get_session,
+       17:     get_session_manager,
+       18:     session_scope,
+       19: )
+  -- Line 23 --
+       21: __all__ = [
+       22:     "DatabaseSessionManager",
+       23:     "get_session",
+       24:     "get_session_manager",
+       25:     "session_scope",
+  -- Line 24 --
+       22:     "DatabaseSessionManager",
+       23:     "get_session",
+       24:     "get_session_manager",
+       25:     "session_scope",
+       26: ]
+
+FILE: src\infrastructure\database\__init__.py
+  -- Line 25 --
+       23: from src.infrastructure.database.session import (
+       24:     DatabaseSessionManager,
+       25:     get_session,
+       26:     get_session_manager,
+       27:     session_scope,
+  -- Line 26 --
+       24:     DatabaseSessionManager,
+       25:     get_session,
+       26:     get_session_manager,
+       27:     session_scope,
+       28: )
+  -- Line 40 --
+       38:     "TimestampMixin",
+       39:     "bootstrap_database",
+       40:     "get_session",
+       41:     "get_session_manager",
+       42:     "register_models",
+  -- Line 41 --
+       39:     "bootstrap_database",
+       40:     "get_session",
+       41:     "get_session_manager",
+       42:     "register_models",
+       43:     "session_scope",
+
+FILE: src\infrastructure\repositories\crm_repository.py
+  -- Line 4 --
+        2: 
+        3: This is the **only** concrete implementation of the
+        4: :class:`src.domains.crm.customer.models.CustomerRepository` protocol.  It maps
+        5: the canonical ORM rows of :mod:`src.infrastructure.database.models.crm` onto
+        6: the pure domain entities, so the domain layer never sees an ORM instance.
+  -- Line 22 --
+       20:     CustomerEntity,
+       21:     CustomerInteractionEntity,
+       22:     CustomerRepository,
+       23: )
+       24: from src.infrastructure.database.models.crm import (
+  -- Line 31 --
+       29: 
+       30: 
+       31: class SqlCustomerRepository(CustomerRepository):
+       32:     """PostgreSQL/SQLAlchemy backed customer repository."""
+       33: 
+  -- Line 268 --
+      266: 
+      267: 
+      268: __all__ = ["SqlCustomerRepository"]

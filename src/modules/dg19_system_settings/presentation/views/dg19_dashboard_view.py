@@ -1,3 +1,4 @@
+from src.presentation.styles import theme_manager
 """DG19 — داشبورد مدیریت تنظیمات سیستم.
 
 پس از فاز ۴ (P4-01..P4-07) این ویو:

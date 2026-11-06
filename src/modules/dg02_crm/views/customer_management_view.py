@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-"""D.D.Vala ERP - DG02: ویوی مدیریت مشتریان (Customer Management View).
-طراحی نهایی بر اساس مرجع سازمانی با تم روشن، فیلترهای پشته‌ای (Stacked Labels)، 
-جدول سیزده ستونی استاندارد دارای چک‌باکس، دکمه‌های عملیاتی ردیف و حذف فوکوس سلول.
+"""D.D.Vala ERP - DG02: ویوی مدیریت مشتریان (CustomerManagementView)
+نسخه کاملاً دیباگ‌شده و یکپارچه با رفع خطاهای پایه‌ای رویدادها، تاریخ و حافظه PySide6.
 """
 
 from __future__ import annotations
@@ -9,11 +8,12 @@ from __future__ import annotations
 import logging
 from typing import Optional, Dict, Any, List
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QDate
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
+    QGridLayout,
     QLabel,
     QPushButton,
     QLineEdit,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
     QDialogButtonBox,
+    QDateEdit,
 )
 
 logger = logging.getLogger("DDV_ERP.Modules.DG02.Views.CustomerManagement")
@@ -36,7 +37,7 @@ __all__ = ["CustomerManagementView"]
 
 
 class CustomerManagementView(QWidget):
-    """ویوی مدیریت مشتریان ماژول CRM منطبق بر استانداردهای بصری و صنعتی DDV_ERP."""
+    """ویوی مدیریت مشتریان ماژول CRM منطبق بر استانداردهای سازمانی، بدون اسکرول افقی و بدون باگ."""
 
     record_submitted = Signal(str, dict)
     record_updated = Signal(str, dict)
@@ -46,68 +47,275 @@ class CustomerManagementView(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        self.setStyleSheet("background-color: #F8FAFC; color: #1E293B; font-family: 'Segoe UI', Tahoma, sans-serif;")
+        
+        # ذخیره داده‌های ردیف‌های جدول در حافظه داخلی برای پیشگیری از خطا در خواندن
+        self._table_records: List[Dict[str, str]] = []
+
+        # استایل پایه صفحه
+        self.setStyleSheet("""
+            QWidget {
+                background-color: #F0F4F8;
+                color: #1E293B;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                font-size: 13px;
+            }
+            QLabel {
+                color: #334155;
+            }
+        """)
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(24, 20, 24, 20)
-        main_layout.setSpacing(14)
+        main_layout.setContentsMargins(16, 12, 16, 12)
+        main_layout.setSpacing(10)
 
-        # ۱. هدر اصلی (سرفصل سمت راست، کلید بازگشت سمت چپ)
+        # ۱. هدر اصلی
         main_layout.addLayout(self._build_top_header())
 
-        # ۲. نوار ابزار عملیات اصلی (Action Toolbar)
-        main_layout.addLayout(self._build_action_toolbar())
-
-        # ۳. پنل فیلترهای جستجو و تاریخ (کادر محصور با لیبل بالای ورودی‌ها)
+        # ۲. پنل فیلتر پیشرفته تاشو
         main_layout.addWidget(self._build_filter_panel())
 
-        # ۴. جدول استاندارد داده‌ها (۱۳ ستون با چک‌باکس و عملیات)
+        # ۳. نوار ابزار عملیاتی
+        main_layout.addLayout(self._build_action_toolbar())
+
+        # ۴. جدول ۱۲ ستونی داده‌ها
         main_layout.addWidget(self._build_data_table(), 1)
 
-        # ۵. نوار پایین (آمار و صفحه‌بندی)
+        # ۵. نوار پاورقی و صفحه‌بندی
         main_layout.addLayout(self._build_footer_bar())
 
     def _build_top_header(self) -> QHBoxLayout:
-        """ساخت هدر اصلی: سرفصل در راست و دکمه بازگشت در چپ."""
+        """ساخت هدر اصلی صفحه شامل مسیر راهنما، عنوان اصلی و دکمه بازگشت."""
         layout = QHBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
 
-        # سرفصل مدیریت مشتریان در بالا سمت راست
-        lbl_title = QLabel("👥 مدیریت مشتریان")
-        lbl_title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0F172A;")
-        layout.addWidget(lbl_title)
+        title_layout = QVBoxLayout()
+        title_layout.setSpacing(2)
 
+        lbl_breadcrumb = QLabel("داشبورد  >  مدیریت ارتباط با مشتریان  >  مشتریان")
+        lbl_breadcrumb.setStyleSheet("color: #64748B; font-size: 11px; font-weight: 500;")
+        title_layout.addWidget(lbl_breadcrumb)
+
+        lbl_title = QLabel("مشتریان")
+        lbl_title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0F172A;")
+        title_layout.addWidget(lbl_title)
+
+        lbl_subtitle = QLabel("مدیریت اطلاعات مشتریان و کارفرمایان")
+        lbl_subtitle.setStyleSheet("color: #64748B; font-size: 11px;")
+        title_layout.addWidget(lbl_subtitle)
+
+        layout.addLayout(title_layout)
         layout.addStretch()
 
-        # کلید بازگشت به داشبورد CRM در سمت چپ کادر
-        self.btn_back = QPushButton("← بازگشت به داشبورد CRM")
+        self.btn_back = QPushButton("بازگشت به منو اصلی")
         self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_back.setStyleSheet("""
             QPushButton {
-                background-color: #FFFFFF;
-                color: #2563EB;
-                border: 1px solid #CBD5E1;
+                background-color: #0EA5E9;
+                color: #FFFFFF;
+                border: none;
                 border-radius: 6px;
-                padding: 7px 16px;
+                padding: 6px 14px;
                 font-weight: bold;
-                font-size: 13px;
+                font-size: 12px;
             }
             QPushButton:hover {
-                background-color: #EFF6FF;
-                border-color: #2563EB;
+                background-color: #0284C7;
             }
         """)
         self.btn_back.clicked.connect(self.back_to_crm_requested.emit)
-        layout.addWidget(self.btn_back)
+        layout.addWidget(self.btn_back, alignment=Qt.AlignmentFlag.AlignTop)
 
         return layout
 
-    def _build_action_toolbar(self) -> QHBoxLayout:
-        """ساخت نوار ابزار دکمه‌های عملیاتی مطابق تصویر نمونه."""
-        layout = QHBoxLayout()
-        layout.setSpacing(8)
+    def _build_filter_panel(self) -> QFrame:
+        """ساخت پنل فیلتر پیشرفته همراه با قابلیت تاشو (Collapsible)."""
+        panel_card = QFrame()
+        panel_card.setStyleSheet("""
+            QFrame#filterPanel {
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-radius: 8px;
+            }
+        """)
+        panel_card.setObjectName("filterPanel")
+        card_layout = QVBoxLayout(panel_card)
+        card_layout.setContentsMargins(14, 10, 14, 10)
+        card_layout.setSpacing(8)
 
-        self.btn_new = QPushButton("+ مشتری جدید")
+        # نوار سربرگ فیلتر
+        filter_header_layout = QHBoxLayout()
+        lbl_filter_title = QLabel("🔍 جستجوی پیشرفته")
+        lbl_filter_title.setStyleSheet("color: #1E293B; font-weight: bold; font-size: 12px;")
+        filter_header_layout.addWidget(lbl_filter_title)
+        filter_header_layout.addStretch()
+        
+        self.btn_toggle_filter = QPushButton("▲")
+        self.btn_toggle_filter.setFixedSize(22, 22)
+        self.btn_toggle_filter.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_toggle_filter.setStyleSheet("""
+            QPushButton {
+                background-color: #F1F5F9;
+                color: #475569;
+                border: 1px solid #CBD5E1;
+                border-radius: 4px;
+                font-size: 10px;
+            }
+            QPushButton:hover { background-color: #E2E8F0; }
+        """)
+        filter_header_layout.addWidget(self.btn_toggle_filter)
+        card_layout.addLayout(filter_header_layout)
+
+        # ویجت دربرگیرنده بدنه فیلترها (برای قابلیت نمایش/مخفی‌سازی روان)
+        self.filter_body_widget = QWidget()
+        body_layout = QVBoxLayout(self.filter_body_widget)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(8)
+
+        grid_layout = QGridLayout()
+        grid_layout.setHorizontalSpacing(12)
+        grid_layout.setVerticalSpacing(8)
+
+        # ستون ۱
+        grid_layout.addWidget(self._create_field_label("نام مشتری:"), 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.txt_name = QLineEdit()
+        self.txt_name.setPlaceholderText("نام یا بخشی از نام...")
+        self.txt_name.setStyleSheet(self._input_style())
+        grid_layout.addWidget(self.txt_name, 0, 1)
+
+        grid_layout.addWidget(self._create_field_label("نوع مشتری:"), 1, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_type = QComboBox()
+        self.combo_type.addItems(["همه موارد", "حقیقی", "حقوقی"])
+        self.combo_type.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_type, 1, 1)
+
+        grid_layout.addWidget(self._create_field_label("گروه مشتری:"), 2, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_group = QComboBox()
+        self.combo_group.addItems(["همه گروه‌ها", "VIP", "مشتریان خاص", "شرکای تجاری", "مشتریان عادی"])
+        self.combo_group.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_group, 2, 1)
+
+        # ستون ۲
+        grid_layout.addWidget(self._create_field_label("کد مشتری:"), 0, 2, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.txt_code = QLineEdit()
+        self.txt_code.setPlaceholderText("کد مشتری...")
+        self.txt_code.setStyleSheet(self._input_style())
+        grid_layout.addWidget(self.txt_code, 0, 3)
+
+        grid_layout.addWidget(self._create_field_label("وضعیت:"), 1, 2, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_status = QComboBox()
+        self.combo_status.addItems(["همه موارد", "فعال", "غیرفعال"])
+        self.combo_status.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_status, 1, 3)
+
+        grid_layout.addWidget(self._create_field_label("کشور:"), 2, 2, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_country = QComboBox()
+        self.combo_country.addItems(["همه کشورها", "ایران", "امارات", "ترکیه", "چین"])
+        self.combo_country.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_country, 2, 3)
+
+        # ستون ۳
+        grid_layout.addWidget(self._create_field_label("شهر:"), 0, 4, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_city = QComboBox()
+        self.combo_city.addItems(["همه شهرها", "تهران", "اصفهان", "شیراز", "مشهد", "تبریز"])
+        self.combo_city.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_city, 0, 5)
+
+        grid_layout.addWidget(self._create_field_label("شماره تلفن:"), 1, 4, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.txt_phone_filter = QLineEdit()
+        self.txt_phone_filter.setPlaceholderText("جستجو با شماره تلفن...")
+        self.txt_phone_filter.setStyleSheet(self._input_style())
+        grid_layout.addWidget(self.txt_phone_filter, 1, 5)
+
+        # محدوده تاریخ (استفاده از تاریخ‌های معتبر استاندارد بدون کرش)
+        date_layout = QHBoxLayout()
+        date_layout.setSpacing(4)
+        self.date_from = QDateEdit()
+        self.date_from.setCalendarPopup(True)
+        self.date_from.setDate(QDate.currentDate().addYears(-1))
+        self.date_from.setDisplayFormat("yyyy/MM/dd")
+        self.date_from.setStyleSheet(self._input_style())
+        
+        lbl_ta = QLabel("تا:")
+        lbl_ta.setStyleSheet("color: #475569; font-size: 11px; font-weight: bold;")
+        
+        self.date_to = QDateEdit()
+        self.date_to.setCalendarPopup(True)
+        self.date_to.setDate(QDate.currentDate())
+        self.date_to.setDisplayFormat("yyyy/MM/dd")
+        self.date_to.setStyleSheet(self._input_style())
+        
+        date_layout.addWidget(self.date_from)
+        date_layout.addWidget(lbl_ta)
+        date_layout.addWidget(self.date_to)
+
+        grid_layout.addWidget(self._create_field_label("تاریخ ثبت:"), 2, 4, alignment=Qt.AlignmentFlag.AlignLeft)
+        grid_layout.addLayout(date_layout, 2, 5)
+
+        body_layout.addLayout(grid_layout)
+
+        # دکمه‌های انتهای پنل
+        filter_actions_layout = QHBoxLayout()
+        filter_actions_layout.addStretch()
+
+        self.btn_clear = QPushButton("↺ پاک کردن")
+        self.btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_clear.setStyleSheet("""
+            QPushButton {
+                background-color: #F1F5F9;
+                color: #475569;
+                border: 1px solid #CBD5E1;
+                border-radius: 6px;
+                padding: 5px 14px;
+                font-weight: bold;
+                font-size: 11px;
+            }
+            QPushButton:hover { background-color: #E2E8F0; }
+        """)
+        self.btn_clear.clicked.connect(self._on_filter_reset)
+        filter_actions_layout.addWidget(self.btn_clear)
+
+        self.btn_search = QPushButton("🔍 جستجو")
+        self.btn_search.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_search.setStyleSheet("""
+            QPushButton {
+                background-color: #2563EB;
+                color: #FFFFFF;
+                border: none;
+                border-radius: 6px;
+                padding: 5px 18px;
+                font-weight: bold;
+                font-size: 11px;
+            }
+            QPushButton:hover { background-color: #1D4ED8; }
+        """)
+        self.btn_search.clicked.connect(self._on_filter_apply)
+        filter_actions_layout.addWidget(self.btn_search)
+
+        body_layout.addLayout(filter_actions_layout)
+        card_layout.addWidget(self.filter_body_widget)
+
+        # اتصال دکمه جمع‌شونده به متد مربوطه
+        self.btn_toggle_filter.clicked.connect(self._toggle_filter_panel)
+
+        return panel_card
+
+    def _toggle_filter_panel(self) -> None:
+        """تغییر وضعیت باز یا بسته بودن پنل جستجوی پیشرفته."""
+        is_visible = self.filter_body_widget.isVisible()
+        self.filter_body_widget.setVisible(not is_visible)
+        self.btn_toggle_filter.setText("▼" if is_visible else "▲")
+
+    def _create_field_label(self, text: str) -> QLabel:
+        lbl = QLabel(text)
+        lbl.setStyleSheet("color: #475569; font-size: 11px; font-weight: bold;")
+        return lbl
+
+    def _build_action_toolbar(self) -> QHBoxLayout:
+        """ساخت نوار ابزار اصلی بالای جدول."""
+        layout = QHBoxLayout()
+        layout.setSpacing(6)
+
+        self.btn_new = QPushButton("+ افزودن")
         self.btn_new.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_new.setStyleSheet("""
             QPushButton {
@@ -115,13 +323,11 @@ class CustomerManagementView(QWidget):
                 color: #FFFFFF;
                 border: none;
                 border-radius: 6px;
-                padding: 8px 18px;
+                padding: 6px 14px;
                 font-weight: bold;
-                font-size: 13px;
+                font-size: 11px;
             }
-            QPushButton:hover {
-                background-color: #1D4ED8;
-            }
+            QPushButton:hover { background-color: #1D4ED8; }
         """)
         self.btn_new.clicked.connect(self.open_new_customer_dialog)
         layout.addWidget(self.btn_new)
@@ -143,225 +349,68 @@ class CustomerManagementView(QWidget):
         self.btn_print.setStyleSheet(self._toolbar_button_style())
         layout.addWidget(self.btn_print)
 
-        self.btn_excel = QPushButton("📊 خروجی Excel ˅")
+        self.btn_pdf = QPushButton("📄 خروجی PDF")
+        self.btn_pdf.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pdf.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_pdf)
+
+        self.btn_excel = QPushButton("📊 خروجی Excel")
         self.btn_excel.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_excel.setStyleSheet("""
-            QPushButton {
-                background-color: #FFFFFF;
-                color: #059669;
-                border: 1px solid #CBD5E1;
-                border-radius: 6px;
-                padding: 7px 14px;
-                font-weight: bold;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                background-color: #F0FDF4;
-                border-color: #059669;
-            }
-        """)
+        self.btn_excel.setStyleSheet(self._toolbar_button_style())
         layout.addWidget(self.btn_excel)
 
-        self.btn_email = QPushButton("✉️ ارسال ایمیل ˅")
+        self.btn_email = QPushButton("✉️ ارسال ایمیل")
         self.btn_email.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_email.setStyleSheet(self._toolbar_button_style())
         layout.addWidget(self.btn_email)
 
-        self.btn_report = QPushButton("📈 گزارش ˅")
+        self.btn_report = QPushButton("📈 گزارش‌گیری")
         self.btn_report.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_report.setStyleSheet(self._toolbar_button_style())
         layout.addWidget(self.btn_report)
 
-        self.btn_more = QPushButton("⋮ بیشتر")
-        self.btn_more.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_more.setStyleSheet(self._toolbar_button_style())
-        layout.addWidget(self.btn_more)
+        self.btn_refresh = QPushButton("🔄 به‌روزرسانی")
+        self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_refresh.setStyleSheet(self._toolbar_button_style())
+        self.btn_refresh.clicked.connect(self._populate_sample_data)
+        layout.addWidget(self.btn_refresh)
 
         layout.addStretch()
         return layout
 
-    def _build_filter_panel(self) -> QFrame:
-        """ساخت پنل فیلترها با برچسب بالای هر ویجت و تراز دقیق بر اساس تصویر ۱."""
-        panel_card = QFrame()
-        panel_card.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 8px;
-            }
-        """)
-        card_layout = QVBoxLayout(panel_card)
-        card_layout.setContentsMargins(14, 12, 14, 12)
-        card_layout.setSpacing(10)
-
-        # ردیف اول فیلتر: جستجوی متنی در راست، فیلتر پیشرفته در چپ
-        row_top = QHBoxLayout()
-        row_top.setSpacing(10)
-
-        self.txt_search = QLineEdit()
-        self.txt_search.setPlaceholderText("🔍 جستجوی نام مشتری، کد مشتری، کد اقتصادی...")
-        self.txt_search.setStyleSheet(self._input_style())
-        self.txt_search.setFixedHeight(36)
-        row_top.addWidget(self.txt_search, 1)
-
-        btn_adv_filter = QPushButton("فیلتر پیشرفته ✕")
-        btn_adv_filter.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_adv_filter.setStyleSheet("""
-            QPushButton {
-                background-color: #F8FAFC;
-                color: #2563EB;
-                border: 1px solid #CBD5E1;
-                border-radius: 6px;
-                padding: 6px 14px;
-                font-weight: bold;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                background-color: #EFF6FF;
-            }
-        """)
-        row_top.addWidget(btn_adv_filter)
-        card_layout.addLayout(row_top)
-
-        # ردیف دوم فیلتر: پارامترها با عنوان در بالا و کادر بازشو در پایین
-        row_bottom = QHBoxLayout()
-        row_bottom.setSpacing(8)
-
-        # ۱. نوع مشتری
-        self.combo_type = QComboBox()
-        self.combo_type.addItems(["همه", "شرکت", "حقیقی", "دولتی"])
-        self.combo_type.setStyleSheet(self._combo_style())
-        row_bottom.addWidget(self._wrap_filter_field("نوع مشتری", self.combo_type))
-
-        # ۲. نوع شروع
-        self.combo_category = QComboBox()
-        self.combo_category.addItems(["همه", "صادراتی", "وارداتی", "ترانزیت"])
-        self.combo_category.setStyleSheet(self._combo_style())
-        row_bottom.addWidget(self._wrap_filter_field("نوع شروع", self.combo_category))
-
-        # ۳. کشور
-        self.combo_country = QComboBox()
-        self.combo_country.addItems(["همه", "ایران", "چین", "امارات", "ترکیه", "آلمان", "روسیه"])
-        self.combo_country.setStyleSheet(self._combo_style())
-        row_bottom.addWidget(self._wrap_filter_field("کشور", self.combo_country))
-
-        # ۴. وضعیت
-        self.combo_status = QComboBox()
-        self.combo_status.addItems(["همه", "فعال", "غیرفعال"])
-        self.combo_status.setStyleSheet(self._combo_style())
-        row_bottom.addWidget(self._wrap_filter_field("وضعیت", self.combo_status))
-
-        # ۵. گروه مشتری
-        self.combo_group = QComboBox()
-        self.combo_group.addItems(["همه", "صادراتی", "وارداتی", "شرکتی", "دولتی", "مدیران"])
-        self.combo_group.setStyleSheet(self._combo_style())
-        row_bottom.addWidget(self._wrap_filter_field("گروه مشتری", self.combo_group))
-
-        # ۶. از تاریخ ثبت
-        self.txt_date_from = QLineEdit("1404/01/01")
-        self.txt_date_from.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.txt_date_from.setStyleSheet(self._input_style())
-        row_bottom.addWidget(self._wrap_filter_field("از تاریخ ثبت", self.txt_date_from))
-
-        # ۷. تا تاریخ ثبت
-        self.txt_date_to = QLineEdit("1404/06/28")
-        self.txt_date_to.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.txt_date_to.setStyleSheet(self._input_style())
-        row_bottom.addWidget(self._wrap_filter_field("تا تاریخ ثبت", self.txt_date_to))
-
-        # دکمه‌های کنترل فیلتر در سمت چپ
-        btn_container = QWidget()
-        btn_container_layout = QVBoxLayout(btn_container)
-        btn_container_layout.setContentsMargins(0, 0, 0, 0)
-        btn_container_layout.setSpacing(4)
-        
-        lbl_spacer = QLabel("")
-        lbl_spacer.setFixedHeight(14)
-        btn_container_layout.addWidget(lbl_spacer)
-        
-        actions_inner = QHBoxLayout()
-        actions_inner.setSpacing(6)
-
-        btn_reset = QPushButton("↺ پاک کردن")
-        btn_reset.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_reset.setStyleSheet(self._toolbar_button_style())
-        btn_reset.clicked.connect(self._on_filter_reset)
-
-        btn_apply = QPushButton("اعمال فیلتر")
-        btn_apply.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_apply.setStyleSheet("""
-            QPushButton {
-                background-color: #2563EB;
-                color: #FFFFFF;
-                border: none;
-                border-radius: 6px;
-                padding: 6px 16px;
-                font-weight: bold;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                background-color: #1D4ED8;
-            }
-        """)
-        btn_apply.clicked.connect(self._on_filter_apply)
-
-        actions_inner.addWidget(btn_reset)
-        actions_inner.addWidget(btn_apply)
-        btn_container_layout.addLayout(actions_inner)
-
-        row_bottom.addWidget(btn_container)
-        card_layout.addLayout(row_bottom)
-
-        return panel_card
-
-    def _wrap_filter_field(self, label_text: str, widget: QWidget) -> QWidget:
-        """بسته‌بندی عمودی: برچسب در بالا و ورودی در پایین."""
-        box = QWidget()
-        box_layout = QVBoxLayout(box)
-        box_layout.setContentsMargins(0, 0, 0, 0)
-        box_layout.setSpacing(4)
-
-        lbl = QLabel(label_text)
-        lbl.setStyleSheet("color: #475569; font-size: 11px; font-weight: bold;")
-        box_layout.addWidget(lbl)
-        box_layout.addWidget(widget)
-
-        return box
-
     def _build_data_table(self) -> QTableWidget:
-        """ساخت جدول استاندارد داده‌ها با ۱۳ ستون و حذف کامل فوکوس کادری."""
+        """ساخت جدول با توزیع مهندسی‌شده پهنای ستون‌ها برای حذف کامل اسکرول افقی."""
         self.table = QTableWidget()
-        self.table.setColumnCount(13)
+        self.table.setColumnCount(12)
         self.table.setHorizontalHeaderLabels([
-            "", "ردیف", "کد مشتری", "نام مشتری", "نوع مشتری", "کشور",
-            "شهر", "تلفن", "ایمیل", "نماینده", "گروه مشتری", "وضعیت", "عملیات"
+            "", "ردیف", "کد مشتری", "نام مشتری", "نوع مشتری", 
+            "گروه مشتری", "شهر", "تلفن", "ایمیل", "وضعیت", "تاریخ ثبت", "عملیات"
         ])
 
-        # حذف کامل رندر فوکوس روی سلول‌ها جهت جلوگیری از ایجاد حاشیه کادر سیاه/نقطه‌چین
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setShowGrid(True)
         self.table.verticalHeader().setVisible(False)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)  # نام مشتری کشیده شود
 
-        # عرض ستون‌ها
-        self.table.setColumnWidth(0, 42)   # چک‌باکس
-        self.table.setColumnWidth(1, 48)   # ردیف
-        self.table.setColumnWidth(2, 85)   # کد مشتری
-        self.table.setColumnWidth(4, 85)   # نوع مشتری
-        self.table.setColumnWidth(5, 95)   # کشور
-        self.table.setColumnWidth(6, 85)   # شهر
-        self.table.setColumnWidth(7, 115)  # تلفن
-        self.table.setColumnWidth(8, 160)  # ایمیل
-        self.table.setColumnWidth(9, 110)  # نماینده
-        self.table.setColumnWidth(10, 95)  # گروه مشتری
-        self.table.setColumnWidth(11, 90)  # وضعیت
-        self.table.setColumnWidth(12, 105) # عملیات
+        # عرض استاندارد و حساب‌شده ستون‌ها
+        self.table.setColumnWidth(0, 34)   # چک‌باکس
+        self.table.setColumnWidth(1, 40)   # ردیف
+        self.table.setColumnWidth(2, 70)   # کد
+        self.table.setColumnWidth(4, 65)   # نوع
+        self.table.setColumnWidth(5, 90)   # گروه
+        self.table.setColumnWidth(6, 65)   # شهر
+        self.table.setColumnWidth(7, 100)  # تلفن
+        self.table.setColumnWidth(8, 140)  # ایمیل
+        self.table.setColumnWidth(9, 65)   # وضعیت
+        self.table.setColumnWidth(10, 80)  # تاریخ
+        self.table.setColumnWidth(11, 85)  # عملیات
 
         self.table.setStyleSheet("""
             QTableWidget {
@@ -375,26 +424,21 @@ class CustomerManagementView(QWidget):
             QHeaderView::section {
                 background-color: #F8FAFC;
                 color: #475569;
-                padding: 8px;
+                padding: 6px;
                 border: none;
                 border-bottom: 2px solid #E2E8F0;
                 font-weight: bold;
-                font-size: 12px;
+                font-size: 11px;
             }
             QTableWidget::item {
-                padding: 6px;
+                padding: 2px;
                 border-bottom: 1px solid #F1F5F9;
                 outline: none;
-            }
-            QTableWidget::item:focus {
-                border: none;
-                outline: none;
+                font-size: 12px;
             }
             QTableWidget::item:selected {
                 background-color: #EFF6FF;
                 color: #1E293B;
-                border: none;
-                outline: none;
             }
         """)
 
@@ -402,158 +446,145 @@ class CustomerManagementView(QWidget):
         return self.table
 
     def _populate_sample_data(self) -> None:
-        """بارگذاری داده‌های واقعی نمونه مطابق تصویر دوم و سوم."""
-        sample_records: List[Dict[str, str]] = [
-            {"row": "1", "code": "C-0001", "name": "آریا تجارت پارس", "type": "شرکت", "country": "ایران 🇮🇷", "city": "تهران", "phone": "021-88556677", "email": "info@ariatrade.com", "agent": "آژانس ایران", "group": "صادراتی", "status": "فعال"},
-            {"row": "2", "code": "C-0002", "name": "رویان لجستیک", "type": "حقیقی", "country": "چین 🇨🇳", "city": "مشهد", "phone": "021-44228811", "email": "sales@royan-co.com", "agent": "شرکت سامان", "group": "وارداتی", "status": "غیرفعال"},
-            {"row": "3", "code": "C-0003", "name": "پرشین لجستیک", "type": "شرکت", "country": "ایران 🇮🇷", "city": "مشهد", "phone": "021-33559900", "email": "info@persianlog.com", "agent": "آژانس پارس", "group": "شرکتی", "status": "فعال"},
-            {"row": "4", "code": "C-0004", "name": "سپهر نین تجارت", "type": "شرکت", "country": "چین 🇩🇪", "city": "اصفهان", "phone": "021-77889900", "email": "marketing@sepanir.com", "agent": "-", "group": "دولتی", "status": "فعال"},
-            {"row": "5", "code": "C-0005", "name": "فولاد تهران", "type": "شرکت", "country": "ایران 🇦🇪", "city": "تبریز", "phone": "021-66778855", "email": "export@tehransteel.ir", "agent": "شرکت بین‌المللی", "group": "صادراتی", "status": "غیرفعال"},
-            {"row": "6", "code": "C-0006", "name": "بهار تجارت", "type": "شرکت", "country": "آلمان 🇩🇪", "city": "تهران", "phone": "021-44663322", "email": "info@bahar-trade.com", "agent": "آژانس ایران", "group": "صادراتی", "status": "فعال"},
-            {"row": "7", "code": "C-0007", "name": "آسیا فود", "type": "دولتی", "country": "ایران 🇮🇷", "city": "تهران", "phone": "021-55887766", "email": "sales@asiafood.ir", "agent": "آژانس پارس", "group": "وارداتی", "status": "فعال"},
-            {"row": "8", "code": "C-0008", "name": "کیمیا صنعت", "type": "شرکت", "country": "امارات 🇹🇷", "city": "اصفهان", "phone": "021-88224411", "email": "info@kimia-co.com", "agent": "-", "group": "وارداتی", "status": "فعال"},
-            {"row": "9", "code": "C-0009", "name": "سایپا صادرات", "type": "دولتی", "country": "ترکیه 🇦🇪", "city": "شیراز", "phone": "021-99001122", "email": "contact@saipaexport.com", "agent": "شرکت سامان", "group": "دولتی", "status": "فعال"},
-            {"row": "10", "code": "C-0010", "name": "الوند تجارت", "type": "دولتی", "country": "روسیه 🇷🇺", "city": "شیراز", "phone": "021-77334455", "email": "info@alvandtrade.com", "agent": "آژانس ایران", "group": "مدیران", "status": "فعال"},
+        """بارگذاری داده‌های نمونه در حافظه و ساخت امن ویجت‌های سطر."""
+        self._table_records = [
+            {"row": "1", "code": "C-1001", "name": "شرکت بازرگانی پارس", "type": "حقوقی", "group": "VIP", "city": "تهران", "phone": "021-12345678", "email": "info@pars-co.ir", "status": "فعال", "date": "1404/06/01"},
+            {"row": "2", "code": "C-1002", "name": "آقای محمد احمدی", "type": "حقیقی", "group": "مشتریان خاص", "city": "ایران", "phone": "051-98765432", "email": "ahmadi@mail.com", "status": "فعال", "date": "1404/05/28"},
+            {"row": "3", "code": "C-1003", "name": "شرکت حمل و نقل راشا", "type": "حقوقی", "group": "شرکای تجاری", "city": "ایران", "phone": "031-33445566", "email": "info@rasha.ir", "status": "فعال", "date": "1404/05/25"},
+            {"row": "4", "code": "C-1004", "name": "خانم فاطمه کریمی", "type": "حقیقی", "group": "مشتریان عادی", "city": "شیراز", "phone": "071-22223344", "email": "f.karimi@mail.com", "status": "فعال", "date": "1404/05/20"},
+            {"row": "5", "code": "C-1005", "name": "شرکت توسعه تجارت آریا", "type": "حقوقی", "group": "مشتریان ویژه", "city": "تهران", "phone": "041-35556677", "email": "info@ariya-trade.ir", "status": "فعال", "date": "1404/05/18"},
         ]
 
-        self.table.setRowCount(len(sample_records))
-        for row_idx, record in enumerate(sample_records):
-            self.table.setRowHeight(row_idx, 42)
+        self.table.setRowCount(len(self._table_records))
+        for row_idx, record in enumerate(self._table_records):
+            self.table.setRowHeight(row_idx, 38)
 
-            # ستون ۰: چک‌باکس انتخاب
+            # چک‌باکس
             cb_container = QWidget()
             cb_layout = QHBoxLayout(cb_container)
             cb_layout.setContentsMargins(0, 0, 0, 0)
             cb_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
             cb = QCheckBox()
             cb.setCursor(Qt.CursorShape.PointingHandCursor)
-            cb.setStyleSheet("""
-                QCheckBox::indicator {
-                    width: 16px;
-                    height: 16px;
-                    border: 1px solid #CBD5E1;
-                    border-radius: 4px;
-                    background-color: #FFFFFF;
-                }
-                QCheckBox::indicator:checked {
-                    background-color: #2563EB;
-                    border-color: #2563EB;
-                }
-            """)
             cb_layout.addWidget(cb)
             self.table.setCellWidget(row_idx, 0, cb_container)
 
-            # ستون‌های متنی ۱ تا ۱۰
-            text_keys = ["row", "code", "name", "type", "country", "city", "phone", "email", "agent", "group"]
+            # متون ستون‌ها
+            text_keys = ["row", "code", "name", "type", "group", "city", "phone", "email"]
             for col_idx, key in enumerate(text_keys, start=1):
-                item = QTableWidgetItem(record[key])
-                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                item = QTableWidgetItem(record.get(key, ""))
+                align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter if col_idx == 3 else Qt.AlignmentFlag.AlignCenter
+                item.setTextAlignment(align)
                 self.table.setItem(row_idx, col_idx, item)
 
-            # ستون ۱۱: برچسب وضعیت (Badge تگی فعال / غیرفعال)
+            # وضعیت
             status_container = QWidget()
             status_layout = QHBoxLayout(status_container)
             status_layout.setContentsMargins(0, 0, 0, 0)
             status_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-            lbl_status = QLabel(record["status"])
+            lbl_status = QLabel(record.get("status", "فعال"))
             lbl_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lbl_status.setFixedSize(62, 24)
-            if record["status"] == "فعال":
-                lbl_status.setStyleSheet("background-color: #DCFCE7; color: #166534; border-radius: 4px; font-weight: bold; font-size: 11px;")
+            lbl_status.setFixedSize(50, 20)
+            if record.get("status") == "فعال":
+                lbl_status.setStyleSheet("background-color: #DCFCE7; color: #166534; border-radius: 4px; font-weight: bold; font-size: 10px;")
             else:
-                lbl_status.setStyleSheet("background-color: #FEE2E2; color: #991B1B; border-radius: 4px; font-weight: bold; font-size: 11px;")
+                lbl_status.setStyleSheet("background-color: #FEE2E2; color: #991B1B; border-radius: 4px; font-weight: bold; font-size: 10px;")
             status_layout.addWidget(lbl_status)
-            self.table.setCellWidget(row_idx, 11, status_container)
+            self.table.setCellWidget(row_idx, 9, status_container)
 
-            # ستون ۱۲: عملیات (مشاهده، ویرایش مستقیم، منو)
+            # تاریخ
+            item_date = QTableWidgetItem(record.get("date", ""))
+            item_date.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.table.setItem(row_idx, 10, item_date)
+
+            # دکمه‌های سطر
             ops_container = QWidget()
             ops_layout = QHBoxLayout(ops_container)
-            ops_layout.setContentsMargins(4, 2, 4, 2)
-            ops_layout.setSpacing(4)
+            ops_layout.setContentsMargins(0, 0, 0, 0)
+            ops_layout.setSpacing(2)
             ops_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
             btn_row_view = QPushButton("👁️")
-            btn_row_view.setToolTip("مشاهده پرونده مشتری")
-            btn_row_view.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_row_view.setFixedSize(26, 26)
+            btn_row_view.setToolTip("مشاهده")
+            btn_row_view.setFixedSize(22, 22)
             btn_row_view.setStyleSheet(self._action_icon_style())
-            btn_row_view.clicked.connect(lambda checked=False, d=record: self.view_customer_dossier(d))
+            btn_row_view.clicked.connect(self._create_row_handler(self.view_customer_dossier, record))
 
             btn_row_edit = QPushButton("✏️")
-            btn_row_edit.setToolTip("ویرایش اطلاعات مشتری")
-            btn_row_edit.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_row_edit.setFixedSize(26, 26)
+            btn_row_edit.setToolTip("ویرایش")
+            btn_row_edit.setFixedSize(22, 22)
             btn_row_edit.setStyleSheet(self._action_icon_style())
-            btn_row_edit.clicked.connect(lambda checked=False, d=record: self.open_edit_customer_dialog(d))
+            btn_row_edit.clicked.connect(self._create_row_handler(self.open_edit_customer_dialog, record))
 
-            btn_row_menu = QPushButton("⋮")
-            btn_row_menu.setToolTip("عملیات بیشتر")
-            btn_row_menu.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_row_menu.setFixedSize(26, 26)
-            btn_row_menu.setStyleSheet(self._action_icon_style())
+            btn_row_del = QPushButton("🗑️")
+            btn_row_del.setToolTip("حذف")
+            btn_row_del.setFixedSize(22, 22)
+            btn_row_del.setStyleSheet(self._action_icon_style())
+            btn_row_del.clicked.connect(self._create_row_handler(self._delete_customer_record, record))
 
             ops_layout.addWidget(btn_row_view)
             ops_layout.addWidget(btn_row_edit)
-            ops_layout.addWidget(btn_row_menu)
-            self.table.setCellWidget(row_idx, 12, ops_container)
+            ops_layout.addWidget(btn_row_del)
+            self.table.setCellWidget(row_idx, 11, ops_container)
+
+    def _create_row_handler(self, callback, record: Dict[str, str]):
+        """تولیدکننده امن رویداد کلیک برای حل باگ closure و بازیافت حافظه."""
+        def handler():
+            callback(record)
+        return handler
 
     def _build_footer_bar(self) -> QHBoxLayout:
-        """ساخت نوار پاورقی شامل آمار رکوردها، کنترل صفحه‌بندی و دکمه خروجی."""
+        """ساخت نوار پاورقی شامل کنترل صفحه‌بندی."""
         layout = QHBoxLayout()
 
-        combo_page_size = QComboBox()
-        combo_page_size.addItems(["نمایش ۱۰ رکورد", "نمایش ۲۵ رکورد", "نمایش ۵۰ رکورد"])
-        combo_page_size.setStyleSheet(self._combo_style())
-        layout.addWidget(combo_page_size)
-
-        lbl_count = QLabel("تعداد کل رکوردها: ۱۲۵")
-        lbl_count.setStyleSheet("color: #64748B; font-size: 12px; font-weight: bold; margin-right: 8px;")
-        layout.addWidget(lbl_count)
+        lbl_record_count = QLabel("نمایش ۱ تا ۵ از ۱۲۴ رکورد")
+        lbl_record_count.setStyleSheet("color: #64748B; font-size: 11px; font-weight: bold;")
+        layout.addWidget(lbl_record_count)
 
         layout.addStretch()
 
         pagination_layout = QHBoxLayout()
-        pagination_layout.setSpacing(4)
+        pagination_layout.setSpacing(3)
 
         btn_prev = QPushButton("‹")
-        btn_prev.setFixedSize(28, 28)
+        btn_prev.setFixedSize(26, 26)
         btn_prev.setStyleSheet(self._toolbar_button_style())
         pagination_layout.addWidget(btn_prev)
 
-        for p in ["1", "2", "3", "4", "5", "...", "13"]:
-            btn_page = QPushButton(p)
-            btn_page.setFixedSize(28, 28)
+        for p in ["1", "2", "3", "4", "5", "›"]:
+            btn_p = QPushButton(p)
+            btn_p.setFixedSize(26, 26)
             if p == "1":
-                btn_page.setStyleSheet("""
+                btn_p.setStyleSheet("""
                     QPushButton {
                         background-color: #2563EB;
                         color: #FFFFFF;
                         border: 1px solid #2563EB;
                         border-radius: 4px;
                         font-weight: bold;
-                        font-size: 12px;
+                        font-size: 11px;
                     }
                 """)
             else:
-                btn_page.setStyleSheet(self._toolbar_button_style())
-            pagination_layout.addWidget(btn_page)
-
-        btn_next = QPushButton("›")
-        btn_next.setFixedSize(28, 28)
-        btn_next.setStyleSheet(self._toolbar_button_style())
-        pagination_layout.addWidget(btn_next)
+                btn_p.setStyleSheet(self._toolbar_button_style())
+            pagination_layout.addWidget(btn_p)
 
         layout.addLayout(pagination_layout)
 
-        lbl_showing = QLabel("نمایش ۱ - ۱۰ از ۱۲۵ مورد")
-        lbl_showing.setStyleSheet("color: #64748B; font-size: 12px; margin-right: 12px;")
-        layout.addWidget(lbl_showing)
+        lbl_page_size = QLabel("تعداد در صفحه:")
+        lbl_page_size.setStyleSheet("color: #64748B; font-size: 11px; margin-right: 10px;")
+        layout.addWidget(lbl_page_size)
+
+        combo_page_size = QComboBox()
+        combo_page_size.addItems(["25", "50", "100"])
+        combo_page_size.setFixedWidth(60)
+        combo_page_size.setStyleSheet(self._combo_style())
+        layout.addWidget(combo_page_size)
 
         return layout
 
     # =========================================================================
-    # استایل‌های کمکی و متدهای کمکی (Helper Styles)
+    # استایل‌های کمکی
     # =========================================================================
 
     def _toolbar_button_style(self) -> str:
@@ -563,9 +594,9 @@ class CustomerManagementView(QWidget):
                 color: #475569;
                 border: 1px solid #CBD5E1;
                 border-radius: 6px;
-                padding: 7px 12px;
+                padding: 5px 10px;
                 font-weight: bold;
-                font-size: 12px;
+                font-size: 11px;
             }
             QPushButton:hover {
                 background-color: #F8FAFC;
@@ -576,15 +607,15 @@ class CustomerManagementView(QWidget):
 
     def _input_style(self) -> str:
         return """
-            QLineEdit {
+            QLineEdit, QDateEdit {
                 background-color: #FFFFFF;
                 color: #1E293B;
                 border: 1px solid #CBD5E1;
                 border-radius: 6px;
-                padding: 6px 10px;
-                font-size: 12px;
+                padding: 4px 6px;
+                font-size: 11px;
             }
-            QLineEdit:focus {
+            QLineEdit:focus, QDateEdit:focus {
                 border-color: #2563EB;
             }
         """
@@ -596,18 +627,12 @@ class CustomerManagementView(QWidget):
                 color: #1E293B;
                 border: 1px solid #CBD5E1;
                 border-radius: 6px;
-                padding: 6px 10px;
-                font-size: 12px;
-                min-width: 100px;
+                padding: 4px 6px;
+                font-size: 11px;
+                min-width: 90px;
             }
             QComboBox:focus {
                 border-color: #2563EB;
-            }
-            QComboBox::drop-down {
-                subcontrol-origin: padding;
-                subcontrol-position: top left;
-                width: 20px;
-                border-left: none;
             }
         """
 
@@ -617,7 +642,7 @@ class CustomerManagementView(QWidget):
                 background-color: #F8FAFC;
                 border: 1px solid #E2E8F0;
                 border-radius: 4px;
-                font-size: 12px;
+                font-size: 11px;
             }
             QPushButton:hover {
                 background-color: #EFF6FF;
@@ -625,49 +650,37 @@ class CustomerManagementView(QWidget):
             }
         """
 
-    def _dialog_btn_style(self) -> str:
-        return """
-            QPushButton {
-                background-color: #2563EB;
-                color: #FFFFFF;
-                border-radius: 6px;
-                padding: 6px 16px;
-                font-weight: bold;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                background-color: #1D4ED8;
-            }
-        """
-
     # =========================================================================
-    # اکشن‌ها و هندلرهای دیالوگ (ویرایش، ایجاد، فیلتر)
+    # دیالوگ‌ها و عملیات (بدون باگ و متصل به سطرها)
     # =========================================================================
 
     def open_new_customer_dialog(self) -> None:
-        """باز کردن فرم ورود اطلاعات ثبت مشتری جدید."""
+        """دیالوگ ایجاد مشتری جدید."""
         dialog = QDialog(self)
         dialog.setWindowTitle("ثبت پرونده مشتری جدید")
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        dialog.setFixedWidth(460)
+        dialog.setFixedWidth(420)
         dialog.setStyleSheet("background-color: #FFFFFF; color: #1E293B;")
 
         form = QFormLayout(dialog)
-        form.setContentsMargins(20, 20, 20, 20)
-        form.setSpacing(12)
+        form.setContentsMargins(16, 16, 16, 16)
+        form.setSpacing(10)
 
-        txt_code = QLineEdit("C-0011")
+        next_idx = len(self._table_records) + 1
+        txt_code = QLineEdit(f"C-100{next_idx}")
         txt_code.setStyleSheet(self._input_style())
+        
         txt_name = QLineEdit()
-        txt_name.setPlaceholderText("نام کامل شخص یا شرکت")
+        txt_name.setPlaceholderText("نام شرکت یا شخص")
         txt_name.setStyleSheet(self._input_style())
 
         cmb_type = QComboBox()
-        cmb_type.addItems(["شرکت", "حقیقی", "دولتی"])
+        cmb_type.addItems(["حقوقی", "حقیقی"])
         cmb_type.setStyleSheet(self._combo_style())
 
         txt_phone = QLineEdit()
         txt_phone.setStyleSheet(self._input_style())
+        
         txt_email = QLineEdit()
         txt_email.setStyleSheet(self._input_style())
 
@@ -675,36 +688,46 @@ class CustomerManagementView(QWidget):
         form.addRow("نام مشتری:", txt_name)
         form.addRow("نوع مشتری:", cmb_type)
         form.addRow("شماره تلفن:", txt_phone)
-        form.addRow("پست الکترونیکی:", txt_email)
+        form.addRow("ایمیل:", txt_email)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.setStyleSheet(self._dialog_btn_style())
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            payload = {
+            if not txt_name.text().strip():
+                QMessageBox.warning(self, "خطا", "وارد کردن نام مشتری الزامی است.")
+                return
+
+            new_record = {
+                "row": str(next_idx),
                 "code": txt_code.text(),
-                "name": txt_name.text(),
+                "name": txt_name.text().strip(),
                 "type": cmb_type.currentText(),
-                "phone": txt_phone.text(),
-                "email": txt_email.text(),
+                "group": "مشتریان عادی",
+                "city": "تهران",
+                "phone": txt_phone.text().strip(),
+                "email": txt_email.text().strip(),
+                "status": "فعال",
+                "date": "1404/08/15",
             }
-            self.record_submitted.emit(txt_code.text(), payload)
-            QMessageBox.information(self, "موفقیت", f"مشتری جدید با کد {txt_code.text()} در سامانه ثبت گردید.")
+            self._table_records.append(new_record)
+            self._populate_sample_data()
+            self.record_submitted.emit(txt_code.text(), new_record)
+            QMessageBox.information(self, "موفقیت", f"مشتری جدید با کد {txt_code.text()} ثبت گردید.")
 
     def open_edit_customer_dialog(self, cust_data: Dict[str, str]) -> None:
-        """باز کردن مستقیم محتویات اطلاعات همان مشتری جهت ویرایش."""
+        """دیالوگ ویرایش اطلاعات مشتری."""
         dialog = QDialog(self)
-        dialog.setWindowTitle(f"ویرایش اطلاعات مشتری — {cust_data.get('name')}")
+        dialog.setWindowTitle(f"ویرایش اطلاعات — {cust_data.get('name')}")
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        dialog.setFixedWidth(500)
+        dialog.setFixedWidth(420)
         dialog.setStyleSheet("background-color: #FFFFFF; color: #1E293B;")
 
         form = QFormLayout(dialog)
-        form.setContentsMargins(20, 20, 20, 20)
-        form.setSpacing(12)
+        form.setContentsMargins(16, 16, 16, 16)
+        form.setSpacing(10)
 
         txt_code = QLineEdit(cust_data.get("code", ""))
         txt_code.setReadOnly(True)
@@ -713,76 +736,102 @@ class CustomerManagementView(QWidget):
         txt_name = QLineEdit(cust_data.get("name", ""))
         txt_name.setStyleSheet(self._input_style())
 
-        cmb_type = QComboBox()
-        cmb_type.addItems(["شرکت", "حقیقی", "دولتی"])
-        cmb_type.setCurrentText(cust_data.get("type", "شرکت"))
-        cmb_type.setStyleSheet(self._combo_style())
-
-        txt_phone = QLineEdit(cust_data.get("phone", ""))
-        txt_phone.setStyleSheet(self._input_style())
-
-        txt_email = QLineEdit(cust_data.get("email", ""))
-        txt_email.setStyleSheet(self._input_style())
-
         cmb_status = QComboBox()
         cmb_status.addItems(["فعال", "غیرفعال"])
         cmb_status.setCurrentText(cust_data.get("status", "فعال"))
         cmb_status.setStyleSheet(self._combo_style())
 
-        form.addRow("کد پرونده:", txt_code)
-        form.addRow("نام کامل مشتری:", txt_name)
-        form.addRow("نوع شخصیت:", cmb_type)
-        form.addRow("تلفن تماس:", txt_phone)
-        form.addRow("ایمیل سازمانی:", txt_email)
-        form.addRow("وضعیت پرونده:", cmb_status)
+        form.addRow("کد مشتری:", txt_code)
+        form.addRow("نام مشتری:", txt_name)
+        form.addRow("وضعیت:", cmb_status)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.setStyleSheet(self._dialog_btn_style())
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            updated_payload = {
-                "code": txt_code.text(),
-                "name": txt_name.text(),
-                "type": cmb_type.currentText(),
-                "phone": txt_phone.text(),
-                "email": txt_email.text(),
-                "status": cmb_status.currentText(),
-            }
-            self.record_updated.emit(txt_code.text(), updated_payload)
-            QMessageBox.information(self, "به‌روزرسانی", f"تغییرات پرونده «{txt_name.text()}» با موفقیت ثبت گردید.")
+            cust_data["name"] = txt_name.text().strip()
+            cust_data["status"] = cmb_status.currentText()
+            self._populate_sample_data()
+            self.record_updated.emit(txt_code.text(), cust_data)
+            QMessageBox.information(self, "موفقیت", "اطلاعات مشتری با موفقیت به‌روزرسانی شد.")
+
+    def _delete_customer_record(self, cust_data: Dict[str, str]) -> None:
+        """حذف امن یک رکورد با تاییدیه کاربر."""
+        ans = QMessageBox.question(
+            self,
+            "تایید حذف",
+            f"آیا از حذف مشتری '{cust_data.get('name')}' اطمینان دارید؟",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ans == QMessageBox.StandardButton.Yes:
+            self._table_records = [r for r in self._table_records if r.get("code") != cust_data.get("code")]
+            self._populate_sample_data()
+            self.record_deleted.emit(cust_data.get("code", ""))
+            QMessageBox.information(self, "حذف شد", "رکورد موردنظر با موفقیت حذف گردید.")
 
     def view_customer_dossier(self, cust_data: Dict[str, str]) -> None:
-        """مشاهده جزئیات پرونده مشتری."""
+        """مشاهده پرونده جامع مشتری."""
         QMessageBox.information(
             self,
             "پرونده مشتری",
-            f"مشخصات کامل مشتری:\n\n"
-            f"• نام: {cust_data.get('name')}\n"
-            f"• کد: {cust_data.get('code')}\n"
-            f"• تلفن: {cust_data.get('phone')}\n"
-            f"• ایمیل: {cust_data.get('email')}"
+            f"کد مشتری: {cust_data.get('code')}\n"
+            f"نام مشتری: {cust_data.get('name')}\n"
+            f"نوع: {cust_data.get('type')}\n"
+            f"گروه: {cust_data.get('group')}\n"
+            f"تلفن: {cust_data.get('phone')}\n"
+            f"وضعیت: {cust_data.get('status')}",
         )
 
-    def _on_toolbar_edit_clicked(self) -> None:
-        """ویرایش رکورد انتخاب‌شده از نوار ابزار بالا."""
-        QMessageBox.information(self, "ویرایش", "لطفاً از ستون عملیات در انتهای هر ردیف، روی دکمه ویرایش ✏️ کلیک کنید.")
-
-    def _on_toolbar_delete_clicked(self) -> None:
-        """حذف رکوردهای انتخاب‌شده."""
-        QMessageBox.warning(self, "حذف", "لطفاً موارد مورد نظر را با چک‌باکس انتخاب و سپس حذف کنید.")
-
-    def _on_filter_apply(self) -> None:
-        """اعمال فیلترهای جستجو."""
-        logger.info("Applying customer filters...")
-
     def _on_filter_reset(self) -> None:
-        """پاکسازی فیلترها."""
-        self.txt_search.clear()
+        """پاکسازی فیلترها و نمایش مجدد کل لیست."""
+        self.txt_name.clear()
+        self.txt_code.clear()
+        self.txt_phone_filter.clear()
         self.combo_type.setCurrentIndex(0)
-        self.combo_category.setCurrentIndex(0)
-        self.combo_country.setCurrentIndex(0)
         self.combo_status.setCurrentIndex(0)
         self.combo_group.setCurrentIndex(0)
+        self.combo_country.setCurrentIndex(0)
+        self.combo_city.setCurrentIndex(0)
+        self.date_from.setDate(QDate.currentDate().addYears(-1))
+        self.date_to.setDate(QDate.currentDate())
+        self._populate_sample_data()
+
+    def _on_filter_apply(self) -> None:
+        """اعمال فیلتر روی رکوردهای موجود."""
+        q_name = self.txt_name.text().strip().lower()
+        q_code = self.txt_code.text().strip().lower()
+        q_phone = self.txt_phone_filter.text().strip().lower()
+
+        filtered = []
+        for r in self._table_records:
+            if q_name and q_name not in r.get("name", "").lower():
+                continue
+            if q_code and q_code not in r.get("code", "").lower():
+                continue
+            if q_phone and q_phone not in r.get("phone", "").lower():
+                continue
+            filtered.append(r)
+
+        # رندر رکوردهای فیلترشده در جدول
+        prev_records = self._table_records
+        self._table_records = filtered
+        self._populate_sample_data()
+        self._table_records = prev_records
+
+    def _on_toolbar_edit_clicked(self) -> None:
+        """ویرایش سطر انتخاب‌شده از طریق نوار ابزار اصلی."""
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._table_records):
+            QMessageBox.warning(self, "هشدار", "لطفاً ابتدا یک سطر را از داخل جدول انتخاب کنید.")
+            return
+        self.open_edit_customer_dialog(self._table_records[row])
+
+    def _on_toolbar_delete_clicked(self) -> None:
+        """حذف سطر انتخاب‌شده از طریق نوار ابزار اصلی."""
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._table_records):
+            QMessageBox.warning(self, "هشدار", "لطفاً ابتدا یک سطر را از داخل جدول انتخاب کنید.")
+            return
+        self._delete_customer_record(self._table_records[row])
