@@ -9,6 +9,7 @@ All tables are created exclusively by Alembic (``alembic/versions/``).
 """
 
 from __future__ import annotations
+import uuid
 
 from datetime import UTC, datetime
 
@@ -25,7 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.enums import ShipmentOperationType, ShipmentStatus
-from src.infrastructure.database.base import Base
+from src.infrastructure.database.base import Base, GUID
 
 # Imported for its side effect: the ``crm_customers`` table must be part of
 # the shared metadata before the ``dg01_shipment_cases.customer_id`` foreign
@@ -45,8 +46,8 @@ class ShipmentCase(Base):
     creation_date: Mapped[str | None] = mapped_column(String(50))
 
     # اطلاعات مشتری و قرارداد
-    customer_id: Mapped[int | None] = mapped_column(
-        ForeignKey("crm_customers.id", ondelete="SET NULL"), index=True, nullable=True
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("crm_customers.id", ondelete="SET NULL"), index=True, nullable=True
     )
     customer_name: Mapped[str | None] = mapped_column(String(200))
     cargo_owner: Mapped[str | None] = mapped_column(String(200))

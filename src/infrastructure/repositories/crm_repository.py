@@ -8,6 +8,7 @@ the pure domain entities, so the domain layer never sees an ORM instance.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping
 from typing import Any
 
@@ -102,7 +103,7 @@ class SqlCustomerRepository(CustomerRepository):
     # ------------------------------------------------------------------
     # Read operations
     # ------------------------------------------------------------------
-    def get_by_id(self, customer_id: int) -> CustomerEntity | None:
+    def get_by_id(self, customer_id: uuid.UUID) -> CustomerEntity | None:
         """Return the active customer with the given primary key."""
         row = self.session.get(Customer, customer_id)
         if row is None or not row.is_active or row.is_deleted:
@@ -207,7 +208,7 @@ class SqlCustomerRepository(CustomerRepository):
         self.session.refresh(row)
         return self._to_entity(row)
 
-    def update(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity | None:
+    def update(self, customer_id: uuid.UUID, updates: Mapping[str, Any]) -> CustomerEntity | None:
         """Apply ``updates`` to a customer row and return the new state."""
         row = self.session.get(Customer, customer_id)
         if row is None:
@@ -220,7 +221,7 @@ class SqlCustomerRepository(CustomerRepository):
         self.session.refresh(row)
         return self._to_entity(row)
 
-    def soft_delete(self, customer_id: int) -> bool:
+    def soft_delete(self, customer_id: uuid.UUID) -> bool:
         """Deactivate a customer. Hard deletes are prohibited by the audit policy."""
         row = self.session.get(Customer, customer_id)
         if row is None:
@@ -230,7 +231,7 @@ class SqlCustomerRepository(CustomerRepository):
         self.session.commit()
         return True
 
-    def add_contact(self, customer_id: int, contact: CustomerContactEntity) -> CustomerContactEntity:
+    def add_contact(self, customer_id: uuid.UUID, contact: CustomerContactEntity) -> CustomerContactEntity:
         """Attach a contact person to a customer."""
         row = CustomerContact(
             customer_id=customer_id,
@@ -247,7 +248,7 @@ class SqlCustomerRepository(CustomerRepository):
         self.session.refresh(row)
         return self._contact_to_entity(row)
 
-    def add_interaction(self, customer_id: int, interaction: CustomerInteractionEntity) -> CustomerInteractionEntity:
+    def add_interaction(self, customer_id: uuid.UUID, interaction: CustomerInteractionEntity) -> CustomerInteractionEntity:
         """Append an interaction to the customer history."""
         row = CustomerInteraction(
             customer_id=customer_id,

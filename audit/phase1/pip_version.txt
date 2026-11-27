@@ -1,0 +1,2 @@
+﻿pip 25.0.1 from D:\DDV_ERP\venv\Lib\site-packages\pip (python 3.12)
+

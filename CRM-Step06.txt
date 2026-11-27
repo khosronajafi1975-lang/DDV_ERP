@@ -1,0 +1,3491 @@
+﻿CRM STEP 06 — SOURCE REVIEW
+Generated: 2026-11-05 11:31:03
+Project: D:\DDV_ERP
+Python files scanned: 172
+Selected full files: 11
+
+========== SELECTED FILES ==========
+src\domains\crm\customer\__init__.py
+src\domains\crm\customer\models.py
+src\domains\crm\customer\service.py
+src\infrastructure\database\bootstrap.py
+src\infrastructure\database\lifecycle.py
+src\infrastructure\database\session.py
+src\infrastructure\repositories\crm_repository.py
+src\modules\dg02_crm\views\customer_management_view.py
+src\modules\dg02_customer_management\presentation\views\dg02_dashboard_view.py
+src\presentation\main_window.py
+src\presentation\views\quick_dashboard_view.py
+
+========== FULL SOURCE ==========
+
+FILE: D:\DDV_ERP\src\domains\crm\customer\__init__.py
+     1: """Customer domain package.
+     2: 
+     3: Exposes the pure customer entities and the :class:`CustomerRepository`
+     4: protocol.  No ORM object ever crosses this boundary.
+     5: """
+     6: 
+     7: from src.domains.crm.customer.models import (
+     8:     CustomerContactEntity,
+     9:     CustomerEntity,
+    10:     CustomerInteractionEntity,
+    11:     CustomerRepository,
+    12: )
+    13: 
+    14: __all__ = [
+    15:     "CustomerContactEntity",
+    16:     "CustomerEntity",
+    17:     "CustomerInteractionEntity",
+    18:     "CustomerRepository",
+    19: ]
+
+FILE: D:\DDV_ERP\src\domains\crm\customer\models.py
+     1: """Pure CRM domain model for the customer aggregate.
+     2: 
+     3: This module contains **no** ORM and **no** SQLAlchemy import whatsoever.  It
+     4: declares the domain entities of the customer aggregate and the
+     5: :class:`CustomerRepository` *protocol* that the application layer depends on.
+     6: The single concrete ORM implementation lives in
+     7: :mod:`src.infrastructure.repositories.crm_repository` and satisfies this
+     8: protocol.
+     9: """
+    10: 
+    11: from __future__ import annotations
+    12: 
+    13: from collections.abc import Mapping
+    14: from dataclasses import dataclass, field
+    15: from datetime import date, datetime
+    16: from decimal import Decimal
+    17: from typing import Any, Protocol, runtime_checkable
+    18: 
+    19: from src.core.enums import (
+    20:     CustomerStatus,
+    21:     CustomerTier,
+    22:     CustomerType,
+    23:     InteractionType,
+    24: )
+    25: 
+    26: 
+    27: @dataclass(slots=True)
+    28: class CustomerContactEntity:
+    29:     """A contact person attached to a customer."""
+    30: 
+    31:     id: int | None = None
+    32:     customer_id: int | None = None
+    33:     name: str | None = None
+    34:     first_name: str | None = None
+    35:     last_name: str | None = None
+    36:     role: str | None = None
+    37:     email: str | None = None
+    38:     phone: str | None = None
+    39:     is_primary: bool = False
+    40: 
+    41: 
+    42: @dataclass(slots=True)
+    43: class CustomerInteractionEntity:
+    44:     """A logged interaction (call, meeting, e-mail, ...) with a customer."""
+    45: 
+    46:     id: int | None = None
+    47:     customer_id: int | None = None
+    48:     interaction_type: InteractionType = InteractionType.CALL
+    49:     subject: str = ""
+    50:     interaction_date: datetime | None = None
+    51:     description: str | None = None
+    52:     follow_up_date: date | None = None
+    53:     is_completed: bool = True
+    54:     notes: str | None = None
+    55: 
+    56: 
+    57: @dataclass(slots=True)
+    58: class CustomerEntity:
+    59:     """The customer aggregate root as the domain sees it."""
+    60: 
+    61:     id: int | None = None
+    62:     customer_code: str = ""
+    63:     name: str = ""
+    64:     company_name: str | None = None
+    65:     customer_type: CustomerType = CustomerType.CORPORATE
+    66:     tier: CustomerTier = CustomerTier.BRONZE
+    67:     status: CustomerStatus = CustomerStatus.ACTIVE
+    68:     national_id: str | None = None
+    69:     economic_code: str | None = None
+    70:     registration_number: str | None = None
+    71:     phone: str = ""
+    72:     mobile: str | None = None
+    73:     email: str | None = None
+    74:     website: str | None = None
+    75:     postal_code: str | None = None
+    76:     address: str | None = None
+    77:     city: str | None = None
+    78:     province: str | None = None
+    79:     credit_limit: Decimal = field(default_factory=lambda: Decimal("0.00"))
+    80:     current_balance: Decimal = field(default_factory=lambda: Decimal("0.00"))
+    81:     is_active: bool = True
+    82:     is_deleted: bool = False
+    83:     notes: str | None = None
+    84:     created_at: datetime | None = None
+    85:     updated_at: datetime | None = None
+    86: 
+    87: 
+    88: @runtime_checkable
+    89: class CustomerRepository(Protocol):
+    90:     """Persistence contract required by the customer domain.
+    91: 
+    92:     The only concrete implementation is
+    93:     :class:`src.infrastructure.repositories.crm_repository.SqlCustomerRepository`.
+    94:     Implementations MUST translate between the ORM rows and the domain
+    95:     entities declared in this module and MUST never leak ORM instances to the
+    96:     domain layer.
+    97:     """
+    98: 
+    99:     def create(self, customer: CustomerEntity) -> CustomerEntity:
+   100:         """Persist a new customer and return the stored entity."""
+   101:         ...
+   102: 
+   103:     def get_by_id(self, customer_id: int) -> CustomerEntity | None:
+   104:         """Return a customer by primary key, or ``None`` when not found."""
+   105:         ...
+   106: 
+   107:     def get_by_code(self, customer_code: str) -> CustomerEntity | None:
+   108:         """Return a customer by its unique business code, or ``None``."""
+   109:         ...
+   110: 
+   111:     def get_by_national_id(self, national_id: str) -> CustomerEntity | None:
+   112:         """Return a customer by national identifier, or ``None``."""
+   113:         ...
+   114: 
+   115:     def list_customers(
+   116:         self,
+   117:         *,
+   118:         search: str | None = None,
+   119:         customer_type: CustomerType | None = None,
+   120:         tier: CustomerTier | None = None,
+   121:         status: CustomerStatus | None = None,
+   122:         limit: int = 100,
+   123:         offset: int = 0,
+   124:     ) -> list[CustomerEntity]:
+   125:         """Return a filtered, paginated list of active customers."""
+   126:         ...
+   127: 
+   128:     def update(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity | None:
+   129:         """Apply ``updates`` to a customer and return the new state."""
+   130:         ...
+   131: 
+   132:     def soft_delete(self, customer_id: int) -> bool:
+   133:         """Deactivate a customer (soft delete). Returns ``True`` on success."""
+   134:         ...
+   135: 
+   136:     def add_contact(self, customer_id: int, contact: CustomerContactEntity) -> CustomerContactEntity:
+   137:         """Attach a contact person to a customer."""
+   138:         ...
+   139: 
+   140:     def add_interaction(self, customer_id: int, interaction: CustomerInteractionEntity) -> CustomerInteractionEntity:
+   141:         """Append an interaction to the customer history."""
+   142:         ...
+   143: 
+   144: 
+   145: __all__ = [
+   146:     "CustomerContactEntity",
+   147:     "CustomerEntity",
+   148:     "CustomerInteractionEntity",
+   149:     "CustomerRepository",
+   150: ]
+
+FILE: D:\DDV_ERP\src\domains\crm\customer\service.py
+     1: """Customer application service.
+     2: 
+     3: The service depends exclusively on the
+     4: :class:`src.domains.crm.customer.models.CustomerRepository` protocol.  There
+     5: is no in-memory fallback, no seed data and no hidden state: every call either
+     6: persists through the repository or raises.
+     7: """
+     8: 
+     9: from __future__ import annotations
+    10: 
+    11: from collections.abc import Mapping
+    12: from decimal import Decimal, InvalidOperation
+    13: from typing import Any
+    14: 
+    15: from src.core.enums import CustomerStatus, CustomerTier, CustomerType
+    16: from src.domains.crm.customer.models import CustomerEntity, CustomerRepository
+    17: 
+    18: 
+    19: class CustomerValidationError(ValueError):
+    20:     """Raised when a customer payload violates a domain invariant."""
+    21: 
+    22: 
+    23: class CustomerService:
+    24:     """Use cases around the customer aggregate."""
+    25: 
+    26:     def __init__(self, repo: CustomerRepository) -> None:
+    27:         """Bind the service to a repository implementation."""
+    28:         self.repo = repo
+    29: 
+    30:     # ------------------------------------------------------------------
+    31:     # Helpers
+    32:     # ------------------------------------------------------------------
+    33:     @staticmethod
+    34:     def _require(payload: Mapping[str, Any], field: str) -> str:
+    35:         """Return a mandatory string field or raise a validation error."""
+    36:         value = payload.get(field)
+    37:         if value is None or not str(value).strip():
+    38:             raise CustomerValidationError(f"فیلد «{field}» الزامی است.")
+    39:         return str(value).strip()
+    40: 
+    41:     @staticmethod
+    42:     def _to_decimal(value: Any, field: str) -> Decimal:
+    43:         """Convert a value into a :class:`~decimal.Decimal` safely."""
+    44:         if value is None:
+    45:             return Decimal("0.00")
+    46:         try:
+    47:             return Decimal(str(value))
+    48:         except (InvalidOperation, ValueError) as exc:
+    49:             raise CustomerValidationError(f"مقدار «{field}» عددی معتبر نیست.") from exc
+    50: 
+    51:     @staticmethod
+    52:     def _to_enum(enum_cls: Any, value: Any, default: Any) -> Any:
+    53:         """Coerce ``value`` into ``enum_cls``, falling back to ``default``."""
+    54:         if value is None:
+    55:             return default
+    56:         if isinstance(value, enum_cls):
+    57:             return value
+    58:         try:
+    59:             return enum_cls(str(value).strip().upper())
+    60:         except ValueError:
+    61:             return default
+    62: 
+    63:     # ------------------------------------------------------------------
+    64:     # Use cases
+    65:     # ------------------------------------------------------------------
+    66:     def create_customer(self, payload: Mapping[str, Any]) -> CustomerEntity:
+    67:         """Create and persist a customer.
+    68: 
+    69:         ``customer_code`` is mandatory unless it can be derived from the
+    70:         caller supplied ``code`` alias.
+    71:         """
+    72:         name = self._require(payload, "name")
+    73:         phone = self._require(payload, "phone")
+    74:         customer_code = payload.get("customer_code") or payload.get("code")
+    75:         if customer_code is None or not str(customer_code).strip():
+    76:             raise CustomerValidationError("فیلد «customer_code» الزامی است.")
+    77:         customer_code = str(customer_code).strip()
+    78: 
+    79:         national_id = payload.get("national_id")
+    80:         national_id = str(national_id).strip() if national_id else None
+    81:         if national_id and self.repo.get_by_national_id(national_id) is not None:
+    82:             raise CustomerValidationError(f"مشتری با شناسه ملی {national_id} قبلاً در سیستم ثبت شده است.")
+    83:         if self.repo.get_by_code(customer_code) is not None:
+    84:             raise CustomerValidationError(f"مشتری با کد {customer_code} قبلاً در سیستم ثبت شده است.")
+    85: 
+    86:         entity = CustomerEntity(
+    87:             customer_code=customer_code,
+    88:             name=name,
+    89:             company_name=payload.get("company_name"),
+    90:             customer_type=self._to_enum(CustomerType, payload.get("customer_type"), CustomerType.CORPORATE),
+    91:             tier=self._to_enum(CustomerTier, payload.get("tier"), CustomerTier.BRONZE),
+    92:             status=self._to_enum(CustomerStatus, payload.get("status"), CustomerStatus.ACTIVE),
+    93:             national_id=national_id,
+    94:             economic_code=payload.get("economic_code"),
+    95:             registration_number=payload.get("registration_number"),
+    96:             phone=phone,
+    97:             mobile=payload.get("mobile"),
+    98:             email=payload.get("email"),
+    99:             website=payload.get("website"),
+   100:             postal_code=payload.get("postal_code"),
+   101:             address=payload.get("address"),
+   102:             city=payload.get("city"),
+   103:             province=payload.get("province"),
+   104:             credit_limit=self._to_decimal(payload.get("credit_limit"), "credit_limit"),
+   105:             current_balance=self._to_decimal(payload.get("current_balance"), "current_balance"),
+   106:             notes=payload.get("notes"),
+   107:         )
+   108:         return self.repo.create(entity)
+   109: 
+   110:     def update_customer(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity:
+   111:         """Apply ``updates`` to an existing customer and persist them."""
+   112:         if self.repo.get_by_id(customer_id) is None:
+   113:             raise LookupError(f"مشتری با شناسه {customer_id} یافت نشد.")
+   114: 
+   115:         payload = dict(updates)
+   116:         if "national_id" in payload:
+   117:             national_id = payload["national_id"]
+   118:             national_id = str(national_id).strip() if national_id else None
+   119:             existing = self.repo.get_by_national_id(national_id) if national_id else None
+   120:             if existing is not None and existing.id != customer_id:
+   121:                 raise CustomerValidationError(f"مشتری با شناسه ملی {national_id} قبلاً در سیستم ثبت شده است.")
+   122:             payload["national_id"] = national_id
+   123:         if "customer_type" in payload:
+   124:             payload["customer_type"] = self._to_enum(CustomerType, payload["customer_type"], CustomerType.CORPORATE)
+   125:         if "tier" in payload:
+   126:             payload["tier"] = self._to_enum(CustomerTier, payload["tier"], CustomerTier.BRONZE)
+   127:         if "status" in payload:
+   128:             payload["status"] = self._to_enum(CustomerStatus, payload["status"], CustomerStatus.ACTIVE)
+   129:         if "credit_limit" in payload:
+   130:             payload["credit_limit"] = self._to_decimal(payload["credit_limit"], "credit_limit")
+   131:         if "current_balance" in payload:
+   132:             payload["current_balance"] = self._to_decimal(payload["current_balance"], "current_balance")
+   133: 
+   134:         updated = self.repo.update(customer_id, payload)
+   135:         if updated is None:
+   136:             raise LookupError(f"مشتری با شناسه {customer_id} یافت نشد.")
+   137:         return updated
+   138: 
+   139:     def get_customer(self, customer_id: int) -> CustomerEntity | None:
+   140:         """Return a customer by id, or ``None``."""
+   141:         return self.repo.get_by_id(customer_id)
+   142: 
+   143:     def list_customers(
+   144:         self,
+   145:         *,
+   146:         search: str | None = None,
+   147:         customer_type: CustomerType | None = None,
+   148:         tier: CustomerTier | None = None,
+   149:         status: CustomerStatus | None = None,
+   150:         limit: int = 100,
+   151:         offset: int = 0,
+   152:     ) -> list[CustomerEntity]:
+   153:         """Return a filtered list of customers."""
+   154:         return self.repo.list_customers(
+   155:             search=search,
+   156:             customer_type=customer_type,
+   157:             tier=tier,
+   158:             status=status,
+   159:             limit=limit,
+   160:             offset=offset,
+   161:         )
+   162: 
+   163:     def deactivate_customer(self, customer_id: int) -> bool:
+   164:         """Soft-delete a customer."""
+   165:         return self.repo.soft_delete(customer_id)
+   166: 
+   167: 
+   168: __all__ = ["CustomerService", "CustomerValidationError"]
+
+FILE: D:\DDV_ERP\src\infrastructure\database\bootstrap.py
+     1: """Database bootstrapper.
+     2: 
+     3: Registers every ORM module and verifies that the database is reachable and
+     4: migrated.  **No table is ever created here**: Alembic owns the schema.
+     5: """
+     6: 
+     7: from __future__ import annotations
+     8: 
+     9: from src.infrastructure.database.lifecycle import DatabaseManager
+    10: from src.infrastructure.database.registry import register_models
+    11: 
+    12: 
+    13: def bootstrap_database(*, verify_schema: bool = True) -> DatabaseManager:
+    14:     """Register the ORM models and verify the database state.
+    15: 
+    16:     Args:
+    17:         verify_schema: when ``True`` (default) the connectivity and the
+    18:             migration state are verified.  Set to ``False`` to skip the
+    19:             round-trip to the database server.
+    20: 
+    21:     Returns:
+    22:         The :class:`~src.infrastructure.database.lifecycle.DatabaseManager`.
+    23:     """
+    24:     register_models()
+    25:     manager = DatabaseManager()
+    26:     if verify_schema:
+    27:         manager.init_database()
+    28:     return manager
+    29: 
+    30: 
+    31: __all__ = ["bootstrap_database"]
+
+FILE: D:\DDV_ERP\src\infrastructure\database\lifecycle.py
+     1: """Database lifecycle management.
+     2: 
+     3: Alembic is the **single** schema authority of DDV ERP (rule R1).  This module
+     4: therefore never creates, alters or drops a table.  It only verifies that
+     5: 
+     6: * the database server is reachable, and
+     7: * the applied migration revision matches the revision files of the code base.
+     8: 
+     9: Use ``alembic upgrade head`` to change the schema.
+    10: """
+    11: 
+    12: from __future__ import annotations
+    13: 
+    14: import logging
+    15: 
+    16: from alembic.config import Config
+    17: from alembic.script import ScriptDirectory
+    18: from sqlalchemy import text
+    19: from sqlalchemy.engine import Engine
+    20: from sqlalchemy.orm import Session
+    21: 
+    22: from src.infrastructure.database.engine import get_engine
+    23: from src.infrastructure.database.schema_audit import project_root
+    24: 
+    25: logger = logging.getLogger("DDV_ERP.Infrastructure")
+    26: 
+    27: 
+    28: class DatabaseNotInitializedError(RuntimeError):
+    29:     """Raised when the database schema is not migrated up to the code base."""
+    30: 
+    31: 
+    32: class DatabaseManager:
+    33:     """Verifies the state of the database connection and of the schema."""
+    34: 
+    35:     def __init__(self, engine: Engine | None = None) -> None:
+    36:         """Bind the manager to the application engine (the single engine)."""
+    37:         self.engine = engine or get_engine()
+    38: 
+    39:     # ------------------------------------------------------------------
+    40:     # Connectivity
+    41:     # ------------------------------------------------------------------
+    42:     def check_connection(self) -> None:
+    43:         """Verify that the database answers a trivial query."""
+    44:         with self.engine.connect() as connection:
+    45:             connection.execute(text("SELECT 1"))
+    46:         logger.info("Database connection verified.")
+    47: 
+    48:     # ------------------------------------------------------------------
+    49:     # Migration state
+    50:     # ------------------------------------------------------------------
+    51:     @staticmethod
+    52:     def head_revision() -> str | None:
+    53:         """Return the head revision declared by the Alembic revision files."""
+    54:         config = Config()
+    55:         config.set_main_option("script_location", str(project_root() / "alembic"))
+    56:         script = ScriptDirectory.from_config(config)
+    57:         return script.get_current_head()
+    58: 
+    59:     def current_revision(self) -> str | None:
+    60:         """Return the revision currently applied to the database."""
+    61:         with self.engine.connect() as connection:
+    62:             result = connection.execute(text("SELECT version_num FROM alembic_version")).first()
+    63:         return result[0] if result else None
+    64: 
+    65:     def check_migrations(self) -> str:
+    66:         """Verify that the database schema matches the code base.
+    67: 
+    68:         Returns:
+    69:             The revision that is currently applied.
+    70: 
+    71:         Raises:
+    72:             DatabaseNotInitializedError: when the database has never been
+    73:                 migrated or is behind the revision files of the code base.
+    74:         """
+    75:         applied = self.current_revision()
+    76:         head = self.head_revision()
+    77: 
+    78:         if applied is None:
+    79:             raise DatabaseNotInitializedError(
+    80:                 "پایگاه داده هنوز مهاجرت نشده است. دستور «alembic upgrade head» را اجرا کنید."
+    81:             )
+    82:         if head is not None and applied != head:
+    83:             raise DatabaseNotInitializedError(
+    84:                 f"نسخهٔ اعمال‌شدهٔ پایگاه داده ({applied}) با نسخهٔ کد ({head}) "
+    85:                 "هم‌خوانی ندارد. دستور «alembic upgrade head» را اجرا کنید."
+    86:             )
+    87:         logger.info("Database schema is up to date (revision %s).", applied)
+    88:         return applied
+    89: 
+    90:     # ------------------------------------------------------------------
+    91:     # Compatibility entry point
+    92:     # ------------------------------------------------------------------
+    93:     def init_database(self) -> None:
+    94:         """Verify connectivity and migration state.
+    95: 
+    96:         This method used to create the schema with ``metadata.create_all``,
+    97:         which competed with Alembic.  It now performs a read-only check and
+    98:         never modifies the database.
+    99:         """
+   100:         self.check_connection()
+   101:         self.check_migrations()
+   102: 
+   103:     def get_session(self) -> Session:
+   104:         """Return a new database session bound to the application engine."""
+   105:         return Session(self.engine)
+   106: 
+   107: 
+   108: __all__ = [
+   109:     "DatabaseManager",
+   110:     "DatabaseNotInitializedError",
+   111: ]
+
+FILE: D:\DDV_ERP\src\infrastructure\database\session.py
+     1: """
+     2: Database Session Management and Unit of Work Governance
+     3: DDV_ERP Infrastructure Layer
+     4: 
+     5: این ماژول **تنها** مالک Engine و SessionFactory لایهٔ دیتابیس است.
+     6: 
+     7: پیش از این، در همین فایل یک ``async_engine`` در **زمان import** ساخته می‌شد.
+     8: این کار سه ایراد داشت:
+     9: 
+    10: * هر فرایندی که این ماژول را import می‌کرد (حتی تست‌ها و ابزارهای CLI) به
+    11:   بستهٔ ``asyncpg`` نیاز داشت، در حالی که هیچ کدی در سامانه از آن استفاده
+    12:   نمی‌کرد؛
+    13: * یک connection pool اضافی ساخته می‌شد که هرگز بسته نمی‌شد؛
+    14: * شکست در ساخت engine باعث می‌شد کل ماژول و در نتیجه کل برنامه از کار بیفتد.
+    15: 
+    16: اکنون موتور async حذف شده است. اگر در آینده به دسترسی async نیاز شد، باید
+    17: به‌صورت **lazy** (ساخت در اولین استفاده) و در یک ماژول مستقل
+    18: ``src/infrastructure/database/async_session.py`` پیاده‌سازی شود.
+    19: """
+    20: 
+    21: from collections.abc import Generator
+    22: from contextlib import contextmanager
+    23: 
+    24: from sqlalchemy import Engine
+    25: from sqlalchemy.orm import Session, scoped_session, sessionmaker
+    26: 
+    27: from src.infrastructure.database.engine import get_engine
+    28: 
+    29: # ---------------------------------------------------------------------------
+    30: # Sync Engine & Session Factory (تنها موتور لایهٔ دیتابیس)
+    31: # ---------------------------------------------------------------------------
+    32: sync_engine: Engine = get_engine()
+    33: 
+    34: SyncSessionLocal = sessionmaker(
+    35:     bind=sync_engine,
+    36:     autoflush=False,
+    37:     autocommit=False,
+    38:     expire_on_commit=False,
+    39:     class_=Session,
+    40: )
+    41: 
+    42: 
+    43: class DatabaseSessionManager:
+    44:     """Manages thread-local scoped sessions for PySide6 workers and CLI tasks."""
+    45: 
+    46:     def __init__(self, engine: Engine | None = None):
+    47:         """Bind the manager to an engine (default: the application engine)."""
+    48:         self._engine = engine or sync_engine
+    49:         self._session_factory = (
+    50:             SyncSessionLocal
+    51:             if engine is None
+    52:             else sessionmaker(
+    53:                 bind=self._engine,
+    54:                 autoflush=False,
+    55:                 autocommit=False,
+    56:                 expire_on_commit=False,
+    57:                 class_=Session,
+    58:             )
+    59:         )
+    60:         self._scoped_session = scoped_session(self._session_factory)
+    61: 
+    62:     @property
+    63:     def session_factory(self) -> sessionmaker[Session]:
+    64:         return self._session_factory
+    65: 
+    66:     def get_scoped_session(self) -> Session:
+    67:         return self._scoped_session()
+    68: 
+    69:     @contextmanager
+    70:     def session_scope(self) -> Generator[Session, None, None]:
+    71:         session: Session = self._scoped_session()
+    72:         try:
+    73:             yield session
+    74:             session.commit()
+    75:         except Exception:
+    76:             session.rollback()
+    77:             raise
+    78:         finally:
+    79:             session.close()
+    80:             self._scoped_session.remove()
+    81: 
+    82:     def remove(self) -> None:
+    83:         self._scoped_session.remove()
+    84: 
+    85: 
+    86: _session_manager_instance: DatabaseSessionManager | None = None
+    87: 
+    88: 
+    89: def get_session_manager(engine: Engine | None = None) -> DatabaseSessionManager:
+    90:     global _session_manager_instance
+    91:     if _session_manager_instance is None:
+    92:         _session_manager_instance = DatabaseSessionManager(engine)
+    93:     return _session_manager_instance
+    94: 
+    95: 
+    96: @contextmanager
+    97: def get_session() -> Generator[Session, None, None]:
+    98:     """Standard context manager for transactional database operations."""
+    99:     manager = get_session_manager()
+   100:     with manager.session_scope() as session:
+   101:         yield session
+   102: 
+   103: 
+   104: # Standard module-level aliases
+   105: session_scope = get_session
+   106: get_sync_session = get_session
+
+FILE: D:\DDV_ERP\src\infrastructure\repositories\crm_repository.py
+     1: """SQLAlchemy implementation of the CRM customer repository.
+     2: 
+     3: This is the **only** concrete implementation of the
+     4: :class:`src.domains.crm.customer.models.CustomerRepository` protocol.  It maps
+     5: the canonical ORM rows of :mod:`src.infrastructure.database.models.crm` onto
+     6: the pure domain entities, so the domain layer never sees an ORM instance.
+     7: """
+     8: 
+     9: from __future__ import annotations
+    10: 
+    11: from collections.abc import Mapping
+    12: from typing import Any
+    13: 
+    14: from sqlalchemy import func, or_, select
+    15: from sqlalchemy.orm import Session
+    16: 
+    17: from src.core.enums import CustomerStatus, CustomerTier, CustomerType
+    18: from src.domains.crm.customer.models import (
+    19:     CustomerContactEntity,
+    20:     CustomerEntity,
+    21:     CustomerInteractionEntity,
+    22:     CustomerRepository,
+    23: )
+    24: from src.infrastructure.database.models.crm import (
+    25:     Customer,
+    26:     CustomerContact,
+    27:     CustomerInteraction,
+    28: )
+    29: 
+    30: 
+    31: class SqlCustomerRepository(CustomerRepository):
+    32:     """PostgreSQL/SQLAlchemy backed customer repository."""
+    33: 
+    34:     def __init__(self, session: Session) -> None:
+    35:         """Bind the repository to an open SQLAlchemy session."""
+    36:         self.session = session
+    37: 
+    38:     # ------------------------------------------------------------------
+    39:     # Mapping helpers
+    40:     # ------------------------------------------------------------------
+    41:     @staticmethod
+    42:     def _to_entity(row: Customer) -> CustomerEntity:
+    43:         """Translate an ORM customer row into a domain entity."""
+    44:         return CustomerEntity(
+    45:             id=row.id,
+    46:             customer_code=row.customer_code,
+    47:             name=row.name,
+    48:             company_name=row.company_name,
+    49:             customer_type=row.customer_type,
+    50:             tier=row.tier,
+    51:             status=row.status,
+    52:             national_id=row.national_id,
+    53:             economic_code=row.economic_code,
+    54:             registration_number=row.registration_number,
+    55:             phone=row.phone,
+    56:             mobile=row.mobile,
+    57:             email=row.email,
+    58:             website=row.website,
+    59:             postal_code=row.postal_code,
+    60:             address=row.address,
+    61:             city=row.city,
+    62:             province=row.province,
+    63:             credit_limit=row.credit_limit,
+    64:             current_balance=row.current_balance,
+    65:             is_active=row.is_active,
+    66:             is_deleted=row.is_deleted,
+    67:             notes=row.notes,
+    68:             created_at=row.created_at,
+    69:             updated_at=row.updated_at,
+    70:         )
+    71: 
+    72:     @staticmethod
+    73:     def _contact_to_entity(row: CustomerContact) -> CustomerContactEntity:
+    74:         """Translate an ORM contact row into a domain entity."""
+    75:         return CustomerContactEntity(
+    76:             id=row.id,
+    77:             customer_id=row.customer_id,
+    78:             name=row.name,
+    79:             first_name=row.first_name,
+    80:             last_name=row.last_name,
+    81:             role=row.role,
+    82:             email=row.email,
+    83:             phone=row.phone,
+    84:             is_primary=row.is_primary,
+    85:         )
+    86: 
+    87:     @staticmethod
+    88:     def _interaction_to_entity(row: CustomerInteraction) -> CustomerInteractionEntity:
+    89:         """Translate an ORM interaction row into a domain entity."""
+    90:         return CustomerInteractionEntity(
+    91:             id=row.id,
+    92:             customer_id=row.customer_id,
+    93:             interaction_type=row.interaction_type,
+    94:             subject=row.subject,
+    95:             interaction_date=row.interaction_date,
+    96:             description=row.description,
+    97:             follow_up_date=row.follow_up_date,
+    98:             is_completed=row.is_completed,
+    99:             notes=row.notes,
+   100:         )
+   101: 
+   102:     # ------------------------------------------------------------------
+   103:     # Read operations
+   104:     # ------------------------------------------------------------------
+   105:     def get_by_id(self, customer_id: int) -> CustomerEntity | None:
+   106:         """Return the active customer with the given primary key."""
+   107:         row = self.session.get(Customer, customer_id)
+   108:         if row is None or not row.is_active or row.is_deleted:
+   109:             return None
+   110:         return self._to_entity(row)
+   111: 
+   112:     def get_by_code(self, customer_code: str) -> CustomerEntity | None:
+   113:         """Return the active customer with the given business code."""
+   114:         stmt = select(Customer).where(Customer.customer_code == customer_code)
+   115:         row = self.session.scalars(stmt).first()
+   116:         if row is None or not row.is_active or row.is_deleted:
+   117:             return None
+   118:         return self._to_entity(row)
+   119: 
+   120:     def get_by_national_id(self, national_id: str) -> CustomerEntity | None:
+   121:         """Return the active customer with the given national identifier."""
+   122:         stmt = select(Customer).where(Customer.national_id == national_id)
+   123:         row = self.session.scalars(stmt).first()
+   124:         if row is None or not row.is_active or row.is_deleted:
+   125:             return None
+   126:         return self._to_entity(row)
+   127: 
+   128:     def list_customers(
+   129:         self,
+   130:         *,
+   131:         search: str | None = None,
+   132:         customer_type: CustomerType | None = None,
+   133:         tier: CustomerTier | None = None,
+   134:         status: CustomerStatus | None = None,
+   135:         limit: int = 100,
+   136:         offset: int = 0,
+   137:     ) -> list[CustomerEntity]:
+   138:         """Return a filtered, paginated list of active customers."""
+   139:         stmt = select(Customer).where(Customer.is_active.is_(True), Customer.is_deleted.is_(False))
+   140:         if search:
+   141:             pattern = f"%{search}%"
+   142:             stmt = stmt.where(
+   143:                 or_(
+   144:                     Customer.name.ilike(pattern),
+   145:                     Customer.customer_code.ilike(pattern),
+   146:                     Customer.company_name.ilike(pattern),
+   147:                     Customer.phone.ilike(pattern),
+   148:                     Customer.national_id.ilike(pattern),
+   149:                 )
+   150:             )
+   151:         if customer_type is not None:
+   152:             stmt = stmt.where(Customer.customer_type == customer_type)
+   153:         if tier is not None:
+   154:             stmt = stmt.where(Customer.tier == tier)
+   155:         if status is not None:
+   156:             stmt = stmt.where(Customer.status == status)
+   157:         stmt = stmt.order_by(Customer.id.desc()).offset(max(0, offset)).limit(limit)
+   158:         return [self._to_entity(row) for row in self.session.scalars(stmt).all()]
+   159: 
+   160:     def list_all(self, skip: int = 0, limit: int = 100) -> list[CustomerEntity]:
+   161:         """Return every active customer ordered by descending id."""
+   162:         stmt = (
+   163:             select(Customer)
+   164:             .where(Customer.is_active.is_(True), Customer.is_deleted.is_(False))
+   165:             .order_by(Customer.id.desc())
+   166:             .offset(max(0, skip))
+   167:             .limit(limit)
+   168:         )
+   169:         return [self._to_entity(row) for row in self.session.scalars(stmt).all()]
+   170: 
+   171:     def count(self) -> int:
+   172:         """Return the number of active customers."""
+   173:         stmt = select(func.count(Customer.id)).where(Customer.is_active.is_(True), Customer.is_deleted.is_(False))
+   174:         return int(self.session.scalar(stmt) or 0)
+   175: 
+   176:     # ------------------------------------------------------------------
+   177:     # Write operations
+   178:     # ------------------------------------------------------------------
+   179:     def create(self, customer: CustomerEntity) -> CustomerEntity:
+   180:         """Persist a new customer row and return the stored entity."""
+   181:         row = Customer(
+   182:             customer_code=customer.customer_code,
+   183:             name=customer.name,
+   184:             company_name=customer.company_name,
+   185:             customer_type=customer.customer_type,
+   186:             tier=customer.tier,
+   187:             status=customer.status,
+   188:             national_id=customer.national_id,
+   189:             economic_code=customer.economic_code,
+   190:             registration_number=customer.registration_number,
+   191:             phone=customer.phone,
+   192:             mobile=customer.mobile,
+   193:             email=customer.email,
+   194:             website=customer.website,
+   195:             postal_code=customer.postal_code,
+   196:             address=customer.address,
+   197:             city=customer.city,
+   198:             province=customer.province,
+   199:             credit_limit=customer.credit_limit,
+   200:             current_balance=customer.current_balance,
+   201:             is_active=customer.is_active,
+   202:             is_deleted=customer.is_deleted,
+   203:             notes=customer.notes,
+   204:         )
+   205:         self.session.add(row)
+   206:         self.session.commit()
+   207:         self.session.refresh(row)
+   208:         return self._to_entity(row)
+   209: 
+   210:     def update(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity | None:
+   211:         """Apply ``updates`` to a customer row and return the new state."""
+   212:         row = self.session.get(Customer, customer_id)
+   213:         if row is None:
+   214:             return None
+   215:         for key, value in updates.items():
+   216:             if not hasattr(row, key):
+   217:                 raise AttributeError(f"Unknown customer field: {key}")
+   218:             setattr(row, key, value)
+   219:         self.session.commit()
+   220:         self.session.refresh(row)
+   221:         return self._to_entity(row)
+   222: 
+   223:     def soft_delete(self, customer_id: int) -> bool:
+   224:         """Deactivate a customer. Hard deletes are prohibited by the audit policy."""
+   225:         row = self.session.get(Customer, customer_id)
+   226:         if row is None:
+   227:             return False
+   228:         row.is_active = False
+   229:         row.is_deleted = True
+   230:         self.session.commit()
+   231:         return True
+   232: 
+   233:     def add_contact(self, customer_id: int, contact: CustomerContactEntity) -> CustomerContactEntity:
+   234:         """Attach a contact person to a customer."""
+   235:         row = CustomerContact(
+   236:             customer_id=customer_id,
+   237:             name=contact.name,
+   238:             first_name=contact.first_name,
+   239:             last_name=contact.last_name,
+   240:             role=contact.role,
+   241:             email=contact.email,
+   242:             phone=contact.phone,
+   243:             is_primary=contact.is_primary,
+   244:         )
+   245:         self.session.add(row)
+   246:         self.session.commit()
+   247:         self.session.refresh(row)
+   248:         return self._contact_to_entity(row)
+   249: 
+   250:     def add_interaction(self, customer_id: int, interaction: CustomerInteractionEntity) -> CustomerInteractionEntity:
+   251:         """Append an interaction to the customer history."""
+   252:         row = CustomerInteraction(
+   253:             customer_id=customer_id,
+   254:             interaction_type=interaction.interaction_type,
+   255:             subject=interaction.subject,
+   256:             interaction_date=interaction.interaction_date,
+   257:             description=interaction.description,
+   258:             follow_up_date=interaction.follow_up_date,
+   259:             is_completed=interaction.is_completed,
+   260:             notes=interaction.notes,
+   261:         )
+   262:         self.session.add(row)
+   263:         self.session.commit()
+   264:         self.session.refresh(row)
+   265:         return self._interaction_to_entity(row)
+   266: 
+   267: 
+   268: __all__ = ["SqlCustomerRepository"]
+
+FILE: D:\DDV_ERP\src\modules\dg02_crm\views\customer_management_view.py
+     1: # -*- coding: utf-8 -*-
+     2: """D.D.Vala ERP - DG02: ویوی مدیریت مشتریان (Customer Management View).
+     3: طراحی نهایی بر اساس مرجع سازمانی با تم روشن، فیلترهای پشته‌ای (Stacked Labels)، 
+     4: جدول سیزده ستونی استاندارد دارای چک‌باکس، دکمه‌های عملیاتی ردیف و حذف فوکوس سلول.
+     5: """
+     6: 
+     7: from __future__ import annotations
+     8: 
+     9: import logging
+    10: from typing import Optional, Dict, Any, List
+    11: 
+    12: from PySide6.QtCore import Qt, Signal
+    13: from PySide6.QtWidgets import (
+    14:     QWidget,
+    15:     QVBoxLayout,
+    16:     QHBoxLayout,
+    17:     QLabel,
+    18:     QPushButton,
+    19:     QLineEdit,
+    20:     QComboBox,
+    21:     QTableWidget,
+    22:     QTableWidgetItem,
+    23:     QHeaderView,
+    24:     QFrame,
+    25:     QMessageBox,
+    26:     QAbstractItemView,
+    27:     QCheckBox,
+    28:     QDialog,
+    29:     QFormLayout,
+    30:     QDialogButtonBox,
+    31: )
+    32: 
+    33: logger = logging.getLogger("DDV_ERP.Modules.DG02.Views.CustomerManagement")
+    34: 
+    35: __all__ = ["CustomerManagementView"]
+    36: 
+    37: 
+    38: class CustomerManagementView(QWidget):
+    39:     """ویوی مدیریت مشتریان ماژول CRM منطبق بر استانداردهای بصری و صنعتی DDV_ERP."""
+    40: 
+    41:     record_submitted = Signal(str, dict)
+    42:     record_updated = Signal(str, dict)
+    43:     record_deleted = Signal(str)
+    44:     back_to_crm_requested = Signal()
+    45: 
+    46:     def __init__(self, parent: Optional[QWidget] = None) -> None:
+    47:         super().__init__(parent)
+    48:         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+    49:         self.setStyleSheet("background-color: #F8FAFC; color: #1E293B; font-family: 'Segoe UI', Tahoma, sans-serif;")
+    50: 
+    51:         main_layout = QVBoxLayout(self)
+    52:         main_layout.setContentsMargins(24, 20, 24, 20)
+    53:         main_layout.setSpacing(14)
+    54: 
+    55:         # ۱. هدر اصلی (سرفصل سمت راست، کلید بازگشت سمت چپ)
+    56:         main_layout.addLayout(self._build_top_header())
+    57: 
+    58:         # ۲. نوار ابزار عملیات اصلی (Action Toolbar)
+    59:         main_layout.addLayout(self._build_action_toolbar())
+    60: 
+    61:         # ۳. پنل فیلترهای جستجو و تاریخ (کادر محصور با لیبل بالای ورودی‌ها)
+    62:         main_layout.addWidget(self._build_filter_panel())
+    63: 
+    64:         # ۴. جدول استاندارد داده‌ها (۱۳ ستون با چک‌باکس و عملیات)
+    65:         main_layout.addWidget(self._build_data_table(), 1)
+    66: 
+    67:         # ۵. نوار پایین (آمار و صفحه‌بندی)
+    68:         main_layout.addLayout(self._build_footer_bar())
+    69: 
+    70:     def _build_top_header(self) -> QHBoxLayout:
+    71:         """ساخت هدر اصلی: سرفصل در راست و دکمه بازگشت در چپ."""
+    72:         layout = QHBoxLayout()
+    73:         layout.setContentsMargins(0, 0, 0, 0)
+    74: 
+    75:         # سرفصل مدیریت مشتریان در بالا سمت راست
+    76:         lbl_title = QLabel("👥 مدیریت مشتریان")
+    77:         lbl_title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0F172A;")
+    78:         layout.addWidget(lbl_title)
+    79: 
+    80:         layout.addStretch()
+    81: 
+    82:         # کلید بازگشت به داشبورد CRM در سمت چپ کادر
+    83:         self.btn_back = QPushButton("← بازگشت به داشبورد CRM")
+    84:         self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+    85:         self.btn_back.setStyleSheet("""
+    86:             QPushButton {
+    87:                 background-color: #FFFFFF;
+    88:                 color: #2563EB;
+    89:                 border: 1px solid #CBD5E1;
+    90:                 border-radius: 6px;
+    91:                 padding: 7px 16px;
+    92:                 font-weight: bold;
+    93:                 font-size: 13px;
+    94:             }
+    95:             QPushButton:hover {
+    96:                 background-color: #EFF6FF;
+    97:                 border-color: #2563EB;
+    98:             }
+    99:         """)
+   100:         self.btn_back.clicked.connect(self.back_to_crm_requested.emit)
+   101:         layout.addWidget(self.btn_back)
+   102: 
+   103:         return layout
+   104: 
+   105:     def _build_action_toolbar(self) -> QHBoxLayout:
+   106:         """ساخت نوار ابزار دکمه‌های عملیاتی مطابق تصویر نمونه."""
+   107:         layout = QHBoxLayout()
+   108:         layout.setSpacing(8)
+   109: 
+   110:         self.btn_new = QPushButton("+ مشتری جدید")
+   111:         self.btn_new.setCursor(Qt.CursorShape.PointingHandCursor)
+   112:         self.btn_new.setStyleSheet("""
+   113:             QPushButton {
+   114:                 background-color: #2563EB;
+   115:                 color: #FFFFFF;
+   116:                 border: none;
+   117:                 border-radius: 6px;
+   118:                 padding: 8px 18px;
+   119:                 font-weight: bold;
+   120:                 font-size: 13px;
+   121:             }
+   122:             QPushButton:hover {
+   123:                 background-color: #1D4ED8;
+   124:             }
+   125:         """)
+   126:         self.btn_new.clicked.connect(self.open_new_customer_dialog)
+   127:         layout.addWidget(self.btn_new)
+   128: 
+   129:         self.btn_edit = QPushButton("✏️ ویرایش")
+   130:         self.btn_edit.setCursor(Qt.CursorShape.PointingHandCursor)
+   131:         self.btn_edit.setStyleSheet(self._toolbar_button_style())
+   132:         self.btn_edit.clicked.connect(self._on_toolbar_edit_clicked)
+   133:         layout.addWidget(self.btn_edit)
+   134: 
+   135:         self.btn_delete = QPushButton("🗑️ حذف")
+   136:         self.btn_delete.setCursor(Qt.CursorShape.PointingHandCursor)
+   137:         self.btn_delete.setStyleSheet(self._toolbar_button_style())
+   138:         self.btn_delete.clicked.connect(self._on_toolbar_delete_clicked)
+   139:         layout.addWidget(self.btn_delete)
+   140: 
+   141:         self.btn_print = QPushButton("🖨️ چاپ")
+   142:         self.btn_print.setCursor(Qt.CursorShape.PointingHandCursor)
+   143:         self.btn_print.setStyleSheet(self._toolbar_button_style())
+   144:         layout.addWidget(self.btn_print)
+   145: 
+   146:         self.btn_excel = QPushButton("📊 خروجی Excel ˅")
+   147:         self.btn_excel.setCursor(Qt.CursorShape.PointingHandCursor)
+   148:         self.btn_excel.setStyleSheet("""
+   149:             QPushButton {
+   150:                 background-color: #FFFFFF;
+   151:                 color: #059669;
+   152:                 border: 1px solid #CBD5E1;
+   153:                 border-radius: 6px;
+   154:                 padding: 7px 14px;
+   155:                 font-weight: bold;
+   156:                 font-size: 12px;
+   157:             }
+   158:             QPushButton:hover {
+   159:                 background-color: #F0FDF4;
+   160:                 border-color: #059669;
+   161:             }
+   162:         """)
+   163:         layout.addWidget(self.btn_excel)
+   164: 
+   165:         self.btn_email = QPushButton("✉️ ارسال ایمیل ˅")
+   166:         self.btn_email.setCursor(Qt.CursorShape.PointingHandCursor)
+   167:         self.btn_email.setStyleSheet(self._toolbar_button_style())
+   168:         layout.addWidget(self.btn_email)
+   169: 
+   170:         self.btn_report = QPushButton("📈 گزارش ˅")
+   171:         self.btn_report.setCursor(Qt.CursorShape.PointingHandCursor)
+   172:         self.btn_report.setStyleSheet(self._toolbar_button_style())
+   173:         layout.addWidget(self.btn_report)
+   174: 
+   175:         self.btn_more = QPushButton("⋮ بیشتر")
+   176:         self.btn_more.setCursor(Qt.CursorShape.PointingHandCursor)
+   177:         self.btn_more.setStyleSheet(self._toolbar_button_style())
+   178:         layout.addWidget(self.btn_more)
+   179: 
+   180:         layout.addStretch()
+   181:         return layout
+   182: 
+   183:     def _build_filter_panel(self) -> QFrame:
+   184:         """ساخت پنل فیلترها با برچسب بالای هر ویجت و تراز دقیق بر اساس تصویر ۱."""
+   185:         panel_card = QFrame()
+   186:         panel_card.setStyleSheet("""
+   187:             QFrame {
+   188:                 background-color: #FFFFFF;
+   189:                 border: 1px solid #E2E8F0;
+   190:                 border-radius: 8px;
+   191:             }
+   192:         """)
+   193:         card_layout = QVBoxLayout(panel_card)
+   194:         card_layout.setContentsMargins(14, 12, 14, 12)
+   195:         card_layout.setSpacing(10)
+   196: 
+   197:         # ردیف اول فیلتر: جستجوی متنی در راست، فیلتر پیشرفته در چپ
+   198:         row_top = QHBoxLayout()
+   199:         row_top.setSpacing(10)
+   200: 
+   201:         self.txt_search = QLineEdit()
+   202:         self.txt_search.setPlaceholderText("🔍 جستجوی نام مشتری، کد مشتری، کد اقتصادی...")
+   203:         self.txt_search.setStyleSheet(self._input_style())
+   204:         self.txt_search.setFixedHeight(36)
+   205:         row_top.addWidget(self.txt_search, 1)
+   206: 
+   207:         btn_adv_filter = QPushButton("فیلتر پیشرفته ✕")
+   208:         btn_adv_filter.setCursor(Qt.CursorShape.PointingHandCursor)
+   209:         btn_adv_filter.setStyleSheet("""
+   210:             QPushButton {
+   211:                 background-color: #F8FAFC;
+   212:                 color: #2563EB;
+   213:                 border: 1px solid #CBD5E1;
+   214:                 border-radius: 6px;
+   215:                 padding: 6px 14px;
+   216:                 font-weight: bold;
+   217:                 font-size: 12px;
+   218:             }
+   219:             QPushButton:hover {
+   220:                 background-color: #EFF6FF;
+   221:             }
+   222:         """)
+   223:         row_top.addWidget(btn_adv_filter)
+   224:         card_layout.addLayout(row_top)
+   225: 
+   226:         # ردیف دوم فیلتر: پارامترها با عنوان در بالا و کادر بازشو در پایین
+   227:         row_bottom = QHBoxLayout()
+   228:         row_bottom.setSpacing(8)
+   229: 
+   230:         # ۱. نوع مشتری
+   231:         self.combo_type = QComboBox()
+   232:         self.combo_type.addItems(["همه", "شرکت", "حقیقی", "دولتی"])
+   233:         self.combo_type.setStyleSheet(self._combo_style())
+   234:         row_bottom.addWidget(self._wrap_filter_field("نوع مشتری", self.combo_type))
+   235: 
+   236:         # ۲. نوع شروع
+   237:         self.combo_category = QComboBox()
+   238:         self.combo_category.addItems(["همه", "صادراتی", "وارداتی", "ترانزیت"])
+   239:         self.combo_category.setStyleSheet(self._combo_style())
+   240:         row_bottom.addWidget(self._wrap_filter_field("نوع شروع", self.combo_category))
+   241: 
+   242:         # ۳. کشور
+   243:         self.combo_country = QComboBox()
+   244:         self.combo_country.addItems(["همه", "ایران", "چین", "امارات", "ترکیه", "آلمان", "روسیه"])
+   245:         self.combo_country.setStyleSheet(self._combo_style())
+   246:         row_bottom.addWidget(self._wrap_filter_field("کشور", self.combo_country))
+   247: 
+   248:         # ۴. وضعیت
+   249:         self.combo_status = QComboBox()
+   250:         self.combo_status.addItems(["همه", "فعال", "غیرفعال"])
+   251:         self.combo_status.setStyleSheet(self._combo_style())
+   252:         row_bottom.addWidget(self._wrap_filter_field("وضعیت", self.combo_status))
+   253: 
+   254:         # ۵. گروه مشتری
+   255:         self.combo_group = QComboBox()
+   256:         self.combo_group.addItems(["همه", "صادراتی", "وارداتی", "شرکتی", "دولتی", "مدیران"])
+   257:         self.combo_group.setStyleSheet(self._combo_style())
+   258:         row_bottom.addWidget(self._wrap_filter_field("گروه مشتری", self.combo_group))
+   259: 
+   260:         # ۶. از تاریخ ثبت
+   261:         self.txt_date_from = QLineEdit("1404/01/01")
+   262:         self.txt_date_from.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   263:         self.txt_date_from.setStyleSheet(self._input_style())
+   264:         row_bottom.addWidget(self._wrap_filter_field("از تاریخ ثبت", self.txt_date_from))
+   265: 
+   266:         # ۷. تا تاریخ ثبت
+   267:         self.txt_date_to = QLineEdit("1404/06/28")
+   268:         self.txt_date_to.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   269:         self.txt_date_to.setStyleSheet(self._input_style())
+   270:         row_bottom.addWidget(self._wrap_filter_field("تا تاریخ ثبت", self.txt_date_to))
+   271: 
+   272:         # دکمه‌های کنترل فیلتر در سمت چپ
+   273:         btn_container = QWidget()
+   274:         btn_container_layout = QVBoxLayout(btn_container)
+   275:         btn_container_layout.setContentsMargins(0, 0, 0, 0)
+   276:         btn_container_layout.setSpacing(4)
+   277:         
+   278:         lbl_spacer = QLabel("")
+   279:         lbl_spacer.setFixedHeight(14)
+   280:         btn_container_layout.addWidget(lbl_spacer)
+   281:         
+   282:         actions_inner = QHBoxLayout()
+   283:         actions_inner.setSpacing(6)
+   284: 
+   285:         btn_reset = QPushButton("↺ پاک کردن")
+   286:         btn_reset.setCursor(Qt.CursorShape.PointingHandCursor)
+   287:         btn_reset.setStyleSheet(self._toolbar_button_style())
+   288:         btn_reset.clicked.connect(self._on_filter_reset)
+   289: 
+   290:         btn_apply = QPushButton("اعمال فیلتر")
+   291:         btn_apply.setCursor(Qt.CursorShape.PointingHandCursor)
+   292:         btn_apply.setStyleSheet("""
+   293:             QPushButton {
+   294:                 background-color: #2563EB;
+   295:                 color: #FFFFFF;
+   296:                 border: none;
+   297:                 border-radius: 6px;
+   298:                 padding: 6px 16px;
+   299:                 font-weight: bold;
+   300:                 font-size: 12px;
+   301:             }
+   302:             QPushButton:hover {
+   303:                 background-color: #1D4ED8;
+   304:             }
+   305:         """)
+   306:         btn_apply.clicked.connect(self._on_filter_apply)
+   307: 
+   308:         actions_inner.addWidget(btn_reset)
+   309:         actions_inner.addWidget(btn_apply)
+   310:         btn_container_layout.addLayout(actions_inner)
+   311: 
+   312:         row_bottom.addWidget(btn_container)
+   313:         card_layout.addLayout(row_bottom)
+   314: 
+   315:         return panel_card
+   316: 
+   317:     def _wrap_filter_field(self, label_text: str, widget: QWidget) -> QWidget:
+   318:         """بسته‌بندی عمودی: برچسب در بالا و ورودی در پایین."""
+   319:         box = QWidget()
+   320:         box_layout = QVBoxLayout(box)
+   321:         box_layout.setContentsMargins(0, 0, 0, 0)
+   322:         box_layout.setSpacing(4)
+   323: 
+   324:         lbl = QLabel(label_text)
+   325:         lbl.setStyleSheet("color: #475569; font-size: 11px; font-weight: bold;")
+   326:         box_layout.addWidget(lbl)
+   327:         box_layout.addWidget(widget)
+   328: 
+   329:         return box
+   330: 
+   331:     def _build_data_table(self) -> QTableWidget:
+   332:         """ساخت جدول استاندارد داده‌ها با ۱۳ ستون و حذف کامل فوکوس کادری."""
+   333:         self.table = QTableWidget()
+   334:         self.table.setColumnCount(13)
+   335:         self.table.setHorizontalHeaderLabels([
+   336:             "", "ردیف", "کد مشتری", "نام مشتری", "نوع مشتری", "کشور",
+   337:             "شهر", "تلفن", "ایمیل", "نماینده", "گروه مشتری", "وضعیت", "عملیات"
+   338:         ])
+   339: 
+   340:         # حذف کامل رندر فوکوس روی سلول‌ها جهت جلوگیری از ایجاد حاشیه کادر سیاه/نقطه‌چین
+   341:         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+   342:         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+   343:         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+   344:         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+   345:         self.table.setShowGrid(True)
+   346:         self.table.verticalHeader().setVisible(False)
+   347: 
+   348:         header = self.table.horizontalHeader()
+   349:         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+   350:         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)  # نام مشتری کشیده شود
+   351: 
+   352:         # عرض ستون‌ها
+   353:         self.table.setColumnWidth(0, 42)   # چک‌باکس
+   354:         self.table.setColumnWidth(1, 48)   # ردیف
+   355:         self.table.setColumnWidth(2, 85)   # کد مشتری
+   356:         self.table.setColumnWidth(4, 85)   # نوع مشتری
+   357:         self.table.setColumnWidth(5, 95)   # کشور
+   358:         self.table.setColumnWidth(6, 85)   # شهر
+   359:         self.table.setColumnWidth(7, 115)  # تلفن
+   360:         self.table.setColumnWidth(8, 160)  # ایمیل
+   361:         self.table.setColumnWidth(9, 110)  # نماینده
+   362:         self.table.setColumnWidth(10, 95)  # گروه مشتری
+   363:         self.table.setColumnWidth(11, 90)  # وضعیت
+   364:         self.table.setColumnWidth(12, 105) # عملیات
+   365: 
+   366:         self.table.setStyleSheet("""
+   367:             QTableWidget {
+   368:                 background-color: #FFFFFF;
+   369:                 border: 1px solid #E2E8F0;
+   370:                 border-radius: 8px;
+   371:                 gridline-color: #F1F5F9;
+   372:                 color: #1E293B;
+   373:                 outline: none;
+   374:             }
+   375:             QHeaderView::section {
+   376:                 background-color: #F8FAFC;
+   377:                 color: #475569;
+   378:                 padding: 8px;
+   379:                 border: none;
+   380:                 border-bottom: 2px solid #E2E8F0;
+   381:                 font-weight: bold;
+   382:                 font-size: 12px;
+   383:             }
+   384:             QTableWidget::item {
+   385:                 padding: 6px;
+   386:                 border-bottom: 1px solid #F1F5F9;
+   387:                 outline: none;
+   388:             }
+   389:             QTableWidget::item:focus {
+   390:                 border: none;
+   391:                 outline: none;
+   392:             }
+   393:             QTableWidget::item:selected {
+   394:                 background-color: #EFF6FF;
+   395:                 color: #1E293B;
+   396:                 border: none;
+   397:                 outline: none;
+   398:             }
+   399:         """)
+   400: 
+   401:         self._populate_sample_data()
+   402:         return self.table
+   403: 
+   404:     def _populate_sample_data(self) -> None:
+   405:         """بارگذاری داده‌های واقعی نمونه مطابق تصویر دوم و سوم."""
+   406:         sample_records: List[Dict[str, str]] = [
+   407:             {"row": "1", "code": "C-0001", "name": "آریا تجارت پارس", "type": "شرکت", "country": "ایران 🇮🇷", "city": "تهران", "phone": "021-88556677", "email": "info@ariatrade.com", "agent": "آژانس ایران", "group": "صادراتی", "status": "فعال"},
+   408:             {"row": "2", "code": "C-0002", "name": "رویان لجستیک", "type": "حقیقی", "country": "چین 🇨🇳", "city": "مشهد", "phone": "021-44228811", "email": "sales@royan-co.com", "agent": "شرکت سامان", "group": "وارداتی", "status": "غیرفعال"},
+   409:             {"row": "3", "code": "C-0003", "name": "پرشین لجستیک", "type": "شرکت", "country": "ایران 🇮🇷", "city": "مشهد", "phone": "021-33559900", "email": "info@persianlog.com", "agent": "آژانس پارس", "group": "شرکتی", "status": "فعال"},
+   410:             {"row": "4", "code": "C-0004", "name": "سپهر نین تجارت", "type": "شرکت", "country": "چین 🇩🇪", "city": "اصفهان", "phone": "021-77889900", "email": "marketing@sepanir.com", "agent": "-", "group": "دولتی", "status": "فعال"},
+   411:             {"row": "5", "code": "C-0005", "name": "فولاد تهران", "type": "شرکت", "country": "ایران 🇦🇪", "city": "تبریز", "phone": "021-66778855", "email": "export@tehransteel.ir", "agent": "شرکت بین‌المللی", "group": "صادراتی", "status": "غیرفعال"},
+   412:             {"row": "6", "code": "C-0006", "name": "بهار تجارت", "type": "شرکت", "country": "آلمان 🇩🇪", "city": "تهران", "phone": "021-44663322", "email": "info@bahar-trade.com", "agent": "آژانس ایران", "group": "صادراتی", "status": "فعال"},
+   413:             {"row": "7", "code": "C-0007", "name": "آسیا فود", "type": "دولتی", "country": "ایران 🇮🇷", "city": "تهران", "phone": "021-55887766", "email": "sales@asiafood.ir", "agent": "آژانس پارس", "group": "وارداتی", "status": "فعال"},
+   414:             {"row": "8", "code": "C-0008", "name": "کیمیا صنعت", "type": "شرکت", "country": "امارات 🇹🇷", "city": "اصفهان", "phone": "021-88224411", "email": "info@kimia-co.com", "agent": "-", "group": "وارداتی", "status": "فعال"},
+   415:             {"row": "9", "code": "C-0009", "name": "سایپا صادرات", "type": "دولتی", "country": "ترکیه 🇦🇪", "city": "شیراز", "phone": "021-99001122", "email": "contact@saipaexport.com", "agent": "شرکت سامان", "group": "دولتی", "status": "فعال"},
+   416:             {"row": "10", "code": "C-0010", "name": "الوند تجارت", "type": "دولتی", "country": "روسیه 🇷🇺", "city": "شیراز", "phone": "021-77334455", "email": "info@alvandtrade.com", "agent": "آژانس ایران", "group": "مدیران", "status": "فعال"},
+   417:         ]
+   418: 
+   419:         self.table.setRowCount(len(sample_records))
+   420:         for row_idx, record in enumerate(sample_records):
+   421:             self.table.setRowHeight(row_idx, 42)
+   422: 
+   423:             # ستون ۰: چک‌باکس انتخاب
+   424:             cb_container = QWidget()
+   425:             cb_layout = QHBoxLayout(cb_container)
+   426:             cb_layout.setContentsMargins(0, 0, 0, 0)
+   427:             cb_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   428:             cb = QCheckBox()
+   429:             cb.setCursor(Qt.CursorShape.PointingHandCursor)
+   430:             cb.setStyleSheet("""
+   431:                 QCheckBox::indicator {
+   432:                     width: 16px;
+   433:                     height: 16px;
+   434:                     border: 1px solid #CBD5E1;
+   435:                     border-radius: 4px;
+   436:                     background-color: #FFFFFF;
+   437:                 }
+   438:                 QCheckBox::indicator:checked {
+   439:                     background-color: #2563EB;
+   440:                     border-color: #2563EB;
+   441:                 }
+   442:             """)
+   443:             cb_layout.addWidget(cb)
+   444:             self.table.setCellWidget(row_idx, 0, cb_container)
+   445: 
+   446:             # ستون‌های متنی ۱ تا ۱۰
+   447:             text_keys = ["row", "code", "name", "type", "country", "city", "phone", "email", "agent", "group"]
+   448:             for col_idx, key in enumerate(text_keys, start=1):
+   449:                 item = QTableWidgetItem(record[key])
+   450:                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+   451:                 self.table.setItem(row_idx, col_idx, item)
+   452: 
+   453:             # ستون ۱۱: برچسب وضعیت (Badge تگی فعال / غیرفعال)
+   454:             status_container = QWidget()
+   455:             status_layout = QHBoxLayout(status_container)
+   456:             status_layout.setContentsMargins(0, 0, 0, 0)
+   457:             status_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   458: 
+   459:             lbl_status = QLabel(record["status"])
+   460:             lbl_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   461:             lbl_status.setFixedSize(62, 24)
+   462:             if record["status"] == "فعال":
+   463:                 lbl_status.setStyleSheet("background-color: #DCFCE7; color: #166534; border-radius: 4px; font-weight: bold; font-size: 11px;")
+   464:             else:
+   465:                 lbl_status.setStyleSheet("background-color: #FEE2E2; color: #991B1B; border-radius: 4px; font-weight: bold; font-size: 11px;")
+   466:             status_layout.addWidget(lbl_status)
+   467:             self.table.setCellWidget(row_idx, 11, status_container)
+   468: 
+   469:             # ستون ۱۲: عملیات (مشاهده، ویرایش مستقیم، منو)
+   470:             ops_container = QWidget()
+   471:             ops_layout = QHBoxLayout(ops_container)
+   472:             ops_layout.setContentsMargins(4, 2, 4, 2)
+   473:             ops_layout.setSpacing(4)
+   474:             ops_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   475: 
+   476:             btn_row_view = QPushButton("👁️")
+   477:             btn_row_view.setToolTip("مشاهده پرونده مشتری")
+   478:             btn_row_view.setCursor(Qt.CursorShape.PointingHandCursor)
+   479:             btn_row_view.setFixedSize(26, 26)
+   480:             btn_row_view.setStyleSheet(self._action_icon_style())
+   481:             btn_row_view.clicked.connect(lambda checked=False, d=record: self.view_customer_dossier(d))
+   482: 
+   483:             btn_row_edit = QPushButton("✏️")
+   484:             btn_row_edit.setToolTip("ویرایش اطلاعات مشتری")
+   485:             btn_row_edit.setCursor(Qt.CursorShape.PointingHandCursor)
+   486:             btn_row_edit.setFixedSize(26, 26)
+   487:             btn_row_edit.setStyleSheet(self._action_icon_style())
+   488:             btn_row_edit.clicked.connect(lambda checked=False, d=record: self.open_edit_customer_dialog(d))
+   489: 
+   490:             btn_row_menu = QPushButton("⋮")
+   491:             btn_row_menu.setToolTip("عملیات بیشتر")
+   492:             btn_row_menu.setCursor(Qt.CursorShape.PointingHandCursor)
+   493:             btn_row_menu.setFixedSize(26, 26)
+   494:             btn_row_menu.setStyleSheet(self._action_icon_style())
+   495: 
+   496:             ops_layout.addWidget(btn_row_view)
+   497:             ops_layout.addWidget(btn_row_edit)
+   498:             ops_layout.addWidget(btn_row_menu)
+   499:             self.table.setCellWidget(row_idx, 12, ops_container)
+   500: 
+   501:     def _build_footer_bar(self) -> QHBoxLayout:
+   502:         """ساخت نوار پاورقی شامل آمار رکوردها، کنترل صفحه‌بندی و دکمه خروجی."""
+   503:         layout = QHBoxLayout()
+   504: 
+   505:         combo_page_size = QComboBox()
+   506:         combo_page_size.addItems(["نمایش ۱۰ رکورد", "نمایش ۲۵ رکورد", "نمایش ۵۰ رکورد"])
+   507:         combo_page_size.setStyleSheet(self._combo_style())
+   508:         layout.addWidget(combo_page_size)
+   509: 
+   510:         lbl_count = QLabel("تعداد کل رکوردها: ۱۲۵")
+   511:         lbl_count.setStyleSheet("color: #64748B; font-size: 12px; font-weight: bold; margin-right: 8px;")
+   512:         layout.addWidget(lbl_count)
+   513: 
+   514:         layout.addStretch()
+   515: 
+   516:         pagination_layout = QHBoxLayout()
+   517:         pagination_layout.setSpacing(4)
+   518: 
+   519:         btn_prev = QPushButton("‹")
+   520:         btn_prev.setFixedSize(28, 28)
+   521:         btn_prev.setStyleSheet(self._toolbar_button_style())
+   522:         pagination_layout.addWidget(btn_prev)
+   523: 
+   524:         for p in ["1", "2", "3", "4", "5", "...", "13"]:
+   525:             btn_page = QPushButton(p)
+   526:             btn_page.setFixedSize(28, 28)
+   527:             if p == "1":
+   528:                 btn_page.setStyleSheet("""
+   529:                     QPushButton {
+   530:                         background-color: #2563EB;
+   531:                         color: #FFFFFF;
+   532:                         border: 1px solid #2563EB;
+   533:                         border-radius: 4px;
+   534:                         font-weight: bold;
+   535:                         font-size: 12px;
+   536:                     }
+   537:                 """)
+   538:             else:
+   539:                 btn_page.setStyleSheet(self._toolbar_button_style())
+   540:             pagination_layout.addWidget(btn_page)
+   541: 
+   542:         btn_next = QPushButton("›")
+   543:         btn_next.setFixedSize(28, 28)
+   544:         btn_next.setStyleSheet(self._toolbar_button_style())
+   545:         pagination_layout.addWidget(btn_next)
+   546: 
+   547:         layout.addLayout(pagination_layout)
+   548: 
+   549:         lbl_showing = QLabel("نمایش ۱ - ۱۰ از ۱۲۵ مورد")
+   550:         lbl_showing.setStyleSheet("color: #64748B; font-size: 12px; margin-right: 12px;")
+   551:         layout.addWidget(lbl_showing)
+   552: 
+   553:         return layout
+   554: 
+   555:     # =========================================================================
+   556:     # استایل‌های کمکی و متدهای کمکی (Helper Styles)
+   557:     # =========================================================================
+   558: 
+   559:     def _toolbar_button_style(self) -> str:
+   560:         return """
+   561:             QPushButton {
+   562:                 background-color: #FFFFFF;
+   563:                 color: #475569;
+   564:                 border: 1px solid #CBD5E1;
+   565:                 border-radius: 6px;
+   566:                 padding: 7px 12px;
+   567:                 font-weight: bold;
+   568:                 font-size: 12px;
+   569:             }
+   570:             QPushButton:hover {
+   571:                 background-color: #F8FAFC;
+   572:                 color: #0F172A;
+   573:                 border-color: #94A3B8;
+   574:             }
+   575:         """
+   576: 
+   577:     def _input_style(self) -> str:
+   578:         return """
+   579:             QLineEdit {
+   580:                 background-color: #FFFFFF;
+   581:                 color: #1E293B;
+   582:                 border: 1px solid #CBD5E1;
+   583:                 border-radius: 6px;
+   584:                 padding: 6px 10px;
+   585:                 font-size: 12px;
+   586:             }
+   587:             QLineEdit:focus {
+   588:                 border-color: #2563EB;
+   589:             }
+   590:         """
+   591: 
+   592:     def _combo_style(self) -> str:
+   593:         return """
+   594:             QComboBox {
+   595:                 background-color: #FFFFFF;
+   596:                 color: #1E293B;
+   597:                 border: 1px solid #CBD5E1;
+   598:                 border-radius: 6px;
+   599:                 padding: 6px 10px;
+   600:                 font-size: 12px;
+   601:                 min-width: 100px;
+   602:             }
+   603:             QComboBox:focus {
+   604:                 border-color: #2563EB;
+   605:             }
+   606:             QComboBox::drop-down {
+   607:                 subcontrol-origin: padding;
+   608:                 subcontrol-position: top left;
+   609:                 width: 20px;
+   610:                 border-left: none;
+   611:             }
+   612:         """
+   613: 
+   614:     def _action_icon_style(self) -> str:
+   615:         return """
+   616:             QPushButton {
+   617:                 background-color: #F8FAFC;
+   618:                 border: 1px solid #E2E8F0;
+   619:                 border-radius: 4px;
+   620:                 font-size: 12px;
+   621:             }
+   622:             QPushButton:hover {
+   623:                 background-color: #EFF6FF;
+   624:                 border-color: #2563EB;
+   625:             }
+   626:         """
+   627: 
+   628:     def _dialog_btn_style(self) -> str:
+   629:         return """
+   630:             QPushButton {
+   631:                 background-color: #2563EB;
+   632:                 color: #FFFFFF;
+   633:                 border-radius: 6px;
+   634:                 padding: 6px 16px;
+   635:                 font-weight: bold;
+   636:                 font-size: 12px;
+   637:             }
+   638:             QPushButton:hover {
+   639:                 background-color: #1D4ED8;
+   640:             }
+   641:         """
+   642: 
+   643:     # =========================================================================
+   644:     # اکشن‌ها و هندلرهای دیالوگ (ویرایش، ایجاد، فیلتر)
+   645:     # =========================================================================
+   646: 
+   647:     def open_new_customer_dialog(self) -> None:
+   648:         """باز کردن فرم ورود اطلاعات ثبت مشتری جدید."""
+   649:         dialog = QDialog(self)
+   650:         dialog.setWindowTitle("ثبت پرونده مشتری جدید")
+   651:         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   652:         dialog.setFixedWidth(460)
+   653:         dialog.setStyleSheet("background-color: #FFFFFF; color: #1E293B;")
+   654: 
+   655:         form = QFormLayout(dialog)
+   656:         form.setContentsMargins(20, 20, 20, 20)
+   657:         form.setSpacing(12)
+   658: 
+   659:         txt_code = QLineEdit("C-0011")
+   660:         txt_code.setStyleSheet(self._input_style())
+   661:         txt_name = QLineEdit()
+   662:         txt_name.setPlaceholderText("نام کامل شخص یا شرکت")
+   663:         txt_name.setStyleSheet(self._input_style())
+   664: 
+   665:         cmb_type = QComboBox()
+   666:         cmb_type.addItems(["شرکت", "حقیقی", "دولتی"])
+   667:         cmb_type.setStyleSheet(self._combo_style())
+   668: 
+   669:         txt_phone = QLineEdit()
+   670:         txt_phone.setStyleSheet(self._input_style())
+   671:         txt_email = QLineEdit()
+   672:         txt_email.setStyleSheet(self._input_style())
+   673: 
+   674:         form.addRow("کد مشتری:", txt_code)
+   675:         form.addRow("نام مشتری:", txt_name)
+   676:         form.addRow("نوع مشتری:", cmb_type)
+   677:         form.addRow("شماره تلفن:", txt_phone)
+   678:         form.addRow("پست الکترونیکی:", txt_email)
+   679: 
+   680:         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+   681:         buttons.setStyleSheet(self._dialog_btn_style())
+   682:         buttons.accepted.connect(dialog.accept)
+   683:         buttons.rejected.connect(dialog.reject)
+   684:         form.addRow(buttons)
+   685: 
+   686:         if dialog.exec() == QDialog.DialogCode.Accepted:
+   687:             payload = {
+   688:                 "code": txt_code.text(),
+   689:                 "name": txt_name.text(),
+   690:                 "type": cmb_type.currentText(),
+   691:                 "phone": txt_phone.text(),
+   692:                 "email": txt_email.text(),
+   693:             }
+   694:             self.record_submitted.emit(txt_code.text(), payload)
+   695:             QMessageBox.information(self, "موفقیت", f"مشتری جدید با کد {txt_code.text()} در سامانه ثبت گردید.")
+   696: 
+   697:     def open_edit_customer_dialog(self, cust_data: Dict[str, str]) -> None:
+   698:         """باز کردن مستقیم محتویات اطلاعات همان مشتری جهت ویرایش."""
+   699:         dialog = QDialog(self)
+   700:         dialog.setWindowTitle(f"ویرایش اطلاعات مشتری — {cust_data.get('name')}")
+   701:         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   702:         dialog.setFixedWidth(500)
+   703:         dialog.setStyleSheet("background-color: #FFFFFF; color: #1E293B;")
+   704: 
+   705:         form = QFormLayout(dialog)
+   706:         form.setContentsMargins(20, 20, 20, 20)
+   707:         form.setSpacing(12)
+   708: 
+   709:         txt_code = QLineEdit(cust_data.get("code", ""))
+   710:         txt_code.setReadOnly(True)
+   711:         txt_code.setStyleSheet(self._input_style() + "background-color: #F1F5F9;")
+   712: 
+   713:         txt_name = QLineEdit(cust_data.get("name", ""))
+   714:         txt_name.setStyleSheet(self._input_style())
+   715: 
+   716:         cmb_type = QComboBox()
+   717:         cmb_type.addItems(["شرکت", "حقیقی", "دولتی"])
+   718:         cmb_type.setCurrentText(cust_data.get("type", "شرکت"))
+   719:         cmb_type.setStyleSheet(self._combo_style())
+   720: 
+   721:         txt_phone = QLineEdit(cust_data.get("phone", ""))
+   722:         txt_phone.setStyleSheet(self._input_style())
+   723: 
+   724:         txt_email = QLineEdit(cust_data.get("email", ""))
+   725:         txt_email.setStyleSheet(self._input_style())
+   726: 
+   727:         cmb_status = QComboBox()
+   728:         cmb_status.addItems(["فعال", "غیرفعال"])
+   729:         cmb_status.setCurrentText(cust_data.get("status", "فعال"))
+   730:         cmb_status.setStyleSheet(self._combo_style())
+   731: 
+   732:         form.addRow("کد پرونده:", txt_code)
+   733:         form.addRow("نام کامل مشتری:", txt_name)
+   734:         form.addRow("نوع شخصیت:", cmb_type)
+   735:         form.addRow("تلفن تماس:", txt_phone)
+   736:         form.addRow("ایمیل سازمانی:", txt_email)
+   737:         form.addRow("وضعیت پرونده:", cmb_status)
+   738: 
+   739:         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+   740:         buttons.setStyleSheet(self._dialog_btn_style())
+   741:         buttons.accepted.connect(dialog.accept)
+   742:         buttons.rejected.connect(dialog.reject)
+   743:         form.addRow(buttons)
+   744: 
+   745:         if dialog.exec() == QDialog.DialogCode.Accepted:
+   746:             updated_payload = {
+   747:                 "code": txt_code.text(),
+   748:                 "name": txt_name.text(),
+   749:                 "type": cmb_type.currentText(),
+   750:                 "phone": txt_phone.text(),
+   751:                 "email": txt_email.text(),
+   752:                 "status": cmb_status.currentText(),
+   753:             }
+   754:             self.record_updated.emit(txt_code.text(), updated_payload)
+   755:             QMessageBox.information(self, "به‌روزرسانی", f"تغییرات پرونده «{txt_name.text()}» با موفقیت ثبت گردید.")
+   756: 
+   757:     def view_customer_dossier(self, cust_data: Dict[str, str]) -> None:
+   758:         """مشاهده جزئیات پرونده مشتری."""
+   759:         QMessageBox.information(
+   760:             self,
+   761:             "پرونده مشتری",
+   762:             f"مشخصات کامل مشتری:\n\n"
+   763:             f"• نام: {cust_data.get('name')}\n"
+   764:             f"• کد: {cust_data.get('code')}\n"
+   765:             f"• تلفن: {cust_data.get('phone')}\n"
+   766:             f"• ایمیل: {cust_data.get('email')}"
+   767:         )
+   768: 
+   769:     def _on_toolbar_edit_clicked(self) -> None:
+   770:         """ویرایش رکورد انتخاب‌شده از نوار ابزار بالا."""
+   771:         QMessageBox.information(self, "ویرایش", "لطفاً از ستون عملیات در انتهای هر ردیف، روی دکمه ویرایش ✏️ کلیک کنید.")
+   772: 
+   773:     def _on_toolbar_delete_clicked(self) -> None:
+   774:         """حذف رکوردهای انتخاب‌شده."""
+   775:         QMessageBox.warning(self, "حذف", "لطفاً موارد مورد نظر را با چک‌باکس انتخاب و سپس حذف کنید.")
+   776: 
+   777:     def _on_filter_apply(self) -> None:
+   778:         """اعمال فیلترهای جستجو."""
+   779:         logger.info("Applying customer filters...")
+   780: 
+   781:     def _on_filter_reset(self) -> None:
+   782:         """پاکسازی فیلترها."""
+   783:         self.txt_search.clear()
+   784:         self.combo_type.setCurrentIndex(0)
+   785:         self.combo_category.setCurrentIndex(0)
+   786:         self.combo_country.setCurrentIndex(0)
+   787:         self.combo_status.setCurrentIndex(0)
+   788:         self.combo_group.setCurrentIndex(0)
+
+FILE: D:\DDV_ERP\src\modules\dg02_customer_management\presentation\views\dg02_dashboard_view.py
+     1: # -*- coding: utf-8 -*-
+     2: """D.D.Vala ERP - DG02: داشبورد مدیریت ارتباط با مشتریان (CRM).
+     3: 
+     4: پیش از این، این ویو یک کارت KPI محلی با پنج عدد کاملاً ساختگی («۱,۲۴۸ مشتری»،
+     5: «۱۲۸ قرارداد»، «۲۴۰ ارتباط») و ۱۵ کارت زیرمجموعهٔ محلی داشت. اکنون:
+     6: 
+     7: * همهٔ ویجت‌ها از کتابخانهٔ مشترک :mod:`src.presentation.widgets` گرفته می‌شوند
+     8:   (قانون R9)،
+     9: * همهٔ رنگ‌ها از توکن‌های طراحی :mod:`src.presentation.styles.theme` می‌آیند
+    10:   (قانون R7)،
+    11: * همهٔ اعداد از ``DashboardQueryService`` می‌آیند و در نبود داده، ``EmptyState``
+    12:   با دلیل واقعی نمایش داده می‌شود (قانون R5).
+    13: """
+    14: 
+    15: from __future__ import annotations
+    16: 
+    17: import logging
+    18: from typing import Optional, Any
+    19: 
+    20: from PySide6.QtCore import Qt, Signal
+    21: from PySide6.QtWidgets import (
+    22:     QGridLayout,
+    23:     QHBoxLayout,
+    24:     QLabel,
+    25:     QPushButton,
+    26:     QVBoxLayout,
+    27:     QWidget,
+    28:     QStackedWidget,
+    29:     QFrame,
+    30: )
+    31: 
+    32: from src.core.contracts.dashboard_metrics import DashboardSnapshot
+    33: from src.presentation.dashboard_base import BaseDashboardView
+    34: from src.presentation.styles.theme import theme
+    35: from src.presentation.widgets import SectionCard
+    36: 
+    37: # تلاش برای لود امن ویوی جدول مدیریت مشتریان
+    38: try:
+    39:     from src.modules.dg02_crm.views.customer_management_view import CustomerManagementView as CustomerTableView
+    40: except ImportError:
+    41:     try:
+    42:         from .customer_management_view import CustomerManagementView as CustomerTableView
+    43:     except ImportError:
+    44:         CustomerTableView = None
+    45: 
+    46: logger = logging.getLogger("DDV_ERP.Modules.DG02.Views")
+    47: 
+    48: __all__ = ["DG02CustomerManagementView", "CRMView", "CustomerManagementView"]
+    49: 
+    50: 
+    51: #: زیرمجموعه‌های ماژول CRM — ساختار اطلاعاتی ثابت ماژول (بدون دادهٔ ساختگی).
+    52: _SUBMODULES: tuple[tuple[str, str, str, str], ...] = (
+    53:     ("01", "مشتریان", "مدیریت اطلاعات اشخاص حقیقی و حقوقی، طبقه‌بندی و سطح‌بندی مشتریان", "👥"),
+    54:     ("02", "ارتباطات و تاریخچه", "ثبت و پیگیری تمامی تماس‌ها، ایمیل‌ها، جلسات و مکاتبات با مشتریان", "📞"),
+    55:     ("03", "فرصت‌های فروش", "مدیریت فرصت‌های فروش از مرحله ایجاد تا تبدیل به قرارداد", "🎯"),
+    56:     ("04", "قراردادها", "ثبت و مدیریت قراردادها و توافقات با مشتریان", "📋"),
+    57:     ("05", "پیش فاکتورها و پیشنهادها", "ایجاد و مدیریت پیشنهادهای قیمت و پیش فاکتورها", "📄"),
+    58:     ("06", "فاکتورها", "مدیریت فاکتورها و وضعیت پرداخت مشتریان", "💳"),
+    59:     ("07", "خدمات به مشتری", "مدیریت درخواست‌ها، شکایات و پیگیری خدمات مشتریان", "🎧"),
+    60:     ("08", "سطح‌بندی مشتریان", "تعریف سطوح و گروه‌بندی مشتریان بر اساس معیارهای مختلف", "👤"),
+    61:     ("09", "تحلیل مشتریان", "تحلیل رفتار، خرید و ارزش طول عمر مشتریان (CLV)", "📊"),
+    62:     ("10", "وظایف و پیگیری‌ها", "مدیریت کمپین‌ها، ایمیل مارکتینگ و فعالیت‌های تبلیغاتی", "📢"),
+    63:     ("11", "فعالیت‌های بازاریابی", "مدیریت وظایف مرتبط با مشتریان و یادآوری‌ها", "📋"),
+    64:     ("12", "اسناد و پیوست‌ها", "مدیریت اسناد، فایل‌ها و پیوست‌های مرتبط با هر مشتری", "📁"),
+    65:     ("13", "گزارش‌های CRM", "گزارش‌های جامع از عملکرد فروش و رضایت مشتریان", "📈"),
+    66:     ("14", "داشبورد CRM", "تعریف فیلدهای سفارشی، مراحل فروش و تنظیمات ارتباطات", "⚙"),
+    67:     ("15", "تنظیمات CRM", "نمای کلی KPIها و شاخص‌های کلیدی ارتباط با مشتریان", "🎛"),
+    68: )
+    69: 
+    70: 
+    71: def _default_metrics_provider():
+    72:     """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد.
+    73: 
+    74:     در صورت در دسترس نبودن لایهٔ پایگاه داده، ``None`` برگردانده می‌شود تا
+    75:     داشبورد به‌جای عدد ساختگی، حالت «بدون داده» را نشان دهد (قانون R5).
+    76:     """
+    77:     try:
+    78:         from src.infrastructure.analytics.dashboard_query_service import (
+    79:             DashboardQueryService,
+    80:         )
+    81:         from src.infrastructure.database.engine import get_engine
+    82:     except Exception:  # noqa: BLE001 - نبود پایگاه داده نباید UI را بشکند
+    83:         logger.exception("ساخت ارائه‌دهندهٔ دادهٔ داشبورد DG02 ناموفق بود.")
+    84:         return None
+    85:     return DashboardQueryService(get_engine)
+    86: 
+    87: 
+    88: def _section_title(text: str) -> QLabel:
+    89:     """عنوان یک بخش با رنگ و اندازهٔ استاندارد."""
+    90:     label = QLabel(text)
+    91:     label.setStyleSheet(f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;")
+    92:     return label
+    93: 
+    94: 
+    95: def _module_badge(icon: str) -> QLabel:
+    96:     """نشان آیکون ماژول با رنگ‌های توکن‌محور."""
+    97:     label = QLabel(icon)
+    98:     label.setFixedSize(48, 48)
+    99:     label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   100:     label.setStyleSheet(
+   101:         f"background-color: {theme.palette.sky_50};"
+   102:         f"border: 1px solid {theme.palette.sky_100};"
+   103:         f"border-radius: {theme.radius.lg}px;"
+   104:         f"font-size: {theme.typography.headline}px;"
+   105:     )
+   106:     return label
+   107: 
+   108: 
+   109: def _button_style() -> str:
+   110:     """استایل استاندارد دکمه‌های کنشی."""
+   111:     palette = theme.palette
+   112:     return (
+   113:         f"QPushButton {{"
+   114:         f"background-color: {palette.surface};"
+   115:         f"color: {palette.text_primary};"
+   116:         f"border: 1px solid {palette.border};"
+   117:         f"border-radius: {theme.radius.md}px;"
+   118:         f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+   119:         f"font-size: {theme.typography.body}px;"
+   120:         f"}}"
+   121:         f"QPushButton:hover {{"
+   122:         f"border-color: {palette.sky_500};"
+   123:         f"color: {palette.sky_700};"
+   124:         f"}}"
+   125:     )
+   126: 
+   127: 
+   128: class ClickableSectionCard(SectionCard):
+   129:     """کارت بخش با قابلیت دریافت رویداد کلیک برای ناوبری."""
+   130:     clicked = Signal(str)
+   131: 
+   132:     def __init__(self, title: str, description: str, icon: str, badge: str, parent: Optional[QWidget] = None):
+   133:         super().__init__(title=title, description=description, icon=icon, badge=badge, parent=parent)
+   134:         self.code = badge
+   135:         self.setCursor(Qt.CursorShape.PointingHandCursor)
+   136: 
+   137:     def mousePressEvent(self, event):
+   138:         if event.button() == Qt.MouseButton.LeftButton:
+   139:             self.clicked.emit(self.code)
+   140:         super().mousePressEvent(event)
+   141: 
+   142: 
+   143: class DG02CustomerManagementView(BaseDashboardView):
+   144:     """داشبورد مدیریت ارتباط با مشتریان (CRM) — DG02."""
+   145: 
+   146:     module_code = "DG02"
+   147:     navigation_requested = Signal(str)
+   148:     record_submitted = Signal(str, dict)
+   149: 
+   150:     def __init__(self, metrics_provider=None, parent=None) -> None:
+   151:         super().__init__(metrics_provider=metrics_provider, parent=parent)
+   152:         if self._metrics_provider is None:
+   153:             self._metrics_provider = _default_metrics_provider()
+   154: 
+   155:         # ساخت لایه پشته‌ای درون کانتینر محتوای اصلی BaseDashboardView
+   156:         self._stack = QStackedWidget()
+   157:         self._dashboard_container = QWidget()
+   158:         self._dashboard_layout = QVBoxLayout(self._dashboard_container)
+   159:         self._dashboard_layout.setContentsMargins(0, 0, 0, 0)
+   160:         self._dashboard_layout.setSpacing(theme.spacing.md)
+   161: 
+   162:         self._metrics_host = QWidget()
+   163:         self._metrics_layout = QVBoxLayout(self._metrics_host)
+   164:         self._metrics_layout.setContentsMargins(0, 0, 0, 0)
+   165:         self._metrics_layout.setSpacing(theme.spacing.sm)
+   166: 
+   167:         # ساختار UI داشبورد
+   168:         self._build_dashboard_ui()
+   169: 
+   170:         # ساخت صفحه مدیریت مشتریان (زیرسیستم 01)
+   171:         self._customer_page_container = self._build_customer_management_page()
+   172: 
+   173:         # افزودن به StackedWidget
+   174:         self._stack.addWidget(self._dashboard_container)       # صفحه 0: داشبورد اصلی
+   175:         self._stack.addWidget(self._customer_page_container)   # صفحه 1: جدول و فرم مشتریان
+   176: 
+   177:         # افزودن پشته به محتوای اصلی BaseDashboardView
+   178:         self._content_layout.addWidget(self._stack)
+   179: 
+   180:         self.refresh_metrics()
+   181: 
+   182:     # ------------------------------------------------------------------
+   183:     # چیدمان داشبورد
+   184:     # ------------------------------------------------------------------
+   185:     def _build_dashboard_ui(self) -> None:
+   186:         header_row = QHBoxLayout()
+   187:         header_row.setSpacing(theme.spacing.md)
+   188:         header_row.addWidget(_module_badge("👥"))
+   189:         header_row.addWidget(
+   190:             self.build_header(
+   191:                 "DG02 - مدیریت ارتباط با مشتریان (CRM)",
+   192:                 "شاخص‌های واقعی مشتریان و زیرماژول‌های CRM",
+   193:             ),
+   194:             stretch=1,
+   195:         )
+   196: 
+   197:         # دکمه میانبر ورود مستقیم به مدیریت مشتریان
+   198:         btn_manage_customers = QPushButton("مدیریت مشتریان (01)")
+   199:         btn_manage_customers.setStyleSheet(_button_style())
+   200:         btn_manage_customers.setCursor(Qt.CursorShape.PointingHandCursor)
+   201:         btn_manage_customers.clicked.connect(self._open_customer_management)
+   202:         header_row.addWidget(btn_manage_customers)
+   203: 
+   204:         refresh_button = QPushButton("بازخوانی داده‌ها")
+   205:         refresh_button.setStyleSheet(_button_style())
+   206:         refresh_button.clicked.connect(self.refresh_metrics)
+   207:         header_row.addWidget(refresh_button)
+   208:         self._dashboard_layout.addLayout(header_row)
+   209: 
+   210:         self._dashboard_layout.addWidget(_section_title("شاخص‌های کلیدی"))
+   211:         self._dashboard_layout.addWidget(self._metrics_host)
+   212: 
+   213:         self._dashboard_layout.addWidget(_section_title("زیر مجموعه‌ها"))
+   214:         grid = QGridLayout()
+   215:         grid.setSpacing(theme.spacing.md)
+   216:         for index, (code, title, description, icon) in enumerate(_SUBMODULES):
+   217:             card = ClickableSectionCard(title=title, description=description, icon=icon, badge=code)
+   218:             card.clicked.connect(self._handle_submodule_click)
+   219:             grid.addWidget(
+   220:                 card,
+   221:                 index // 4,
+   222:                 index % 4,
+   223:             )
+   224:         self._dashboard_layout.addLayout(grid)
+   225:         self._dashboard_layout.addStretch(1)
+   226: 
+   227:     # ------------------------------------------------------------------
+   228:     # چیدمان صفحه زیرمجموعه مشتریان (01)
+   229:     # ------------------------------------------------------------------
+   230:     def _build_customer_management_page(self) -> QWidget:
+   231:         container = QWidget()
+   232:         layout = QVBoxLayout(container)
+   233:         layout.setContentsMargins(0, 0, 0, 0)
+   234:         layout.setSpacing(theme.spacing.sm)
+   235: 
+   236:         # هدر اختصاصی برگشت به داشبورد
+   237:         nav_bar = QHBoxLayout()
+   238:         nav_bar.setContentsMargins(theme.spacing.xs, theme.spacing.xs, theme.spacing.xs, theme.spacing.xs)
+   239:         btn_back = QPushButton("← بازگشت به داشبورد CRM")
+   240:         btn_back.setStyleSheet(_button_style())
+   241:         btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+   242:         btn_back.clicked.connect(self.show_dashboard)
+   243:         nav_bar.addWidget(btn_back)
+   244:         nav_bar.addStretch()
+   245: 
+   246:         layout.addLayout(nav_bar)
+   247: 
+   248:         # لود ویجت جدول مدیریت مشتریان
+   249:         if CustomerTableView is not None:
+   250:             self._customer_view = CustomerTableView()
+   251:             if hasattr(self._customer_view, "record_submitted"):
+   252:                 self._customer_view.record_submitted.connect(self.record_submitted.emit)
+   253:             layout.addWidget(self._customer_view, 1)
+   254:         else:
+   255:             empty_msg = QLabel("ویوی CustomerManagementView یافت نشد یا در دسترس نیست.")
+   256:             empty_msg.setStyleSheet(f"color: {theme.palette.text_secondary}; padding: 20px;")
+   257:             layout.addWidget(empty_msg)
+   258: 
+   259:         return container
+   260: 
+   261:     # ------------------------------------------------------------------
+   262:     # هدایت و رویدادهای کلیک
+   263:     # ------------------------------------------------------------------
+   264:     def _handle_submodule_click(self, code: str) -> None:
+   265:         """پردازش کلیک روی کارت‌های ۱۵‌گانه CRM."""
+   266:         self.navigation_requested.emit(f"DG02-{code}")
+   267:         if code == "01":
+   268:             self._open_customer_management()
+   269:         else:
+   270:             logger.info("زیرماژول DG02-%s انتخاب شد.", code)
+   271: 
+   272:     def _open_customer_management(self) -> None:
+   273:         """انتقال به صفحه مدیریت مشتریان."""
+   274:         self._stack.setCurrentIndex(1)
+   275: 
+   276:     def show_dashboard(self) -> None:
+   277:         """بازگشت به نمای اصلی داشبورد."""
+   278:         self._stack.setCurrentIndex(0)
+   279: 
+   280:     # ------------------------------------------------------------------
+   281:     # چرخهٔ داده
+   282:     # ------------------------------------------------------------------
+   283:     def refresh_metrics(self) -> None:
+   284:         """بازخوانی snapshot و به‌روزرسانی ناحیهٔ شاخص‌های کلیدی."""
+   285:         snapshot = self.load_snapshot()
+   286:         self._clear_metrics()
+   287:         if snapshot is None or not snapshot.has_data:
+   288:             self._metrics_layout.addWidget(self.build_empty_state(self._unavailable_reason(snapshot)))
+   289:             return
+   290:         self._add_kpi_row(snapshot.metrics)
+   291: 
+   292:     @staticmethod
+   293:     def _unavailable_reason(snapshot: DashboardSnapshot | None) -> str:
+   294:         """دلیل نبود داده، ترجیحاً از خود snapshot."""
+   295:         if snapshot is not None and snapshot.unavailable_reason:
+   296:             return snapshot.unavailable_reason
+   297:         return "ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست."
+   298: 
+   299:     def _add_kpi_row(self, metrics) -> None:
+   300:         """افزودن ردیف کارت‌های KPI از کتابخانهٔ مشترک."""
+   301:         row = self.build_kpi_row(metrics)
+   302:         if isinstance(row, QHBoxLayout):
+   303:             self._metrics_layout.addLayout(row)
+   304:         else:
+   305:             self._metrics_layout.addWidget(row)
+   306: 
+   307:     def _clear_metrics(self) -> None:
+   308:         """پاک‌سازی محتوای قبلی ناحیهٔ شاخص‌ها."""
+   309:         while self._metrics_layout.count():
+   310:             item = self._metrics_layout.takeAt(0)
+   311:             child_layout = item.layout()
+   312:             if child_layout is not None:
+   313:                 while child_layout.count():
+   314:                     child = child_layout.takeAt(0)
+   315:                     child_widget = child.widget()
+   316:                     if child_widget is not None:
+   317:                         child_widget.setParent(None)
+   318:                         child_widget.deleteLater()
+   319:                 continue
+   320:             widget = item.widget()
+   321:             if widget is not None:
+   322:                 widget.setParent(None)
+   323:                 widget.deleteLater()
+   324: 
+   325: 
+   326: # نام‌گذاری‌های استاندارد برای ایمپورت
+   327: CRMView = DG02CustomerManagementView
+   328: CustomerManagementView = DG02CustomerManagementView
+
+FILE: D:\DDV_ERP\src\presentation\main_window.py
+     1: """پنجرهٔ اصلی و داشبورد اجرایی سامانهٔ D.D.Vala ERP.
+     2: 
+     3: این ماژول پوستهٔ (Shell) استاندارد سامانه است.
+     4: قانون R5 رعایت می‌شود: داشبورد اجرایی هیچ عدد ساختگی نمایش نمی‌دهد؛ داده‌ها
+     5: از DashboardQueryService خوانده می‌شوند و در نبود داده، حالت خالی نمایش داده می‌شود.
+     6: """
+     7: 
+     8: from __future__ import annotations
+     9: 
+    10: import logging
+    11: 
+    12: from PySide6.QtCore import Qt, Signal
+    13: from PySide6.QtGui import QCursor, QMouseEvent
+    14: from PySide6.QtWidgets import (
+    15:     QFrame,
+    16:     QHBoxLayout,
+    17:     QLabel,
+    18:     QMainWindow,
+    19:     QPushButton,
+    20:     QScrollArea,
+    21:     QStackedWidget,
+    22:     QVBoxLayout,
+    23:     QWidget,
+    24: )
+    25: 
+    26: from src.presentation.dashboard_base import BaseDashboardView
+    27: from src.presentation.module_registry import (
+    28:     MAIN_MODULE,
+    29:     MODULES,
+    30:     get_module_by_code,
+    31:     load_view_class,
+    32: )
+    33: from src.presentation.styles.theme import theme
+    34: from src.presentation.widgets import KpiCard, ModuleLoadErrorView
+    35: 
+    36: logger = logging.getLogger("DDV_ERP.Presentation.MainWindow")
+    37: 
+    38: __all__ = ["ExecutiveDashboardView", "SystemSidebar", "MainWindow"]
+    39: 
+    40: MODULE_ICON_MAP: dict[str, str] = {
+    41:     "dashboard": "📊",
+    42:     "cargo": "📦",
+    43:     "customers": "👥",
+    44:     "partners": "🤝",
+    45:     "transport": "🚛",
+    46:     "inventory": "🏢",
+    47:     "fleet": "🚚",
+    48:     "drivers": "🪪",
+    49:     "customs": "📑",
+    50:     "documents": "📁",
+    51:     "accounting": "💰",
+    52:     "treasury": "🏦",
+    53:     "banking": "💳",
+    54:     "reports": "📈",
+    55:     "analytics": "📉",
+    56:     "tracking": "🛰️",
+    57:     "tasks": "📋",
+    58:     "search": "🔍",
+    59:     "security": "🛡️",
+    60:     "settings": "⚙️",
+    61:     "international": "🌐",
+    62:     "management": "🏛️",
+    63: }
+    64: 
+    65: 
+    66: class ExecutiveDashboardView(BaseDashboardView):
+    67:     """داشبورد اجرایی: نمای کلی وضعیت سامانه از داده‌های واقعی."""
+    68: 
+    69:     module_code = "DG-MAIN"
+    70:     navigate_requested = Signal(str)
+    71: 
+    72:     def __init__(self, metrics_provider=None, parent=None) -> None:
+    73:         super().__init__(metrics_provider=metrics_provider, parent=parent)
+    74:         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+    75:         self._build()
+    76: 
+    77:     def _build(self) -> None:
+    78:         """ساخت چیدمان داشبورد."""
+    79:         palette = theme.palette
+    80:         self._content_layout.addWidget(
+    81:             self.build_header(
+    82:                 "داشبورد اجرایی",
+    83:                 "نمای کلی وضعیت سامانهٔ حمل و نقل بین‌المللی",
+    84:             )
+    85:         )
+    86: 
+    87:         snapshot = self.load_snapshot()
+    88:         if snapshot is None or not snapshot.has_data:
+    89:             reason = (
+    90:                 snapshot.unavailable_reason
+    91:                 if snapshot is not None
+    92:                 else "ارائه‌دهندهٔ داده در دسترس نیست."
+    93:             )
+    94:             self._content_layout.addWidget(self.build_empty_state(reason))
+    95:             return
+    96: 
+    97:         kpi_row = QHBoxLayout()
+    98:         kpi_row.setSpacing(theme.spacing.md)
+    99:         for metric in snapshot.metrics:
+   100:             kpi_row.addWidget(
+   101:                 KpiCard(
+   102:                     title=metric.label,
+   103:                     value=metric.value,
+   104:                     trend_text=metric.trend_text,
+   105:                 ),
+   106:                 1,
+   107:             )
+   108:         self._content_layout.addLayout(kpi_row)
+   109: 
+   110:         panels = QHBoxLayout()
+   111:         panels.setSpacing(theme.spacing.md)
+   112: 
+   113:         quick_access = QFrame()
+   114:         quick_access.setObjectName("quickAccessPanel")
+   115:         quick_access.setStyleSheet(
+   116:             f"""
+   117:             QFrame#quickAccessPanel {{
+   118:                 background-color: {palette.surface};
+   119:                 border: 1px solid {palette.border};
+   120:                 border-radius: {theme.radius.xl}px;
+   121:             }}
+   122:             QLabel#panelTitle {{
+   123:                 color: {palette.text_primary};
+   124:                 font-size: {theme.typography.subtitle}px;
+   125:                 font-weight: 700;
+   126:             }}
+   127:             """
+   128:         )
+   129: 
+   130:         quick_layout = QVBoxLayout(quick_access)
+   131:         quick_layout.setContentsMargins(
+   132:             theme.spacing.lg,
+   133:             theme.spacing.lg,
+   134:             theme.spacing.lg,
+   135:             theme.spacing.lg,
+   136:         )
+   137:         quick_layout.setSpacing(theme.spacing.sm)
+   138: 
+   139:         panel_title = QLabel("دسترسی سریع")
+   140:         panel_title.setObjectName("panelTitle")
+   141:         quick_layout.addWidget(panel_title)
+   142: 
+   143:         for entry in MODULES[:6]:
+   144:             icon = MODULE_ICON_MAP.get(entry.icon_name, "▪")
+   145:             button = QPushButton(f"{icon}  {entry.code} — {entry.title}")
+   146:             button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   147:             button.setCursor(Qt.CursorShape.PointingHandCursor)
+   148:             button.setStyleSheet(
+   149:                 f"""
+   150:                 QPushButton {{
+   151:                     text-align: right;
+   152:                     padding: {theme.spacing.sm}px {theme.spacing.md}px;
+   153:                     border: 1px solid {palette.border};
+   154:                     border-radius: {theme.radius.md}px;
+   155:                     color: {palette.text_primary};
+   156:                     background-color: {palette.surface};
+   157:                     font-size: {theme.typography.caption}px;
+   158:                 }}
+   159:                 QPushButton:hover {{
+   160:                     border-color: {palette.sky_500};
+   161:                     color: {palette.sky_600};
+   162:                 }}
+   163:                 """
+   164:             )
+   165:             button.clicked.connect(
+   166:                 lambda _checked=False, code=entry.code:
+   167:                 self.navigate_requested.emit(code)
+   168:             )
+   169:             quick_layout.addWidget(button)
+   170: 
+   171:         quick_layout.addStretch(1)
+   172:         panels.addWidget(quick_access, 1)
+   173:         self._content_layout.addLayout(panels)
+   174: 
+   175: 
+   176: class SidebarItemWidget(QFrame):
+   177:     """کادر کوچک هر سرفصل سایدبار (تراز کامل به سمت راست)."""
+   178:     clicked = Signal(str)
+   179: 
+   180:     def __init__(self, code: str, title: str, icon_glyph: str, parent=None):
+   181:         super().__init__(parent)
+   182:         self.code = code
+   183:         self.title = title
+   184:         self.is_active = False
+   185: 
+   186:         self.setFixedSize(242, 40)  # عرض ثابت متناسب با سایدبار ۲۶۰ پیکسلی (با احتساب مارجین‌ها)
+   187:         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+   188:         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   189: 
+   190:         palette = theme.palette
+   191: 
+   192:         box = QHBoxLayout(self)
+   193:         box.setContentsMargins(10, 0, 10, 0)
+   194:         box.setSpacing(8)
+   195: 
+   196:         self.lbl_icon = QLabel(icon_glyph, self)
+   197:         self.lbl_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   198:         self.lbl_icon.setFixedWidth(22)
+   199:         self.lbl_icon.setStyleSheet("background: transparent; font-size: 15px;")
+   200: 
+   201:         self.lbl_title = QLabel(title, self)
+   202:         self.lbl_title.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+   203:         self.lbl_title.setStyleSheet(f"background: transparent; color: {palette.text_inverse}; font-size: 12px; font-weight: 500;")
+   204: 
+   205:         box.addWidget(self.lbl_icon)
+   206:         box.addWidget(self.lbl_title)
+   207:         box.addStretch(1)
+   208: 
+   209:         self._apply_style()
+   210: 
+   211:     def mousePressEvent(self, event: QMouseEvent):
+   212:         if event.button() == Qt.MouseButton.LeftButton:
+   213:             self.clicked.emit(self.code)
+   214:         super().mousePressEvent(event)
+   215: 
+   216:     def set_active(self, active: bool):
+   217:         self.is_active = active
+   218:         self._apply_style()
+   219: 
+   220:     def _apply_style(self):
+   221:         palette = theme.palette
+   222:         if self.is_active:
+   223:             self.setStyleSheet(f"""
+   224:                 QFrame {{
+   225:                     background-color: {palette.sky_600};
+   226:                     border: 1px solid {palette.sky_400};
+   227:                     border-radius: {theme.radius.md}px;
+   228:                 }}
+   229:             """)
+   230:             self.lbl_title.setStyleSheet("background: transparent; color: #FFFFFF; font-size: 12px; font-weight: bold;")
+   231:         else:
+   232:             self.setStyleSheet(f"""
+   233:                 QFrame {{
+   234:                     background-color: transparent;
+   235:                     border: 1px solid rgba(255, 255, 255, 0.1);
+   236:                     border-radius: {theme.radius.md}px;
+   237:                 }}
+   238:                 QFrame:hover {{
+   239:                     background-color: {palette.slate_800};
+   240:                     border: 1px solid rgba(255, 255, 255, 0.25);
+   241:                 }}
+   242:             """)
+   243:             self.lbl_title.setStyleSheet(f"background: transparent; color: {palette.text_inverse}; font-size: 12px; font-weight: 500;")
+   244: 
+   245: 
+   246: class SystemSidebar(QFrame):
+   247:     """سایدبار اصلی ماژول‌های DG با چسبندگی کامل به ضلع راست ستون."""
+   248: 
+   249:     module_selected = Signal(str)
+   250: 
+   251:     def __init__(self, parent=None) -> None:
+   252:         super().__init__(parent)
+   253:         self.setObjectName("systemSidebar")
+   254:         self.setFixedWidth(260)
+   255:         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   256:         self.buttons: dict[str, SidebarItemWidget] = {}
+   257:         self._build()
+   258: 
+   259:     def _build(self) -> None:
+   260:         palette = theme.palette
+   261:         self.setStyleSheet(
+   262:             f"""
+   263:             QFrame#systemSidebar {{
+   264:                 background-color: {palette.navy_900};
+   265:                 border: none;
+   266:                 border-left: 1px solid {palette.slate_800};
+   267:             }}
+   268:             QScrollArea {{
+   269:                 border: none;
+   270:                 background-color: {palette.navy_900};
+   271:             }}
+   272:             QWidget#sidebarContainer {{
+   273:                 background-color: {palette.navy_900};
+   274:             }}
+   275:             QScrollBar:vertical {{
+   276:                 width: 5px;
+   277:                 background: transparent;
+   278:             }}
+   279:             QScrollBar::handle:vertical {{
+   280:                 background: {palette.slate_700};
+   281:                 border-radius: 2px;
+   282:             }}
+   283:             """
+   284:         )
+   285: 
+   286:         container = QWidget()
+   287:         container.setObjectName("sidebarContainer")
+   288:         container.setFixedWidth(260)
+   289:         container.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   290: 
+   291:         # تنظیم پدینگ‌ها به گونه‌ای که کادرها کاملاً به سمت راست ستون بچسبند
+   292:         layout = QVBoxLayout(container)
+   293:         layout.setContentsMargins(0, 12, 9, 12)
+   294:         layout.setSpacing(5)
+   295:         layout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+   296: 
+   297:         all_entries = [MAIN_MODULE] + [
+   298:             module for module in MODULES
+   299:             if module.code != MAIN_MODULE.code
+   300:         ]
+   301: 
+   302:         for entry in all_entries:
+   303:             icon_glyph = MODULE_ICON_MAP.get(entry.icon_name, "▪")
+   304:             item = SidebarItemWidget(entry.code, entry.title, icon_glyph)
+   305:             item.clicked.connect(self.handle_click)
+   306:             
+   307:             layout.addWidget(item, 0, Qt.AlignmentFlag.AlignRight)
+   308:             self.buttons[entry.code] = item
+   309: 
+   310:         layout.addStretch(1)
+   311: 
+   312:         scroll = QScrollArea()
+   313:         scroll.setWidgetResizable(False)  # غیرفعال کردن تغییر اندازه خودکار جهت حفظ عرض ثابت کانتینر در سمت راست
+   314:         scroll.setWidget(container)
+   315: 
+   316:         layout_self = QVBoxLayout(self)
+   317:         layout_self.setContentsMargins(0, 0, 0, 0)
+   318:         layout_self.addWidget(scroll)
+   319: 
+   320:     def handle_click(self, code: str) -> None:
+   321:         """فعال‌کردن آیتم انتخاب‌شده و انتشار کد ماژول."""
+   322:         for module_code, item in self.buttons.items():
+   323:             item.set_active(module_code == code)
+   324:         self.module_selected.emit(code)
+   325: 
+   326: 
+   327: class MainWindow(QMainWindow):
+   328:     """پنجرهٔ اصلی: سایدبار ماژول‌ها و ناحیهٔ نمایش ویو."""
+   329: 
+   330:     def __init__(self, db_manager: object | None = None, parent=None) -> None:
+   331:         super().__init__(parent)
+   332:         self.setWindowTitle("D.D.Vala ERP - سامانه جامع حمل و نقل بین‌المللی")
+   333:         self.setMinimumSize(1200, 720)
+   334:         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   335: 
+   336:         self.db_manager = db_manager
+   337:         self.stacked_widget = QStackedWidget()
+   338:         self.loaded_views: dict[str, QWidget] = {}
+   339: 
+   340:         self._setup_layout()
+   341: 
+   342:     def _setup_layout(self) -> None:
+   343:         """چیدمان اصلی پنجره: سایدبار در سمت راست و محتوا در سمت چپ."""
+   344:         palette = theme.palette
+   345: 
+   346:         central = QWidget()
+   347:         central.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   348:         central.setStyleSheet(
+   349:             f"background-color: {palette.app_background};"
+   350:         )
+   351:         self.setCentralWidget(central)
+   352: 
+   353:         root_layout = QHBoxLayout(central)
+   354:         root_layout.setContentsMargins(0, 0, 0, 0)
+   355:         root_layout.setSpacing(0)
+   356: 
+   357:         # ۱. ساخت سایدبار
+   358:         self.sidebar = SystemSidebar()
+   359:         self.sidebar.module_selected.connect(self.navigate_to_module)
+   360: 
+   361:         # ۲. ناحیه محتوا و صفحات
+   362:         scroll_area = QScrollArea()
+   363:         scroll_area.setWidgetResizable(True)
+   364:         scroll_area.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   365:         scroll_area.setHorizontalScrollBarPolicy(
+   366:             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+   367:         )
+   368:         scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+   369:         scroll_area.setStyleSheet(
+   370:             f"""
+   371:             QScrollArea {{
+   372:                 border: none;
+   373:                 background-color: {palette.app_background};
+   374:             }}
+   375:             QScrollBar:vertical {{
+   376:                 width: 6px;
+   377:                 background: transparent;
+   378:             }}
+   379:             QScrollBar::handle:vertical {{
+   380:                 background: {palette.slate_300};
+   381:                 border-radius: 3px;
+   382:             }}
+   383:             """
+   384:         )
+   385:         scroll_area.setWidget(self.stacked_widget)
+   386: 
+   387:         root_layout.addWidget(self.sidebar, stretch=0)
+   388:         root_layout.addWidget(scroll_area, stretch=1)
+   389: 
+   390:         dashboard = ExecutiveDashboardView(
+   391:             metrics_provider=self._build_metrics_provider()
+   392:         )
+   393:         dashboard.navigate_requested.connect(self.navigate_to_module)
+   394:         self.stacked_widget.addWidget(dashboard)
+   395:         self.loaded_views[MAIN_MODULE.code] = dashboard
+   396: 
+   397:         if MAIN_MODULE.code in self.sidebar.buttons:
+   398:             self.sidebar.handle_click(MAIN_MODULE.code)
+   399: 
+   400:     def _build_metrics_provider(self):
+   401:         """ساخت ارائه‌دهندهٔ دادهٔ داشبورد، در صورت امکان."""
+   402:         try:
+   403:             from src.infrastructure.analytics.dashboard_query_service import (
+   404:                 DashboardQueryService,
+   405:             )
+   406:             from src.infrastructure.database.session import sync_engine
+   407: 
+   408:             return DashboardQueryService(
+   409:                 engine_factory=lambda: sync_engine
+   410:             )
+   411:         except Exception as exc:  # noqa: BLE001
+   412:             logger.warning(
+   413:                 "ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست: %s",
+   414:                 exc,
+   415:             )
+   416:             return None
+   417: 
+   418:     def create_placeholder_view(self, code: str, title: str) -> QWidget:
+   419:         """ایجاد نمای جایگزین استاندارد برای ماژول‌های فاقد ویوی آماده."""
+   420:         palette = theme.palette
+   421:         panel = QFrame()
+   422:         panel.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   423:         panel.setStyleSheet(
+   424:             f"""
+   425:             QFrame {{
+   426:                 background-color: {palette.surface};
+   427:                 border: 1px solid {palette.border};
+   428:                 border-radius: {theme.radius.xl}px;
+   429:                 margin: 40px;
+   430:             }}
+   431:             """
+   432:         )
+   433: 
+   434:         layout = QVBoxLayout(panel)
+   435:         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   436:         layout.setSpacing(theme.spacing.md)
+   437: 
+   438:         title_label = QLabel(f"ماژول: {title} ({code})")
+   439:         title_label.setStyleSheet(
+   440:             f"""
+   441:             font-size: {theme.typography.title}px;
+   442:             font-weight: bold;
+   443:             color: {palette.text_primary};
+   444:             """
+   445:         )
+   446:         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   447: 
+   448:         desc_label = QLabel(
+   449:             "این ماژول در ساختار سامانه ثبت شده و در حال یکپارچه‌سازی نهایی می‌باشد."
+   450:         )
+   451:         desc_label.setStyleSheet(
+   452:             f"""
+   453:             font-size: {theme.typography.body}px;
+   454:             color: {palette.text_secondary};
+   455:             """
+   456:         )
+   457:         desc_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+   458: 
+   459:         layout.addWidget(title_label)
+   460:         layout.addWidget(desc_label)
+   461:         return panel
+   462: 
+   463:     def navigate_to_module(self, code: str) -> None:
+   464:         """بارگذاری و نمایش ماژول انتخاب‌شده با مدیریت خطا."""
+   465:         if code in self.loaded_views:
+   466:             self.stacked_widget.setCurrentWidget(self.loaded_views[code])
+   467:             return
+   468: 
+   469:         entry = get_module_by_code(code)
+   470:         if entry is None:
+   471:             logger.error("کد ماژول ناشناخته دریافت شد: %s", code)
+   472:             return
+   473: 
+   474:         try:
+   475:             view_class = load_view_class(entry)
+   476:             if view_class is not None:
+   477:                 loaded_widget = view_class()
+   478:             else:
+   479:                 loaded_widget = self.create_placeholder_view(
+   480:                     entry.code,
+   481:                     entry.title,
+   482:                 )
+   483:         except Exception as exc:  # noqa: BLE001
+   484:             logger.error(
+   485:                 "خطا در ایجاد نمونه ویوی ماژول %s: %s",
+   486:                 code,
+   487:                 exc,
+   488:                 exc_info=True,
+   489:             )
+   490:             loaded_widget = ModuleLoadErrorView(
+   491:                 entry.code,
+   492:                 entry.title,
+   493:                 exc,
+   494:             )
+   495: 
+   496:         self.stacked_widget.addWidget(loaded_widget)
+   497:         self.loaded_views[code] = loaded_widget
+   498:         self.stacked_widget.setCurrentWidget(loaded_widget)
+   499: 
+   500: 
+   501: if __name__ == "__main__":  # pragma: no cover
+   502:     import sys
+   503: 
+   504:     from PySide6.QtWidgets import QApplication
+   505: 
+   506:     application = QApplication(sys.argv)
+   507:     window = MainWindow()
+   508:     window.showMaximized()
+   509:     sys.exit(application.exec())
+
+FILE: D:\DDV_ERP\src\presentation\views\quick_dashboard_view.py
+     1: # -*- coding: utf-8 -*-
+     2: """داشبورد سریع و دسترسی فوری عملیاتی سامانه جامع DDV_ERP."""
+     3: 
+     4: from __future__ import annotations
+     5: from PySide6.QtCore import Qt, Signal
+     6: from PySide6.QtGui import QFont
+     7: from PySide6.QtWidgets import (
+     8:     QWidget,
+     9:     QVBoxLayout,
+    10:     QHBoxLayout,
+    11:     QLabel,
+    12:     QPushButton,
+    13:     QFrame,
+    14:     QGridLayout,
+    15:     QScrollArea,
+    16:     QSizePolicy,
+    17: )
+    18: 
+    19: from src.presentation.styles.colors import BrandColors
+    20: from src.presentation.styles.typography import Typography
+    21: from src.presentation.responsive.breakpoint_manager import BreakpointManager, ScreenBreakpoint
+    22: 
+    23: 
+    24: class QuickStatCard(QFrame):
+    25:     """کارت شاخص آماری سریع (KPI)."""
+    26: 
+    27:     def __init__(self, title: str, value: str, change: str, is_positive: bool = True, parent: QWidget | None = None):
+    28:         super().__init__(parent)
+    29:         self.setObjectName("StatCard")
+    30:         self.setStyleSheet(f"""
+    31:             QFrame#StatCard {{
+    32:                 background-color: {BrandColors.BG_CARD};
+    33:                 border: 1px solid {BrandColors.BORDER_LIGHT};
+    34:                 border-radius: 8px;
+    35:                 padding: 14px;
+    36:             }}
+    37:             QFrame#StatCard:hover {{
+    38:                 border: 1px solid {BrandColors.BLUE_ACCENT};
+    39:             }}
+    40:         """)
+    41: 
+    42:         layout = QVBoxLayout(self)
+    43:         layout.setContentsMargins(12, 12, 12, 12)
+    44:         layout.setSpacing(6)
+    45: 
+    46:         lbl_title = QLabel(title)
+    47:         lbl_title.setStyleSheet(f"color: {BrandColors.TEXT_MUTED}; font-size: 12px; font-weight: {Typography.WEIGHT_MEDIUM};")
+    48: 
+    49:         lbl_value = QLabel(value)
+    50:         lbl_value.setStyleSheet(f"color: {BrandColors.NAVY_PRIMARY}; font-size: 20px; font-weight: {Typography.WEIGHT_BOLD};")
+    51: 
+    52:         change_color = BrandColors.SUCCESS if is_positive else BrandColors.DANGER
+    53:         lbl_change = QLabel(change)
+    54:         lbl_change.setStyleSheet(f"color: {change_color}; font-size: 11px;")
+    55: 
+    56:         layout.addWidget(lbl_title)
+    57:         layout.addWidget(lbl_value)
+    58:         layout.addWidget(lbl_change)
+    59: 
+    60: 
+    61: class QuickActionBtn(QPushButton):
+    62:     """دکمه میانبر عملیات ثبت سریع."""
+    63: 
+    64:     def __init__(self, title: str, subtitle: str, parent: QWidget | None = None):
+    65:         super().__init__(parent)
+    66:         self.setFixedHeight(54)
+    67:         self.setCursor(Qt.PointingHandCursor)
+    68:         self.setLayoutDirection(Qt.RightToLeft)
+    69:         self.setText(f"{title}\n{subtitle}")
+    70:         self.setStyleSheet(f"""
+    71:             QPushButton {{
+    72:                 background-color: {BrandColors.BG_CARD};
+    73:                 color: {BrandColors.TEXT_PRIMARY};
+    74:                 border: 1px solid {BrandColors.BORDER_LIGHT};
+    75:                 border-radius: 8px;
+    76:                 padding: 6px 14px;
+    77:                 text-align: right;
+    78:                 font-family: {Typography.FONT_FAMILY};
+    79:                 font-size: 12px;
+    80:                 font-weight: {Typography.WEIGHT_SEMIBOLD};
+    81:             }}
+    82:             QPushButton:hover {{
+    83:                 background-color: {BrandColors.BLUE_LIGHT};
+    84:                 border: 1.5px solid {BrandColors.BLUE_ACCENT};
+    85:                 color: {BrandColors.NAVY_PRIMARY};
+    86:             }}
+    87:             QPushButton:pressed {{
+    88:                 background-color: #D9E8F9;
+    89:             }}
+    90:         """)
+    91: 
+    92: 
+    93: class QuickDashboardView(QWidget):
+    94:     """نمای داشبورد سریع با سایدبار و نوار بالایی اختصاصی."""
+    95: 
+    96:     request_main_dashboard = Signal()
+    97:     request_new_dossier = Signal()
+    98:     request_new_customer = Signal()
+    99: 
+   100:     def __init__(self, parent: QWidget | None = None) -> None:
+   101:         super().__init__(parent)
+   102:         self.setLayoutDirection(Qt.RightToLeft)
+   103:         self._init_ui()
+   104: 
+   105:     def _init_ui(self) -> None:
+   106:         main_layout = QHBoxLayout(self)
+   107:         main_layout.setContentsMargins(0, 0, 0, 0)
+   108:         main_layout.setSpacing(0)
+   109: 
+   110:         # 1. سایدبار راست (عرض ثابت 240 و رنگ برند #1B3458)
+   111:         sidebar = self._create_sidebar()
+   112:         main_layout.addWidget(sidebar)
+   113: 
+   114:         # 2. پنل محتوای اصلی سمت چپ
+   115:         content_wrapper = QWidget()
+   116:         content_wrapper.setStyleSheet(f"background-color: {BrandColors.BG_WINDOW};")
+   117:         content_layout = QVBoxLayout(content_wrapper)
+   118:         content_layout.setContentsMargins(0, 0, 0, 0)
+   119:         content_layout.setSpacing(0)
+   120: 
+   121:         # نوار بالا (رنگ #1F427A)
+   122:         topbar = self._create_topbar()
+   123:         content_layout.addWidget(topbar)
+   124: 
+   125:         # محتوای اسکرول‌شونده
+   126:         scroll_area = QScrollArea()
+   127:         scroll_area.setWidgetResizable(True)
+   128:         scroll_area.setFrameShape(QFrame.NoFrame)
+   129:         scroll_area.setStyleSheet("background: transparent;")
+   130: 
+   131:         inner_widget = QWidget()
+   132:         inner_widget.setLayoutDirection(Qt.RightToLeft)
+   133:         self.inner_layout = QVBoxLayout(inner_widget)
+   134:         self.inner_layout.setContentsMargins(20, 20, 20, 20)
+   135:         self.inner_layout.setSpacing(18)
+   136: 
+   137:         # ساخت بخش‌های بدنه
+   138:         self._build_kpi_section()
+   139:         self._build_quick_actions()
+   140:         self._build_recent_cases_table()
+   141: 
+   142:         self.inner_layout.addStretch()
+   143:         scroll_area.setWidget(inner_widget)
+   144:         content_layout.addWidget(scroll_area)
+   145: 
+   146:         main_layout.addWidget(content_wrapper, stretch=1)
+   147: 
+   148:     def _create_sidebar(self) -> QWidget:
+   149:         sidebar = QFrame()
+   150:         sidebar.setFixedWidth(240)
+   151:         sidebar.setStyleSheet(f"""
+   152:             QFrame {{
+   153:                 background-color: {BrandColors.NAVY_PRIMARY};
+   154:                 border: none;
+   155:             }}
+   156:         """)
+   157:         sb_layout = QVBoxLayout(sidebar)
+   158:         sb_layout.setContentsMargins(12, 16, 12, 16)
+   159:         sb_layout.setSpacing(6)
+   160: 
+   161:         # عنوان و برند بالای سایدبار
+   162:         lbl_brand = QLabel("سامانه جامع DDV_ERP")
+   163:         lbl_brand.setAlignment(Qt.AlignCenter)
+   164:         lbl_brand.setStyleSheet(f"color: #FFFFFF; font-size: 15px; font-weight: {Typography.WEIGHT_BOLD};")
+   165:         sb_layout.addWidget(lbl_brand)
+   166: 
+   167:         lbl_sub = QLabel("پنل دسترسی سریع")
+   168:         lbl_sub.setAlignment(Qt.AlignCenter)
+   169:         lbl_sub.setStyleSheet("color: #94A3B8; font-size: 11px; margin-bottom: 8px;")
+   170:         sb_layout.addWidget(lbl_sub)
+   171: 
+   172:         # دکمه طلایی بازگشت به داشبورد اصلی
+   173:         btn_main_dash = QPushButton("بازگشت به داشبورد جامع")
+   174:         btn_main_dash.setFixedHeight(40)
+   175:         btn_main_dash.setCursor(Qt.PointingHandCursor)
+   176:         btn_main_dash.setStyleSheet(f"""
+   177:             QPushButton {{
+   178:                 background-color: #2563EB;
+   179:                 color: #FFFFFF;
+   180:                 border-radius: 6px;
+   181:                 font-weight: {Typography.WEIGHT_SEMIBOLD};
+   182:                 font-size: 12px;
+   183:                 border: none;
+   184:             }}
+   185:             QPushButton:hover {{
+   186:                 background-color: #1D4ED8;
+   187:             }}
+   188:         """)
+   189:         btn_main_dash.clicked.connect(self.request_main_dashboard.emit)
+   190:         sb_layout.addWidget(btn_main_dash)
+   191: 
+   192:         # خط جداکننده
+   193:         sep = QFrame()
+   194:         sep.setFrameShape(QFrame.HLine)
+   195:         sep.setStyleSheet("color: #334155; margin: 4px 0;")
+   196:         sb_layout.addWidget(sep)
+   197: 
+   198:         # منوهای سرفصل ده‌گانه طبق اولویت شما
+   199:         menu_items = [
+   200:             "مدیریت بار و محموله",
+   201:             "مدیریت ارتباط با مشتریان",
+   202:             "مدیریت شرکا و نمایندگان",
+   203:             "حمل و نقل و لجستیک",
+   204:             "مدیریت کالا و انبارداری",
+   205:             "مدیریت ناوگان",
+   206:             "مدیریت رانندگان",
+   207:             "گمرک و ترخیص",
+   208:             "اسناد و مکاتبات",
+   209:             "مالی و حسابداری",
+   210:         ]
+   211: 
+   212:         for item_text in menu_items:
+   213:             btn = QPushButton(f"  •  {item_text}")
+   214:             btn.setFixedHeight(34)
+   215:             btn.setCursor(Qt.PointingHandCursor)
+   216:             btn.setStyleSheet(f"""
+   217:                 QPushButton {{
+   218:                     background-color: transparent;
+   219:                     color: #E2E8F0;
+   220:                     text-align: right;
+   221:                     padding-right: 10px;
+   222:                     border-radius: 6px;
+   223:                     font-size: 12px;
+   224:                     border: none;
+   225:                 }}
+   226:                 QPushButton:hover {{
+   227:                     background-color: {BrandColors.NAVY_HOVER};
+   228:                     color: #FFFFFF;
+   229:                 }}
+   230:             """)
+   231:             sb_layout.addWidget(btn)
+   232: 
+   233:         sb_layout.addStretch()
+   234:         return sidebar
+   235: 
+   236:     def _create_topbar(self) -> QWidget:
+   237:         topbar = QFrame()
+   238:         topbar.setFixedHeight(56)
+   239:         topbar.setStyleSheet(f"background-color: {BrandColors.NAVY_TOPBAR}; border: none;")
+   240: 
+   241:         tb_layout = QHBoxLayout(topbar)
+   242:         tb_layout.setContentsMargins(20, 0, 20, 0)
+   243: 
+   244:         lbl_title = QLabel("میز کار عملیاتی — دسترسی سریع")
+   245:         lbl_title.setStyleSheet("color: #FFFFFF; font-size: 14px; font-weight: bold;")
+   246:         tb_layout.addWidget(lbl_title)
+   247: 
+   248:         tb_layout.addStretch()
+   249: 
+   250:         lbl_user = QLabel("کاربر: راهبر ارشد سیستم  |  شیفت جاری")
+   251:         lbl_user.setStyleSheet("color: #CBD5E1; font-size: 12px;")
+   252:         tb_layout.addWidget(lbl_user)
+   253: 
+   254:         return topbar
+   255: 
+   256:     def _build_kpi_section(self) -> None:
+   257:         self.kpi_grid = QGridLayout()
+   258:         self.kpi_grid.setSpacing(12)
+   259: 
+   260:         cards_data = [
+   261:             ("پرونده‌های باز در جریان", "۴۲ فقره", "+۵ از هفته گذشته", True),
+   262:             ("محموله‌های در حال حرکت", "۱۸ ناوگان", "۸۵٪ در برنامه زمان‌بندی", True),
+   263:             ("ترخیص‌های در صف گمرک", "۷ محموله", "۲ مورد نیازمند تایید", False),
+   264:             ("مشتریان فعال امروز", "۱۲ طرف‌حساب", "+۳ استعلام نرخ جدید", True),
+   265:         ]
+   266: 
+   267:         for idx, (title, val, chg, pos) in enumerate(cards_data):
+   268:             card = QuickStatCard(title, val, chg, is_positive=pos)
+   269:             self.kpi_grid.addWidget(card, 0, idx)
+   270: 
+   271:         self.inner_layout.addLayout(self.kpi_grid)
+   272: 
+   273:     def _build_quick_actions(self) -> None:
+   274:         lbl_sec = QLabel("عملیات پرکاربرد و ثبت مستقیم")
+   275:         lbl_sec.setStyleSheet(f"color: {BrandColors.NAVY_PRIMARY}; font-size: 13px; font-weight: bold; margin-top: 6px;")
+   276:         self.inner_layout.addWidget(lbl_sec)
+   277: 
+   278:         actions_grid = QGridLayout()
+   279:         actions_grid.setSpacing(10)
+   280: 
+   281:         actions = [
+   282:             ("ثبت پرونده جدید ترخیص", "ورود به فرم پرونده و الصاق بارنامه"),
+   283:             ("تعریف مشتری جدید", "ورود اطلاعات شخص حقیقی/حقوقی"),
+   284:             ("ثبت وضعیت موقعیت کانتینر", "به‌روزرسانی آخرین لوکیشن بار"),
+   285:             ("صدور پیش‌فاکتور خدمات", "محاسبه هزینه‌های حمل و ترخیص"),
+   286:         ]
+   287: 
+   288:         for idx, (title, sub) in enumerate(actions):
+   289:             btn = QuickActionBtn(title, sub)
+   290:             if idx == 0:
+   291:                 btn.clicked.connect(self.request_new_dossier.emit)
+   292:             elif idx == 1:
+   293:                 btn.clicked.connect(self.request_new_customer.emit)
+   294:             actions_grid.addWidget(btn, 0, idx)
+   295: 
+   296:         self.inner_layout.addLayout(actions_grid)
+   297: 
+   298:     def _build_recent_cases_table(self) -> None:
+   299:         lbl_sec = QLabel("آخرین پرونده‌های جاری در دست اقدام")
+   300:         lbl_sec.setStyleSheet(f"color: {BrandColors.NAVY_PRIMARY}; font-size: 13px; font-weight: bold; margin-top: 6px;")
+   301:         self.inner_layout.addWidget(lbl_sec)
+   302: 
+   303:         tbl_frame = QFrame()
+   304:         tbl_frame.setStyleSheet(f"""
+   305:             QFrame {{
+   306:                 background-color: {BrandColors.BG_CARD};
+   307:                 border: 1px solid {BrandColors.BORDER_LIGHT};
+   308:                 border-radius: 8px;
+   309:             }}
+   310:         """)
+   311:         tbl_layout = QVBoxLayout(tbl_frame)
+   312:         tbl_layout.setContentsMargins(14, 12, 14, 12)
+   313: 
+   314:         header_lbl = QLabel("شماره پرونده           مشتری / صاحب کالا             نوع حمل              گمرک مقصد             وضعیت جاری")
+   315:         header_lbl.setStyleSheet(f"color: {BrandColors.TEXT_MUTED}; font-size: 11px; font-weight: bold; padding-bottom: 6px; border-bottom: 1px solid {BrandColors.BORDER_LIGHT};")
+   316:         tbl_layout.addWidget(header_lbl)
+   317: 
+   318:         sample_rows = [
+   319:             "DDV-1403-8821       پتروشیمی خلیج فارس          دریایی - کانتینری       شهید رجایی              در حال تخلیه و ارزیابی",
+   320:             "DDV-1403-8822       فولاد مبارکه اصفهان          جاده‌ای - ترانزیت       بازرگان                  در انتظار مجوز استاندارد",
+   321:             "DDV-1403-8823       داروسازی سینا                هوایی - اکسپرس          فرودگاه امام خمینی      ترخیص قطعی شد",
+   322:         ]
+   323: 
+   324:         for row in sample_rows:
+   325:             row_lbl = QLabel(row)
+   326:             row_lbl.setStyleSheet(f"color: {BrandColors.TEXT_PRIMARY}; font-size: 12px; padding: 6px 0; border-bottom: 1px dashed #F1F5F9;")
+   327:             tbl_layout.addWidget(row_lbl)
+   328: 
+   329:         self.inner_layout.addWidget(tbl_frame)
+   330: 
+   331: 
+   332: if __name__ == "__main__":
+   333:     import sys
+   334:     from PySide6.QtWidgets import QApplication
+   335:     from PySide6.QtCore import Qt
+   336: 
+   337:     app = QApplication.instance() or QApplication(sys.argv)
+   338:     app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+   339: 
+   340:     window = QuickDashboardView()
+   341:     window.setWindowTitle("سامانه جامع DDV_ERP - داشبورد سریع عملیاتی")
+   342:     window.resize(1366, 768)
+   343:     window.show()
+   344: 
+   345:     sys.exit(app.exec())
+
+========== WIRING REFERENCES ACROSS SRC ==========
+
+FILE: D:\DDV_ERP\src\domains\crm\customer\__init__.py
+--- Match at line 3 ---
+"""Customer domain package.
+
+> Exposes the pure customer entities and the :class:`CustomerRepository`
+protocol.  No ORM object ever crosses this boundary.
+"""
+
+from src.domains.crm.customer.models import (
+    CustomerContactEntity,
+    CustomerEntity,
+--- Match at line 11 ---
+from src.domains.crm.customer.models import (
+    CustomerContactEntity,
+    CustomerEntity,
+    CustomerInteractionEntity,
+>     CustomerRepository,
+)
+
+__all__ = [
+    "CustomerContactEntity",
+    "CustomerEntity",
+    "CustomerInteractionEntity",
+--- Match at line 18 ---
+__all__ = [
+    "CustomerContactEntity",
+    "CustomerEntity",
+    "CustomerInteractionEntity",
+>     "CustomerRepository",
+]
+
+FILE: D:\DDV_ERP\src\domains\crm\customer\models.py
+--- Match at line 5 ---
+"""Pure CRM domain model for the customer aggregate.
+
+This module contains **no** ORM and **no** SQLAlchemy import whatsoever.  It
+declares the domain entities of the customer aggregate and the
+> :class:`CustomerRepository` *protocol* that the application layer depends on.
+The single concrete ORM implementation lives in
+:mod:`src.infrastructure.repositories.crm_repository` and satisfies this
+protocol.
+"""
+
+from __future__ import annotations
+--- Match at line 89 ---
+    updated_at: datetime | None = None
+
+
+@runtime_checkable
+> class CustomerRepository(Protocol):
+    """Persistence contract required by the customer domain.
+
+    The only concrete implementation is
+    :class:`src.infrastructure.repositories.crm_repository.SqlCustomerRepository`.
+    Implementations MUST translate between the ORM rows and the domain
+    entities declared in this module and MUST never leak ORM instances to the
+--- Match at line 93 ---
+class CustomerRepository(Protocol):
+    """Persistence contract required by the customer domain.
+
+    The only concrete implementation is
+>     :class:`src.infrastructure.repositories.crm_repository.SqlCustomerRepository`.
+    Implementations MUST translate between the ORM rows and the domain
+    entities declared in this module and MUST never leak ORM instances to the
+    domain layer.
+    """
+
+    def create(self, customer: CustomerEntity) -> CustomerEntity:
+--- Match at line 149 ---
+__all__ = [
+    "CustomerContactEntity",
+    "CustomerEntity",
+    "CustomerInteractionEntity",
+>     "CustomerRepository",
+]
+
+FILE: D:\DDV_ERP\src\domains\crm\customer\service.py
+--- Match at line 4 ---
+"""Customer application service.
+
+The service depends exclusively on the
+> :class:`src.domains.crm.customer.models.CustomerRepository` protocol.  There
+is no in-memory fallback, no seed data and no hidden state: every call either
+persists through the repository or raises.
+"""
+
+from __future__ import annotations
+
+--- Match at line 16 ---
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from src.core.enums import CustomerStatus, CustomerTier, CustomerType
+> from src.domains.crm.customer.models import CustomerEntity, CustomerRepository
+
+
+class CustomerValidationError(ValueError):
+    """Raised when a customer payload violates a domain invariant."""
+
+
+--- Match at line 23 ---
+class CustomerValidationError(ValueError):
+    """Raised when a customer payload violates a domain invariant."""
+
+
+> class CustomerService:
+    """Use cases around the customer aggregate."""
+
+    def __init__(self, repo: CustomerRepository) -> None:
+        """Bind the service to a repository implementation."""
+        self.repo = repo
+
+--- Match at line 26 ---
+
+class CustomerService:
+    """Use cases around the customer aggregate."""
+
+>     def __init__(self, repo: CustomerRepository) -> None:
+        """Bind the service to a repository implementation."""
+        self.repo = repo
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+--- Match at line 168 ---
+        """Soft-delete a customer."""
+        return self.repo.soft_delete(customer_id)
+
+
+> __all__ = ["CustomerService", "CustomerValidationError"]
+
+FILE: D:\DDV_ERP\src\domains\crm\models.py
+--- Match at line 11 ---
+from src.domains.crm.customer.models import (
+    CustomerContactEntity,
+    CustomerEntity,
+    CustomerInteractionEntity,
+>     CustomerRepository,
+)
+
+__all__ = [
+    "CustomerContactEntity",
+    "CustomerEntity",
+    "CustomerInteractionEntity",
+--- Match at line 18 ---
+__all__ = [
+    "CustomerContactEntity",
+    "CustomerEntity",
+    "CustomerInteractionEntity",
+>     "CustomerRepository",
+]
+
+FILE: D:\DDV_ERP\src\infrastructure\analytics\dashboard_query_service.py
+--- Match at line 120 ---
+        engine: Engine,
+        available: set[str],
+        module_code: str,
+    ) -> DashboardSnapshot:
+>         """شاخص‌های ماژول مشتریان (DG02)."""
+        if "crm_customers" not in available:
+            return DashboardSnapshot(
+                module_code=module_code,
+                has_data=False,
+                unavailable_reason="جدول مشتریان در پایگاه داده موجود نیست.",
+            )
+--- Match at line 262 ---
+
+    _BUILDERS: dict[str, Callable[[DashboardQueryService, Engine, set[str], str], DashboardSnapshot]] = {
+        "DG-MAIN": _snapshot_overview,
+        "DG01": _snapshot_shipment,
+>         "DG02": _snapshot_crm,
+    }
+
+FILE: D:\DDV_ERP\src\infrastructure\repositories\crm_repository.py
+--- Match at line 4 ---
+"""SQLAlchemy implementation of the CRM customer repository.
+
+This is the **only** concrete implementation of the
+> :class:`src.domains.crm.customer.models.CustomerRepository` protocol.  It maps
+the canonical ORM rows of :mod:`src.infrastructure.database.models.crm` onto
+the pure domain entities, so the domain layer never sees an ORM instance.
+"""
+
+from __future__ import annotations
+
+--- Match at line 22 ---
+from src.domains.crm.customer.models import (
+    CustomerContactEntity,
+    CustomerEntity,
+    CustomerInteractionEntity,
+>     CustomerRepository,
+)
+from src.infrastructure.database.models.crm import (
+    Customer,
+    CustomerContact,
+    CustomerInteraction,
+)
+--- Match at line 31 ---
+    CustomerInteraction,
+)
+
+
+> class SqlCustomerRepository(CustomerRepository):
+    """PostgreSQL/SQLAlchemy backed customer repository."""
+
+    def __init__(self, session: Session) -> None:
+        """Bind the repository to an open SQLAlchemy session."""
+        self.session = session
+
+--- Match at line 268 ---
+        self.session.refresh(row)
+        return self._interaction_to_entity(row)
+
+
+> __all__ = ["SqlCustomerRepository"]
+
+FILE: D:\DDV_ERP\src\modules\dg01_shipment\service.py
+--- Match at line 8 ---
+``save_shipment`` همیشه شمارهٔ ساختگی «SF-1404-00387» برمی‌گرداند؛ یعنی
+سامانه «موفقیت ساختگی» گزارش می‌کرد. اکنون:
+
+* جستجوی مشتری از جدول واقعی ``crm_customers`` و از راه تنها پیاده‌سازی
+>   :class:`src.infrastructure.repositories.crm_repository.SqlCustomerRepository`
+  انجام می‌شود،
+* ذخیرهٔ پرونده از راه :class:`src.modules.dg01_shipment.repository.
+  ShipmentCaseRepository` انجام می‌شود و شمارهٔ پرونده از توالی واقعی
+  ``masterdata.md_document_sequences`` با قفل تراکنشی تخصیص می‌یابد،
+* خطاهای واقعی پایگاه داده به کاربر نمایش داده می‌شوند، نه پیام موفقیت جعلی.
+
+--- Match at line 70 ---
+        normalized = (code or "").strip()
+        if not normalized:
+            return None
+
+>         from src.infrastructure.repositories.crm_repository import SqlCustomerRepository
+
+        with self._repository.session_scope() as session:
+            repository = SqlCustomerRepository(session)
+            customer = None
+            for candidate in (normalized, normalized.upper()):
+                customer = repository.get_by_code(candidate)
+--- Match at line 73 ---
+
+        from src.infrastructure.repositories.crm_repository import SqlCustomerRepository
+
+        with self._repository.session_scope() as session:
+>             repository = SqlCustomerRepository(session)
+            customer = None
+            for candidate in (normalized, normalized.upper()):
+                customer = repository.get_by_code(candidate)
+                if customer is not None:
+                    break
+            if customer is None:
+
+FILE: D:\DDV_ERP\src\modules\dg02_crm\views\__init__.py
+--- Match at line 2 ---
+# -*- coding: utf-8 -*-
+> from .customer_management_view import CustomerManagementView
+from .customer_registration_form import CustomerRegistrationDialog
+
+__all__ = [
+    "CustomerManagementView",
+    "CustomerRegistrationDialog",
+]
+--- Match at line 6 ---
+from .customer_management_view import CustomerManagementView
+from .customer_registration_form import CustomerRegistrationDialog
+
+__all__ = [
+>     "CustomerManagementView",
+    "CustomerRegistrationDialog",
+]
+
+FILE: D:\DDV_ERP\src\modules\dg02_crm\views\customer_management_view.py
+--- Match at line 2 ---
+# -*- coding: utf-8 -*-
+> """D.D.Vala ERP - DG02: ویوی مدیریت مشتریان (Customer Management View).
+طراحی نهایی بر اساس مرجع سازمانی با تم روشن، فیلترهای پشته‌ای (Stacked Labels)، 
+جدول سیزده ستونی استاندارد دارای چک‌باکس، دکمه‌های عملیاتی ردیف و حذف فوکوس سلول.
+"""
+
+from __future__ import annotations
+
+--- Match at line 33 ---
+    QFormLayout,
+    QDialogButtonBox,
+)
+
+> logger = logging.getLogger("DDV_ERP.Modules.DG02.Views.CustomerManagement")
+
+__all__ = ["CustomerManagementView"]
+
+
+class CustomerManagementView(QWidget):
+    """ویوی مدیریت مشتریان ماژول CRM منطبق بر استانداردهای بصری و صنعتی DDV_ERP."""
+--- Match at line 35 ---
+)
+
+logger = logging.getLogger("DDV_ERP.Modules.DG02.Views.CustomerManagement")
+
+> __all__ = ["CustomerManagementView"]
+
+
+class CustomerManagementView(QWidget):
+    """ویوی مدیریت مشتریان ماژول CRM منطبق بر استانداردهای بصری و صنعتی DDV_ERP."""
+
+    record_submitted = Signal(str, dict)
+--- Match at line 38 ---
+
+__all__ = ["CustomerManagementView"]
+
+
+> class CustomerManagementView(QWidget):
+    """ویوی مدیریت مشتریان ماژول CRM منطبق بر استانداردهای بصری و صنعتی DDV_ERP."""
+
+    record_submitted = Signal(str, dict)
+    record_updated = Signal(str, dict)
+    record_deleted = Signal(str)
+    back_to_crm_requested = Signal()
+--- Match at line 41 ---
+
+class CustomerManagementView(QWidget):
+    """ویوی مدیریت مشتریان ماژول CRM منطبق بر استانداردهای بصری و صنعتی DDV_ERP."""
+
+>     record_submitted = Signal(str, dict)
+    record_updated = Signal(str, dict)
+    record_deleted = Signal(str)
+    back_to_crm_requested = Signal()
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+--- Match at line 694 ---
+                "type": cmb_type.currentText(),
+                "phone": txt_phone.text(),
+                "email": txt_email.text(),
+            }
+>             self.record_submitted.emit(txt_code.text(), payload)
+            QMessageBox.information(self, "موفقیت", f"مشتری جدید با کد {txt_code.text()} در سامانه ثبت گردید.")
+
+    def open_edit_customer_dialog(self, cust_data: Dict[str, str]) -> None:
+        """باز کردن مستقیم محتویات اطلاعات همان مشتری جهت ویرایش."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"ویرایش اطلاعات مشتری — {cust_data.get('name')}")
+
+FILE: D:\DDV_ERP\src\modules\dg02_customer_management\presentation\views\dg02_dashboard_view.py
+--- Match at line 2 ---
+# -*- coding: utf-8 -*-
+> """D.D.Vala ERP - DG02: داشبورد مدیریت ارتباط با مشتریان (CRM).
+
+پیش از این، این ویو یک کارت KPI محلی با پنج عدد کاملاً ساختگی («۱,۲۴۸ مشتری»،
+«۱۲۸ قرارداد»، «۲۴۰ ارتباط») و ۱۵ کارت زیرمجموعهٔ محلی داشت. اکنون:
+
+* همهٔ ویجت‌ها از کتابخانهٔ مشترک :mod:`src.presentation.widgets` گرفته می‌شوند
+  (قانون R9)،
+--- Match at line 39 ---
+from src.presentation.widgets import SectionCard
+
+# تلاش برای لود امن ویوی جدول مدیریت مشتریان
+try:
+>     from src.modules.dg02_crm.views.customer_management_view import CustomerManagementView as CustomerTableView
+except ImportError:
+    try:
+        from .customer_management_view import CustomerManagementView as CustomerTableView
+    except ImportError:
+        CustomerTableView = None
+
+--- Match at line 42 ---
+try:
+    from src.modules.dg02_crm.views.customer_management_view import CustomerManagementView as CustomerTableView
+except ImportError:
+    try:
+>         from .customer_management_view import CustomerManagementView as CustomerTableView
+    except ImportError:
+        CustomerTableView = None
+
+logger = logging.getLogger("DDV_ERP.Modules.DG02.Views")
+
+__all__ = ["DG02CustomerManagementView", "CRMView", "CustomerManagementView"]
+--- Match at line 44 ---
+except ImportError:
+    try:
+        from .customer_management_view import CustomerManagementView as CustomerTableView
+    except ImportError:
+>         CustomerTableView = None
+
+logger = logging.getLogger("DDV_ERP.Modules.DG02.Views")
+
+__all__ = ["DG02CustomerManagementView", "CRMView", "CustomerManagementView"]
+
+
+--- Match at line 46 ---
+        from .customer_management_view import CustomerManagementView as CustomerTableView
+    except ImportError:
+        CustomerTableView = None
+
+> logger = logging.getLogger("DDV_ERP.Modules.DG02.Views")
+
+__all__ = ["DG02CustomerManagementView", "CRMView", "CustomerManagementView"]
+
+
+#: زیرمجموعه‌های ماژول CRM — ساختار اطلاعاتی ثابت ماژول (بدون دادهٔ ساختگی).
+_SUBMODULES: tuple[tuple[str, str, str, str], ...] = (
+--- Match at line 48 ---
+        CustomerTableView = None
+
+logger = logging.getLogger("DDV_ERP.Modules.DG02.Views")
+
+> __all__ = ["DG02CustomerManagementView", "CRMView", "CustomerManagementView"]
+
+
+#: زیرمجموعه‌های ماژول CRM — ساختار اطلاعاتی ثابت ماژول (بدون دادهٔ ساختگی).
+_SUBMODULES: tuple[tuple[str, str, str, str], ...] = (
+    ("01", "مشتریان", "مدیریت اطلاعات اشخاص حقیقی و حقوقی، طبقه‌بندی و سطح‌بندی مشتریان", "👥"),
+    ("02", "ارتباطات و تاریخچه", "ثبت و پیگیری تمامی تماس‌ها، ایمیل‌ها، جلسات و مکاتبات با مشتریان", "📞"),
+--- Match at line 83 ---
+            DashboardQueryService,
+        )
+        from src.infrastructure.database.engine import get_engine
+    except Exception:  # noqa: BLE001 - نبود پایگاه داده نباید UI را بشکند
+>         logger.exception("ساخت ارائه‌دهندهٔ دادهٔ داشبورد DG02 ناموفق بود.")
+        return None
+    return DashboardQueryService(get_engine)
+
+
+def _section_title(text: str) -> QLabel:
+    """عنوان یک بخش با رنگ و اندازهٔ استاندارد."""
+--- Match at line 143 ---
+            self.clicked.emit(self.code)
+        super().mousePressEvent(event)
+
+
+> class DG02CustomerManagementView(BaseDashboardView):
+    """داشبورد مدیریت ارتباط با مشتریان (CRM) — DG02."""
+
+    module_code = "DG02"
+    navigation_requested = Signal(str)
+    record_submitted = Signal(str, dict)
+
+--- Match at line 144 ---
+        super().mousePressEvent(event)
+
+
+class DG02CustomerManagementView(BaseDashboardView):
+>     """داشبورد مدیریت ارتباط با مشتریان (CRM) — DG02."""
+
+    module_code = "DG02"
+    navigation_requested = Signal(str)
+    record_submitted = Signal(str, dict)
+
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+--- Match at line 146 ---
+
+class DG02CustomerManagementView(BaseDashboardView):
+    """داشبورد مدیریت ارتباط با مشتریان (CRM) — DG02."""
+
+>     module_code = "DG02"
+    navigation_requested = Signal(str)
+    record_submitted = Signal(str, dict)
+
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        if self._metrics_provider is None:
+--- Match at line 148 ---
+    """داشبورد مدیریت ارتباط با مشتریان (CRM) — DG02."""
+
+    module_code = "DG02"
+    navigation_requested = Signal(str)
+>     record_submitted = Signal(str, dict)
+
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        if self._metrics_provider is None:
+            self._metrics_provider = _default_metrics_provider()
+
+--- Match at line 191 ---
+        header_row.setSpacing(theme.spacing.md)
+        header_row.addWidget(_module_badge("👥"))
+        header_row.addWidget(
+            self.build_header(
+>                 "DG02 - مدیریت ارتباط با مشتریان (CRM)",
+                "شاخص‌های واقعی مشتریان و زیرماژول‌های CRM",
+            ),
+            stretch=1,
+        )
+
+        # دکمه میانبر ورود مستقیم به مدیریت مشتریان
+--- Match at line 249 ---
+
+        layout.addLayout(nav_bar)
+
+        # لود ویجت جدول مدیریت مشتریان
+>         if CustomerTableView is not None:
+            self._customer_view = CustomerTableView()
+            if hasattr(self._customer_view, "record_submitted"):
+                self._customer_view.record_submitted.connect(self.record_submitted.emit)
+            layout.addWidget(self._customer_view, 1)
+        else:
+            empty_msg = QLabel("ویوی CustomerManagementView یافت نشد یا در دسترس نیست.")
+--- Match at line 250 ---
+        layout.addLayout(nav_bar)
+
+        # لود ویجت جدول مدیریت مشتریان
+        if CustomerTableView is not None:
+>             self._customer_view = CustomerTableView()
+            if hasattr(self._customer_view, "record_submitted"):
+                self._customer_view.record_submitted.connect(self.record_submitted.emit)
+            layout.addWidget(self._customer_view, 1)
+        else:
+            empty_msg = QLabel("ویوی CustomerManagementView یافت نشد یا در دسترس نیست.")
+            empty_msg.setStyleSheet(f"color: {theme.palette.text_secondary}; padding: 20px;")
+--- Match at line 251 ---
+
+        # لود ویجت جدول مدیریت مشتریان
+        if CustomerTableView is not None:
+            self._customer_view = CustomerTableView()
+>             if hasattr(self._customer_view, "record_submitted"):
+                self._customer_view.record_submitted.connect(self.record_submitted.emit)
+            layout.addWidget(self._customer_view, 1)
+        else:
+            empty_msg = QLabel("ویوی CustomerManagementView یافت نشد یا در دسترس نیست.")
+            empty_msg.setStyleSheet(f"color: {theme.palette.text_secondary}; padding: 20px;")
+            layout.addWidget(empty_msg)
+--- Match at line 252 ---
+        # لود ویجت جدول مدیریت مشتریان
+        if CustomerTableView is not None:
+            self._customer_view = CustomerTableView()
+            if hasattr(self._customer_view, "record_submitted"):
+>                 self._customer_view.record_submitted.connect(self.record_submitted.emit)
+            layout.addWidget(self._customer_view, 1)
+        else:
+            empty_msg = QLabel("ویوی CustomerManagementView یافت نشد یا در دسترس نیست.")
+            empty_msg.setStyleSheet(f"color: {theme.palette.text_secondary}; padding: 20px;")
+            layout.addWidget(empty_msg)
+
+--- Match at line 255 ---
+            if hasattr(self._customer_view, "record_submitted"):
+                self._customer_view.record_submitted.connect(self.record_submitted.emit)
+            layout.addWidget(self._customer_view, 1)
+        else:
+>             empty_msg = QLabel("ویوی CustomerManagementView یافت نشد یا در دسترس نیست.")
+            empty_msg.setStyleSheet(f"color: {theme.palette.text_secondary}; padding: 20px;")
+            layout.addWidget(empty_msg)
+
+        return container
+
+    # ------------------------------------------------------------------
+--- Match at line 266 ---
+    # هدایت و رویدادهای کلیک
+    # ------------------------------------------------------------------
+    def _handle_submodule_click(self, code: str) -> None:
+        """پردازش کلیک روی کارت‌های ۱۵‌گانه CRM."""
+>         self.navigation_requested.emit(f"DG02-{code}")
+        if code == "01":
+            self._open_customer_management()
+        else:
+            logger.info("زیرماژول DG02-%s انتخاب شد.", code)
+
+    def _open_customer_management(self) -> None:
+--- Match at line 270 ---
+        self.navigation_requested.emit(f"DG02-{code}")
+        if code == "01":
+            self._open_customer_management()
+        else:
+>             logger.info("زیرماژول DG02-%s انتخاب شد.", code)
+
+    def _open_customer_management(self) -> None:
+        """انتقال به صفحه مدیریت مشتریان."""
+        self._stack.setCurrentIndex(1)
+
+    def show_dashboard(self) -> None:
+--- Match at line 327 ---
+                widget.deleteLater()
+
+
+# نام‌گذاری‌های استاندارد برای ایمپورت
+> CRMView = DG02CustomerManagementView
+CustomerManagementView = DG02CustomerManagementView
+--- Match at line 328 ---
+
+
+# نام‌گذاری‌های استاندارد برای ایمپورت
+CRMView = DG02CustomerManagementView
+> CustomerManagementView = DG02CustomerManagementView
+
+FILE: D:\DDV_ERP\src\presentation\module_registry.py
+--- Match at line 82 ---
+        code="DG-02",
+        name_fa="مدیریت ارتباط با مشتریان (CRM)",
+        category="بازرگانی",
+        icon_name="customers",
+>         view_module="src.modules.dg02_customer_management.presentation.views.dg02_dashboard_view",
+        view_class_name="DG02CustomerManagementView",
+        order=2,
+        is_core=True,
+        description="پرونده‌های مشتریان، اشخاص حقیقی و حقوقی و ارتباطات",
+    ),
+    ModuleDescriptor(
+--- Match at line 83 ---
+        name_fa="مدیریت ارتباط با مشتریان (CRM)",
+        category="بازرگانی",
+        icon_name="customers",
+        view_module="src.modules.dg02_customer_management.presentation.views.dg02_dashboard_view",
+>         view_class_name="DG02CustomerManagementView",
+        order=2,
+        is_core=True,
+        description="پرونده‌های مشتریان، اشخاص حقیقی و حقوقی و ارتباطات",
+    ),
+    ModuleDescriptor(
+        code="DG-03",
+
+FILE: D:\DDV_ERP\src\presentation\styles\theme.py
+--- Match at line 9 ---
+بگیرند تا یک زبان بصری واحد در کل سامانه حاکم باشد.
+
+پیش از این، ده‌ها کد رنگ hex در ۲۱ فایل داشبورد پخش شده بود و پالت‌ها ناسازگار
+بودند (مثلاً «سومین آبی» در dg03–dg06، «آبی نفتی» در dg07 و «آبی روشن» در
+> dg02/dg08/dg09/dg10 برای یک کارت یکسان).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Final

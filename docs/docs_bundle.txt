@@ -1,0 +1,1078 @@
+﻿# FILE: 00_Project_Charter.md
+
+# 00 — Project Charter (DDV ERP)
+
+> این سند منشور دائمی پروژه D.D.Vala ERP است و بالاترین مرجع حاکمیت معماری پروژه محسوب می‌شود. هر تصمیم معماری، هر Task اجرایی و هر تغییر ساختاری باید با این منشور سازگار باشد.
+
+---
+
+## Purpose
+
+تعریف هدف کلان پروژه، اصول معماری حاکم، مرزهای دائمی بین لایه‌ها و معیارهای پذیرش معماری. این منشور مرجع نهایی برای حل هرگونه تعارض بین Taskها، لایه‌ها و تصمیم‌های فنی است و جایگاه Single Source of Architectural Truth را در سطح راهبردی دارد.
+
+---
+
+## Responsibility
+
+- تعریف چشم‌انداز و مأموریت پروژه به‌صورت لایه‌مستقل و Enterprise-grade.
+- تعیین اصول دائمی معماری شامل جداسازی لایه‌ها، ایزولاسیون دامنه و حاکمیت وابستگی.
+- تعیین مدل حاکمیت پروژه شامل نقش Project Director، قرارداد AI (Contract V2.0) و سیاست Freeze.
+- تعیین ترتیب اجرای لایه‌ها به‌عنوان پیش‌نیاز معماری، نه صرفاً ترتیب زمان‌بندی.
+- تعیین معیارهای پذیرش ۱۰/۱۰، Zero Simplification Policy و Read-Only status برای AI.
+
+---
+
+## Allowed Scope
+
+- تعریف هدف و مأموریت پروژه.
+- تعریف اصول معماری سطح‌بالا و قواعد جداسازی لایه‌ها.
+- تعریف مرزهای دائمی بین لایه‌ها و جهت وابستگی مجاز.
+- تعیین سیاست Freeze، اجرای ترتیبی و قفل لایه‌ها.
+- تعریف مدل حاکمیت و نقش‌ها (Project Director، AI Contractor).
+- تعیین معیارهای پذیرش معماری و قواعد کیفیت ۱۰/۱۰.
+
+---
+
+## Forbidden Scope
+
+- هرگونه پیاده‌سازی یا کد.
+- هرگونه منطق بیزینسی یا قوانین دامنه.
+- هرگونه شبه‌کد، SQL یا مثال اجرایی.
+- هرگونه جزئیات فریم‌ورک در سطح اجرا.
+- تعریف داده‌های پایه یا Seed.
+- تعریف ساختار پایگاه داده در سطح جدول/ستون.
+
+---
+
+## Dependencies
+
+- منشور وابسته به قرارداد مدیر پروژه و Contract V2.0 است.
+- تمام اسناد دیگر `docs/` به این منشور وابسته‌اند و باید با آن سازگار باشند.
+- این منشور به هیچ سند یا لایهٔ اجرایی وابستگی ندارد؛ بلکه مرجع آن‌هاست.
+
+---
+
+## Future Expansion Rules
+
+1. هر تغییر در منشور فقط با تأیید Project Director و پس از Freeze-check لایه‌های وابسته مجاز است.
+2. افزودن اصل معماری جدید نباید با اصول دائمی موجود تعارض ایجاد کند.
+3. هر بازنگری منشور باید نسخه‌گذاری و در گزارش عملکرد Task جاری ثبت شود.
+4. منشور هرگز نباید حاوی منطق اجرایی یا وابستگی به لایهٔ مشخص پروژه شود.
+5. هر قاعدهٔ جدید باید قابل اعتبارسنجی معماری در زمان Review باشد.
+
+
+# FILE: 01_System_Architecture.md
+
+# 01 — System Architecture (DDV ERP)
+
+> این سند معماری کلان لایه‌ای DDV ERP، نام canonical لایه‌ها، مسئولیت هر لایه و مرزهای معماری میان آن‌ها را تعریف می‌کند.
+
+---
+
+## Purpose
+
+تثبیت ساختار لایه‌ای پروژه به‌عنوان یک معماری Enterprise با مرزهای مستقل، مسئولیت‌های تفکیک‌شده و ترتیب اجرای کنترل‌شده.
+
+این سند مرجع معماری برای تعیین محل صحیح قابلیت‌ها، جلوگیری از نشت مسئولیت، حفظ استقلال دامنه و تعیین مرزهای کلان وابستگی است.
+
+نام لایه‌ها و ترتیب canonical تعریف‌شده در این سند باید در تمام اسناد، ساختار پوشه‌ها و گزارش‌های اجرایی پروژه به‌صورت یکسان استفاده شود.
+
+---
+
+## Responsibility
+
+- تعریف نام رسمی و ترتیب canonical لایه‌های پروژه.
+- تعریف مسئولیت هر لایه در سطح معماری.
+- تعیین مرزهای مستقل میان Configuration، Documentation، Master Data، Business Domains، Database، App، Presentation، DG Modules، Infrastructure، API، Testing و Deployment.
+- تعیین جایگاه App به‌عنوان لایهٔ orchestration و هماهنگ‌کنندهٔ جریان‌های سطح برنامه.
+- حفظ استقلال Business Domains از Database، Presentation، Infrastructure و API.
+- تعیین نقش Configuration به‌عنوان لایهٔ پایه و Single Source of Truth پیکربندی.
+- تعیین قواعد کلی فعال‌سازی، بازبینی و Freeze لایه‌ها.
+- فراهم‌کردن مبنای مشترک برای Dependency Rules، Folder Structure و Guidelineهای لایه‌ای.
+
+---
+
+## Allowed Scope
+
+### Canonical Layer Names
+
+لایه‌های رسمی پروژه، با همین نام و ترتیب، عبارت‌اند از:
+
+1. **Configuration**
+2. **Documentation**
+3. **Master Data Foundation**
+4. **Business Domains**
+5. **Database Foundation**
+6. **App**
+7. **Presentation**
+8. **DG Modules**
+9. **Infrastructure**
+10. **API**
+11. **Testing**
+12. **Deployment**
+
+### High-Level Layer Responsibilities
+
+- **Configuration:** نگهداری ساختار و منابع متمرکز پیکربندی، بدون منطق بیزینسی و بدون side effect اجرایی.
+- **Documentation:** نگهداری اسناد معماری، استانداردها، راهنماها و تصمیم‌های مستند پروژه.
+- **Master Data Foundation:** تعریف ساختار داده‌های مرجع و پایه، بدون اجرای منطق بیزینسی.
+- **Business Domains:** تعریف مرزها، مفاهیم و قواعد سطح دامنه، مستقل از جزئیات زیرساختی.
+- **Database Foundation:** تعریف مرز پایگاه داده، persistence و حاکمیت تغییرات ذخیره‌سازی.
+- **App:** هماهنگ‌سازی جریان‌های سطح برنامه و اتصال کنترل‌شدهٔ قابلیت‌ها، بدون مالکیت منطق دامنه.
+- **Presentation:** ارائهٔ اطلاعات و دریافت تعامل کاربر، بدون مالکیت منطق بیزینسی.
+- **DG Modules:** سازمان‌دهی قابلیت‌های گروه‌های دامنه در مرزهای مصوب.
+- **Infrastructure:** فراهم‌کردن خدمات فنی و زیرساختی در مرزهای تعریف‌شده.
+- **API:** ارائهٔ مرز ارتباطی خارجی سیستم، بدون انتقال مالکیت منطق دامنه به API.
+- **Testing:** تعریف و اجرای اعتبارسنجی کیفیت در سطوح مورد تأیید پروژه.
+- **Deployment:** تعریف و اجرای انتقال کنترل‌شدهٔ محصول بین محیط‌های عملیاتی.
+
+### Architectural Rules
+
+- هر قابلیت باید در لایهٔ مالک مسئولیت خود قرار گیرد.
+- لایه‌های بیرونی نباید منطق داخلی لایه‌های مستقل را مالک شوند.
+- Business Domains نباید به جزئیات Database، Infrastructure، Presentation یا API وابسته شود.
+- Presentation و API مصرف‌کنندهٔ قابلیت‌های مجاز هستند و مالک منطق دامنه نیستند.
+- App مسئول orchestration است و نباید به محل تجمیع منطق بیزینسی تبدیل شود.
+- Testing و Deployment لایه‌های عملیاتی پیرامونی هستند و مالک منطق دامنه یا دادهٔ مرجع نیستند.
+- ترتیب اجرای لایه‌ها باید مطابق `10_Project_Roadmap.md` باشد.
+- چرخهٔ وضعیت هر لایه باید دقیقاً `ACTIVE → UNDER REVIEW → FROZEN` باشد.
+- هیچ لایه‌ای بدون عبور از وضعیت `UNDER REVIEW` مجاز به ورود به وضعیت `FROZEN` نیست.
+
+---
+
+## Forbidden Scope
+
+- طراحی implementation یا ساختار کلاس و تابع.
+- کدنویسی، شبه‌کد یا مثال فریم‌ورکی.
+- تعریف SQL یا جزئیات schema در سطح اجرا.
+- تعریف منطق بیزینسی یا قوانین اجرایی دامنه.
+- تعریف مسیرهای API یا جزئیات endpoint.
+- تعریف ساختار UI، View یا Widget.
+- تعریف Seed Data یا Registry.
+- انتقال منطق دامنه به App، Presentation، API، Database یا Infrastructure.
+- استفاده از نام‌های جایگزین و مبهم برای لایه‌های canonical.
+- تغییر ترتیب لایه‌ها بدون Architecture Review و تأیید Project Director.
+
+---
+
+## Dependencies
+
+- وابسته به: `00_Project_Charter.md`
+- مرجع برای: `03_Naming_Convention.md`
+- مرجع برای: `04_Folder_Structure.md`
+- مرجع برای: `05_Dependency_Rules.md`
+- مرجع برای: `06_MasterData_Guideline.md`
+- مرجع برای: `07_Database_Guideline.md`
+- مرجع برای: `08_Domain_Guideline.md`
+- مرجع برای: `09_Presentation_Guideline.md`
+- مرجع برای: `10_Project_Roadmap.md`
+
+---
+
+## Future Expansion Rules
+
+1. هر لایهٔ جدید باید پیش از فعال‌سازی با این سند، Folder Structure و Dependency Rules تطبیق داده شود.
+2. افزودن لایهٔ جدید فقط با تأیید Project Director مجاز است.
+3. جهت وابستگی و مرز مسئولیت لایه‌های موجود نباید بدون Review معماری تغییر کند.
+4. هر تغییر در مرز یک لایه باید با بازنگری هم‌زمان اسناد وابسته همراه باشد.
+5. نام‌های canonical لایه‌ها نباید با نام‌های مترادف یا کوتاه‌شده جایگزین شوند.
+6. لایه‌های FROZEN تا زمان بازنگری رسمی و تأیید Release جدید تغییرپذیر نیستند.
+7. هر تغییر معماری باید اثر خود را بر Execution Order و Dependency Rules مشخص کند.
+
+
+# FILE: 02_Coding_Standards.md
+
+# 02 — Coding Standards (DDV ERP)
+
+> این سند استانداردهای مهندسی کد در سطح معماری و رفتار توسعه را تعریف می‌کند. این استانداردها برای تمام زبان‌ها و لایه‌ها یکسان و الزامی‌اند.
+
+---
+
+## Purpose
+
+تضمین کیفیت یکنواخت، خوانایی، قابلیت نگهداری و قابلیت تست در سراسر پروژه. این سند مرجع دائمی برای Code Review و معیار پذیرش ۱۰/۱۰ است.
+
+---
+
+## Responsibility
+
+- تعریف قواعد ساختار کد و سازمان‌دهی ماژولی.
+- تعریف قواعد Type Safety و استفادهٔ کامل از Type Hints.
+- تعریف قواعد مستندسازی درون‌کد (Docstring).
+- تعریف قواعد تست‌پذیری و پوشش آزمون.
+- تعریف سیاست Zero Simplification و ممنوعیت کد минیمال در محیط Production.
+- تعریف فرآیند Review و مالکیت تغییرات.
+
+---
+
+## Allowed Scope
+
+- قواعد ساختاری و ماژولار کد.
+- قواعد Readability و Maintainability.
+- قواعد Type Safety و Validation.
+- قواعد Testing و Coverage در سطح معماری.
+- قواعد Code Review و قبولی تغییرات.
+- ممنوعیت Dataclass برای Entityها و الزام مدل‌سازی صریح.
+
+---
+
+## Forbidden Scope
+
+- نمونه کد یا snippet.
+- جزئیات implementation یک کلاس یا تابع.
+- منطق بیزینسی.
+- تنظیمات فریم‌ورک در سطح اجرا.
+- کد پیکربندی یا seed.
+
+---
+
+## Dependencies
+
+- وابسته به: `00_Project_Charter.md`، `03_Naming_Convention.md`
+- مرجع برای: تمام Guidelineهای لایه‌ای و فرآیند Review.
+
+---
+
+## Future Expansion Rules
+
+1. هر استاندارد جدید باید با کل پروژه و قراردادهای لایه‌ای سازگار باشد.
+2. استانداردها نباید به یک فریم‌ورک خاص در سطح اجرا گره بخورند.
+3. هر تلنگی (loosening) در استاندارد تنها با تأیید Project Director مجاز است.
+4. ممنوعیت Simplification هرگز لغو نمی‌شود.
+5. هر تغییر در استاندارد باید در گزارش عملکرد Task جاری مستند شود.
+
+
+# FILE: 03_Naming_Convention.md
+
+# 03 — Naming Convention (DDV ERP)
+
+> این سند قواعد نام‌گذاری یکنواخت و قابل‌پیش‌بینی برای عناصر مستنداتی، ساختاری و نرم‌افزاری پروژه را تعریف می‌کند.
+
+---
+
+## Purpose
+
+ایجاد یکپارچگی نام‌گذاری در سراسر پروژه برای کاهش ابهام، تسهیل جست‌وجو و Review، جلوگیری از تداخل مفهومی بین لایه‌ها و حفظ قابلیت پیش‌بینی ساختار پروژه.
+
+---
+
+## Responsibility
+
+- تعریف الگوی نام‌گذاری فایل‌ها و پوشه‌ها.
+- تعریف الگوی نام‌گذاری اسناد رسمی پروژه.
+- تعریف الگوی نام‌گذاری READMEهای داخلی.
+- تعریف الگوی نام‌گذاری ماژول‌ها، کلاس‌ها، توابع و ثابت‌ها در سطح استاندارد.
+- تعریف الگوی نام‌گذاری Domain Groupها و DG Modules.
+- تضمین یکسانی نام لایه‌ها در تمام اسناد و ساختار پروژه.
+- جلوگیری از استفاده از مخفف‌ها و نام‌های مبهم.
+- حفظ تطابق نام فایل با مسئولیت واقعی آن.
+
+---
+
+## Allowed Scope
+
+### Documentation Files
+
+فایل‌های رسمی پوشهٔ `docs/` باید از الگوی زیر پیروی کنند:
+
+`NN_Descriptive_Name.md`
+
+که در آن:
+
+- `NN` شمارهٔ دو رقمی و ترتیبی سند است.
+- نام توصیفی با `PascalCase` و جداکنندهٔ underscore نوشته می‌شود.
+- پسوند اسناد رسمی باید `.md` باشد.
+- شماره و موضوع فایل باید با فهرست canonical اسناد پروژه مطابقت داشته باشد.
+
+فایل‌های رسمی این Task عبارت‌اند از:
+
+- `00_Project_Charter.md`
+- `01_System_Architecture.md`
+- `02_Coding_Standards.md`
+- `03_Naming_Convention.md`
+- `04_Folder_Structure.md`
+- `05_Dependency_Rules.md`
+- `06_MasterData_Guideline.md`
+- `07_Database_Guideline.md`
+- `08_Domain_Guideline.md`
+- `09_Presentation_Guideline.md`
+- `10_Project_Roadmap.md`
+
+### Internal Documentation
+
+- README داخلی پوشه‌های اصلی باید دقیقاً با نام `README.md` ذخیره شود.
+- README داخلی باید در همان پوشه‌ای قرار گیرد که مسئولیت آن را مستند می‌کند.
+- README داخلی نباید با اسناد شماره‌گذاری‌شدهٔ رسمی `docs/` اشتباه گرفته شود.
+- فایل‌های متنی موقت، خروجی bundle و یادداشت‌های بررسی نباید جایگزین README یا سند رسمی شوند.
+
+### Layer Names
+
+نام لایه‌ها باید دقیقاً مطابق فهرست canonical در `01_System_Architecture.md` نوشته شود:
+
+- `Configuration`
+- `Documentation`
+- `Master Data Foundation`
+- `Business Domains`
+- `Database Foundation`
+- `App`
+- `Presentation`
+- `DG Modules`
+- `Infrastructure`
+- `API`
+- `Testing`
+- `Deployment`
+
+استفاده از `Domain` به‌جای `Business Domains` یا `Database` به‌جای `Database Foundation` در اشاره به نام رسمی لایه مجاز نیست.
+
+### Source Elements
+
+- نام کلاس‌ها باید با `PascalCase` نوشته شود.
+- نام ماژول‌ها و فایل‌های کدی باید با `snake_case` نوشته شود، مگر آنکه قرارداد لایه‌ای الگوی مشخص‌تری تعیین کرده باشد.
+- نام توابع و متغیرها باید با `snake_case` نوشته شود.
+- ثابت‌ها باید با `SCREAMING_SNAKE_CASE` نام‌گذاری شوند.
+- نام تست‌ها باید هدف رفتاری مورد بررسی را به‌صورت قابل‌فهم مشخص کند.
+- نام Entityها نباید نشان‌دهندهٔ مالکیت Registry، Seed یا منطق بیزینسی باشد.
+
+### Domain Group and DG Module Names
+
+- Domain Groupها باید با پیشوند `DG_` نام‌گذاری شوند.
+- نام پس از `DG_` باید توصیفی، یکتا و منطبق با مرز دامنهٔ مصوب باشد.
+- نام DG Module نباید مسئولیت چند دامنهٔ مستقل را بدون تأیید معماری ترکیب کند.
+- استفاده از نامی که با لایه‌های `Infrastructure`، `API` یا `Presentation` اشتباه شود مجاز نیست.
+
+---
+
+## Forbidden Scope
+
+- تعریف منطق یا کد اجرایی.
+- ارائهٔ مثال اجرایی یا snippet.
+- وابسته‌کردن قواعد نام‌گذاری به یک فریم‌ورک خاص.
+- استفاده از نام‌های مبهم، کوتاه‌شده یا مخفف‌های تأییدنشده.
+- استفادهٔ هم‌زمان از چند نام برای یک لایهٔ واحد.
+- استفاده از نام `Domain` به‌عنوان جایگزین رسمی `Business Domains`.
+- استفاده از `README.md` به‌عنوان جایگزین اسناد رسمی شماره‌گذاری‌شده.
+- تغییر نام اسناد رسمی بدون بررسی ارجاعات و تأیید Project Director.
+
+---
+
+## Dependencies
+
+- وابسته به: `00_Project_Charter.md`
+- هم‌راستا با: `01_System_Architecture.md`
+- هم‌راستا با: `04_Folder_Structure.md`
+- مرجع نام‌گذاری برای: `02_Coding_Standards.md`
+- مرجع نام‌گذاری برای: تمام Guidelineهای لایه‌ای و DG Modules
+
+---
+
+## Future Expansion Rules
+
+1. هر نام جدید باید با الگوی کلان پروژه و نام لایهٔ مالک سازگار باشد.
+2. ایجاد مخفف جدید فقط با تأیید Project Director مجاز است.
+3. هر تغییر در نام اسناد یا لایه‌ها باید تمام ارجاعات وابسته را بررسی کند.
+4. تغییر نام نباید مرز مسئولیت لایه‌ها را مخدوش کند.
+5. نام جدید نباید با نام موجود یا مفهوم معماری دیگری تداخل داشته باشد.
+6. هر الگوی جدید باید پیش از استفاده در `Naming Convention` ثبت و تأیید شود.
+
+
+# FILE: 04_Folder_Structure.md
+
+# 04 — Folder Structure (DDV ERP)
+
+> این سند ساختار پوشه‌ای پروژه و مسئولیت هر بخش را در سطح معماری تعریف می‌کند.
+
+---
+
+## Purpose
+
+تعیین محل صحیح هر لایه و جلوگیری از اختلاط مسئولیت‌ها از طریق ساختار فیزیکی پروژه. این سند مرجع دائمی برای تعیین محل جایگذاری هر عنصر جدید است.
+
+---
+
+## Responsibility
+
+- تعریف ساختار درختی لایه‌ها در سطح کلان.
+- تعریف مسئولیت هر پوشهٔ اصلی.
+- تعریف مرز فیزیکی بین لایه‌ها.
+- الزام وجود README داخلی در پوشه‌های اصلی (فقط مستندات معماری، بدون کد).
+- حفظ تفکیک `config/` به‌عنوان لایهٔ پیکربندی متمرکز.
+
+---
+
+## Allowed Scope
+
+- تعریف tree structure و مسئولیت پوشه‌ها.
+- تعریف مرز فیزیکی و boundary definition.
+- تعریف قواعد جایگذاری عناصر جدید.
+- تعریف قواعد README داخلی پوشه‌ها.
+
+---
+
+## Forbidden Scope
+
+- source code یا implementation detail.
+- runtime behavior.
+- منطق بیزینسی یا دامنه.
+- تنظیمات اجرایی فریم‌ورک.
+
+---
+
+## Dependencies
+
+- وابسته به: `00_Project_Charter.md`، `01_System_Architecture.md`
+- مرجع برای: `05_Dependency_Rules.md` و تمام Guidelineهای لایه‌ای.
+
+---
+
+## Future Expansion Rules
+
+1. هر پوشهٔ جدید باید پیش از ایجاد از نظر معماری و وابستگی‌ها تأیید شود.
+2. ساختار پوشه‌ای باید انعکاس مستقیم مرزهای لایه‌ای باشد.
+3. هیچ عنصر اجرایی نباید خارج از پوشهٔ لایهٔ مسئول خود قرار گیرد.
+4. هر پوشهٔ اصلی باید دارای README داخلی معماری باشد.
+5. تغییر در ساختار پوشه‌ایِ لایهٔ FROZEN تا بازنگری Release مجاز نیست.
+
+
+# FILE: 05_Dependency_Rules.md
+
+# 05 — Dependency Rules (DDV ERP)
+
+> این سند قوانین دائمی وابستگی بین لایه‌ها و ماژول‌های DDV ERP را تعریف می‌کند.
+
+---
+
+## Purpose
+
+جلوگیری از Circular Dependency، Coupling غیرمجاز، نشت مسئولیت و نقض ایزولاسیون لایه‌ها از طریق تعریف دقیق جهت وابستگی و مرزهای مجاز.
+
+---
+
+## Responsibility
+
+- تعریف جهت مجاز وابستگی بین لایه‌های canonical.
+- تعریف ممنوعیت وابستگی معکوس و Circular Dependency.
+- تعیین جایگاه Configuration به‌عنوان لایهٔ پایه.
+- حفظ استقلال Business Domains از جزئیات فنی.
+- تعیین مرز وابستگی Master Data و Database.
+- تعیین جایگاه App به‌عنوان orchestration layer.
+- تعیین وابستگی مجاز Presentation و API به قابلیت‌های بالاتر.
+- تعیین نقش Infrastructure به‌عنوان ارائه‌دهندهٔ خدمات فنی، بدون مالکیت منطق دامنه.
+- تعیین نقش Testing و Deployment به‌عنوان لایه‌های اعتبارسنجی و انتقال عملیاتی.
+
+---
+
+## Allowed Scope
+
+### General Direction
+
+- وابستگی باید از لایهٔ مصرف‌کننده به قرارداد یا قابلیت لایهٔ مالک انجام شود.
+- وابستگی از لایهٔ پایین‌تر به لایهٔ بالاتر مجاز نیست.
+- وابستگی مستقیم میان لایه‌هایی که مرز آن‌ها در Architecture یا Guideline مشخص نشده است مجاز نیست.
+- Circular Dependency در هر سطحی ممنوع است.
+- هیچ لایه‌ای نباید برای دسترسی به قابلیت لایهٔ دیگر، مرز معماری آن را دور بزند.
+
+### Layer Dependency Boundaries
+
+- **Configuration:** لایهٔ پایه است و به هیچ لایهٔ بالاتر وابسته نیست.
+- **Documentation:** مرجع توصیفی پروژه است و مالک وابستگی اجرایی runtime نیست.
+- **Master Data Foundation:** فقط به Configuration و قراردادهای مستندات پایه وابسته است؛ منطق بیزینسی، UI و persistence را مالک نمی‌شود.
+- **Business Domains:** می‌تواند از قراردادهای پایه و ساختارهای مرجع مصوب استفاده کند، اما به Database، Infrastructure، Presentation و API وابسته نمی‌شود.
+- **Database Foundation:** مسئول persistence است و نباید مالک منطق بیزینسی یا قوانین دامنه باشد.
+- **App:** برای orchestration به قراردادها و قابلیت‌های لایه‌های مجاز بالادست خود متکی است و نباید منطق دامنه را در خود جای دهد.
+- **Presentation:** فقط مصرف‌کنندهٔ App و قراردادهای ارائهٔ مصوب است و به Database یا Infrastructure به‌صورت مستقیم وابسته نمی‌شود.
+- **DG Modules:** در مرز Business Domains سازمان‌دهی می‌شوند و فقط به قراردادهای دامنه و لایه‌های مجاز پایین‌دستی وابسته می‌مانند.
+- **Infrastructure:** خدمات فنی را از طریق مرزهای تعریف‌شده ارائه می‌کند و نباید به Presentation یا API وابسته شود.
+- **API:** مرز ارتباطی خارجی است و فقط از قراردادها و قابلیت‌های مجاز App و Domain استفاده می‌کند؛ مالک منطق دامنه نیست.
+- **Testing:** می‌تواند لایه‌ها و قراردادهای مورد آزمون را مصرف کند، اما نباید به‌عنوان وابستگی اجرایی آن‌ها عمل کند.
+- **Deployment:** به خروجی‌ها و قراردادهای عملیاتی تأییدشده وابسته است و نباید منطق لایه‌های برنامه را مالک شود.
+
+### Isolation Rules
+
+- Business Domains نباید به ORM، Database، UI، API implementation یا Infrastructure implementation وابسته شود.
+- Master Data نباید شامل Registry، Seed Data، Trigger، Index، Constraint یا منطق بیزینسی باشد، مگر در Task صریح و مستقل.
+- Presentation نباید منطق بیزینسی یا persistence را اجرا کند.
+- API نباید منطق بیزینسی را از Domain به خود منتقل کند.
+- Database نباید محل اجرای قواعد دامنه یا بیزینس باشد.
+- Infrastructure نباید مرزهای Domain یا Presentation را نقض کند.
+- Testing نباید برای عبور از مرزهای معماری، وابستگی پنهان ایجاد کند.
+- Deployment نباید فایل‌های لایه‌های Freeze‌شده را بدون Release و تأیید رسمی تغییر دهد.
+
+---
+
+## Forbidden Scope
+
+- کد یا import example.
+- تعریف implementation tactic.
+- تعریف DI یا Container در سطح اجرا.
+- انتقال منطق بیزینسی بین لایه‌ها.
+- وابستگی معکوس یا Circular Dependency.
+- دسترسی مستقیم Presentation یا API به Database.
+- وابستگی مستقیم Business Domains به Infrastructure، Database، Presentation یا API.
+- قرار دادن Registry، Seed یا منطق بیزینسی در Master Data یا Entity.
+- استفاده از Testing یا Deployment برای دورزدن قواعد وابستگی.
+- تغییر ماتریس وابستگی بدون بازنگری هم‌زمان Architecture و Guidelineهای مرتبط.
+
+---
+
+## Dependencies
+
+- وابسته به: `01_System_Architecture.md`
+- وابسته به: `04_Folder_Structure.md`
+- مرجع برای: `06_MasterData_Guideline.md`
+- مرجع برای: `07_Database_Guideline.md`
+- مرجع برای: `08_Domain_Guideline.md`
+- مرجع برای: `09_Presentation_Guideline.md`
+- مرجع برای: App، DG Modules، Infrastructure، API، Testing و Deployment
+
+---
+
+## Future Expansion Rules
+
+1. هر وابستگی جدید باید پیش از فعال‌سازی از نظر جهت، مالکیت و ایزولاسیون اعتبارسنجی شود.
+2. ایجاد وابستگی معکوس یا Circular Dependency به‌صورت دائم ممنوع است.
+3. هر ماژول جدید باید پیش از فعال‌سازی با Architecture و Folder Structure تطبیق داده شود.
+4. Configuration همواره لایهٔ پایه باقی می‌ماند و به لایه‌های بالاتر وابسته نمی‌شود.
+5. هر تغییر در این سند نیازمند بازنگری هم‌زمان Architecture و تمام Guidelineهای لایه‌ای مرتبط است.
+6. لایه‌های FROZEN فقط از طریق بازنگری رسمی و Release تأییدشده قابل تغییر هستند.
+7. هر Dependency جدید باید مالک، مصرف‌کننده، جهت وابستگی و اثر آن بر استقلال لایه‌ها را مشخص کند.
+
+
+# FILE: 06_MasterData_Guideline.md
+
+# 06 — MasterData Guideline (DDV ERP)
+
+> این سند مرز معماری لایه Master Data Foundation را به‌عنوان ساختار داده‌های مرجع و پایه در پروژه DDV ERP تعریف می‌کند.
+
+---
+
+## Purpose
+
+هدف این سند، تعریف دقیق جایگاه Master Data Foundation در معماری پروژه و جلوگیری از ورود مسئولیت‌های غیرمجاز به این لایه است.
+
+در پروژه DDV ERP، Master Data Foundation فقط مسئول تعریف ساختار داده‌های مرجع، پایه و مشترک سیستم است. این لایه محل نگهداری اطلاعات بنیادی‌ای است که توسط لایه‌های مجاز دیگر مصرف می‌شوند، اما خود این لایه مالک منطق بیزینسی، رفتار دامنه، orchestration، persistence logic، UI behavior یا API contract نیست.
+
+این سند به‌صورت مستقیم از نشت منطق بیزینسی به Entityهای پایه، آلودگی مدل‌های مرجع به داده‌های Seed، وابستگی نامعتبر به لایه‌های پایین‌دستی یا بالادستی، و نقض اصل تفکیک مسئولیت جلوگیری می‌کند.
+
+---
+
+## Responsibility
+
+لایه Master Data Foundation فقط مسئول موارد زیر است:
+
+- تعریف ساختار داده‌های مرجع و پایه سیستم.
+- تعریف Entityهای پایه صرفاً در حد ساختار داده‌ای.
+- تعریف فیلدها، نوع داده‌ها و معنای هر فیلد در سطح معماری.
+- تعریف قراردادهای ساختاری برای داده‌های مرجع قابل مصرف در لایه‌های مجاز.
+- تثبیت مرز بین داده مرجع و منطق بیزینسی.
+- پشتیبانی از توسعه تدریجی و کنترل‌شده داده‌های پایه بدون شکستن معماری.
+- جداسازی کامل Validation از Entityها و قرار دادن آن در مرزهای مجاز مستقل.
+- جلوگیری از ورود Registry، Seed Data، رفتار اجرایی و تصمیم‌گیری بیزینسی به لایه Master Data.
+- فراهم‌کردن مبنای استاندارد برای توسعه آتی لایه‌های Domain، Database و App که به داده مرجع نیاز دارند.
+
+---
+
+## Allowed Scope
+
+موارد زیر در Master Data Foundation مجاز هستند:
+
+### 1. Structural Entity Definition
+- تعریف Entityها فقط به‌عنوان ساختار داده‌ای.
+- تعریف فیلدها و نوع داده‌های مربوط به داده‌های مرجع.
+- تعریف نام مفهومی و معنای فیلدها در سطح مدل.
+- تعریف ساختارهای پایه‌ای که برای فهم داده مرجع لازم هستند.
+
+### 2. Reference Data Modeling
+- تعریف مدل‌های مرجع پایدار و عمومی سیستم.
+- تعریف ساختار داده‌هایی که چند بخش پروژه ممکن است به آن‌ها وابسته باشند.
+- تعریف موجودیت‌هایی که نقش مرجع اطلاعاتی دارند، نه رفتار بیزینسی.
+
+### 3. Documentation-Level Constraints
+- مستندسازی هدف هر Entity و مرز استفاده از آن.
+- تعریف محدودیت‌های معماری مرتبط با لایه Master Data.
+- تعریف اینکه هر ساختار صرفاً برای نگهداری داده مرجع استفاده می‌شود.
+
+### 4. External Validation Boundary
+- استفاده از مرز مستقل برای Validation.
+- قرار دادن Validationها در پوشه یا ماژول مجاز مستقل مانند `validators/`.
+- تعریف Validationهای پایه‌ای در لایه مناسب، بدون انتقال آن‌ها به داخل Entity.
+
+### 5. Controlled Structural Evolution
+- افزودن فیلدهای جدید با حفظ سازگاری معماری.
+- توسعه ساختار مدل‌ها در صورتی که مرز Reference Data حفظ شود.
+- آماده‌سازی ساختار برای مصرف توسط لایه‌های مجاز آینده، بدون ورود به جزئیات اجرایی.
+
+---
+
+## Forbidden Scope
+
+موارد زیر در Master Data Foundation صراحتاً ممنوع هستند:
+
+### 1. Business Logic
+- هرگونه منطق بیزینسی.
+- هرگونه تصمیم‌گیری دامنه‌ای.
+- هرگونه محاسبه وابسته به سناریوهای واقعی کسب‌وکار.
+- هرگونه شرط‌گذاری رفتاری که ماهیت دامنه‌ای داشته باشد.
+
+### 2. Domain Behavior
+- تعریف متدهای رفتاری در Entityهای Master Data.
+- تعریف invariant اجرایی دامنه.
+- تعریف Rule Engine یا Policy Behavior.
+- قرار دادن رفتار در مدل‌های مرجع.
+
+### 3. Persistence Logic
+- Query Logic
+- Repository Logic
+- Session Logic
+- ORM Behavior Configuration در سطح اجرایی
+- هرگونه تعامل مستقیم با Database Layer
+- تعریف migration
+- تعریف mapping اجرایی وابسته به persistence
+
+### 4. Database Structure Ownership
+- تعریف Tableهای اجرایی
+- تعریف Index
+- تعریف Constraint
+- تعریف Trigger
+- تعریف Stored Procedure
+- تعریف Sequence
+- تعریف Partition Strategy
+
+### 5. Seed / Registry / Static Runtime Ownership
+- Seed Data
+- Hardcoded Seed
+- Registry
+- Runtime Lookup Population
+- Initialization Behavior
+- Bootstrapping Logic
+
+### 6. Presentation / API Scope
+- تعریف UI Label
+- تعریف Screen Behavior
+- تعریف Form Logic
+- تعریف Widget Binding
+- تعریف API Schema اجرایی
+- تعریف Request/Response behavior
+- Serialization strategy اجرایی
+
+### 7. App / Orchestration Scope
+- Workflow
+- Use Case Flow
+- Service Coordination
+- Transaction Boundary
+- Application-level orchestration
+
+### 8. Validation Inside Entity
+- قراردادن Validation در داخل Entity
+- قراردادن شرط‌های کنترلی در setterها
+- قراردادن sanitization رفتاری در مدل
+- قراردادن guard logic در ساختار Master Data
+
+### 9. Disallowed Implementation Style
+- استفاده از `dataclass`
+- استفاده از ساختاری که Entity را از حالت معماری استاندارد پروژه خارج کند
+- طراحی مدل به شکلی که منطق دامنه یا persistence را به داخل آن نشت دهد
+
+---
+
+## Dependencies
+
+این سند از اسناد زیر تبعیت می‌کند و باید با آن‌ها هم‌راستا باقی بماند:
+
+- `00_Project_Charter.md`
+- `01_System_Architecture.md`
+- `02_Coding_Standards.md`
+- `05_Dependency_Rules.md`
+
+این سند بر توسعه و تفسیر معماری اسناد و لایه‌های زیر اثر مستقیم دارد:
+
+- `07_Database_Guideline.md`
+- `08_Domain_Guideline.md`
+- `10_Project_Roadmap.md`
+
+Master Data Foundation فقط در مرزهای مجاز می‌تواند توسط لایه‌های بالاتر و وابسته مصرف شود و حق نقض Dependency Rules را ندارد.
+
+---
+
+## Future Expansion Rules
+
+هر توسعه آتی در Master Data Foundation باید از قواعد زیر پیروی کند:
+
+1. هر Entity جدید فقط باید ساختار داده‌ای داشته باشد و فاقد رفتار بیزینسی باشد.
+2. هر فیلد جدید باید از نظر اثر بر مصرف‌کنندگان فعلی و سازگاری کلی معماری بررسی شود.
+3. هیچ توسعه‌ای نباید این لایه را به محل Registry، Seed یا Business Logic تبدیل کند.
+4. Validationها باید خارج از Entity و در مرز مستقل باقی بمانند.
+5. هر توسعه جدید باید با `01_System_Architecture.md` و `05_Dependency_Rules.md` سازگار باشد.
+6. افزودن اجزایی که به Database، API، Presentation یا App تعلق دارند در این لایه ممنوع است.
+7. اگر توسعه پیشنهادی مرز بین Reference Data و Domain Behavior را مبهم کند، وضعیت باید `ARCHITECT REVIEW REQUIRED` اعلام شود.
+8. هر تغییر ساختاری باید قابلیت نگهداری بلندمدت، خوانایی و انطباق با اصل Zero Simplification Policy را حفظ کند.
+9. Entityهای Master Data نباید به محل تجمیع قراردادهای بین‌لایه‌ای نامرتبط تبدیل شوند.
+10. تا پیش از Freeze رسمی این لایه در Roadmap، هر توسعه باید فقط در محدوده Task فعال و تأییدشده انجام شود.
+
+
+# FILE: 07_Database_Guideline.md
+
+# 07 — Database Guideline (DDV ERP)
+
+> این سند مرزهای معماری پایگاه داده و قواعد تعامل لایه‌ها با آن را تعریف می‌کند.
+
+---
+
+## Purpose
+
+تعیین نقش پایگاه داده در معماری به‌عنوان لایهٔ پایدارِ persistence، و حفظ جداسازی آن از دامنه و قواعد بیزینسی.
+
+---
+
+## Responsibility
+
+- تعریف مرز پایگاه داده به‌عنوان لایهٔ زیرساختی پایدار.
+- تعریف قواعد persistence در سطح معماری.
+- تعیین ممنوعیت قرارگیری منطق بیزینسی یا Registry درون Entityها.
+- تعیین ممنوعیت Dataclass برای Entity و الزام مدل‌سازی صریح.
+- تعریف قواعد Migration و Schema Governance در سطح مرز.
+
+---
+
+## Allowed Scope
+
+- تعریف مرز پایگاه داده و persistence principles.
+- تعریف schema governance در سطح معماری.
+- تعریف قواعد ایزولاسیون ORM از دامنه.
+- تعریف قواعد Migration و نسخه‌گذاری schema.
+
+---
+
+## Forbidden Scope
+
+- مثال SQL.
+- جزئیات migration در سطح اجرا.
+- پیاده‌سازی ORM یا تعریف مدل.
+- query logic یا business rule در لایهٔ دیتابیس.
+
+---
+
+## Dependencies
+
+- وابسته به: `01_System_Architecture.md`، `05_Dependency_Rules.md`، `02_Coding_Standards.md`
+
+---
+
+## Future Expansion Rules
+
+1. هر تغییر دیتابیس باید با معماری کل سیستم و لایه‌های مصرف‌کننده تطبیق داشته باشد.
+2. منطق بیزینسی هرگز نباید به لایهٔ دیتابیس نشت کند.
+3. Entity نباید حاوی Registry یا منطق بیزینسی باشد.
+4. هر schema جدید باید پیش از پیاده‌سازی از نظر معماری تأیید شود.
+5. Migrationها باید قابل بازگشت (reversible) و قابل اعتبارسنجی باشند.
+
+
+
+
+# FILE: 08_Domain_Guideline.md
+
+# 08 — Domain Guideline (DDV ERP)
+
+> این سند قواعد معماری لایهٔ Domain و استقلال آن را تعریف می‌کند.
+
+---
+
+## Purpose
+
+حفظ Purity دامنه و جلوگیری از ورود وابستگی‌های نامعتبر (زیرساخت، پایگاه داده، Presentation) به لایهٔ دامنه.
+
+---
+
+## Responsibility
+
+- تعریف مرز دامنه و مسئولیت آن.
+- تعریف Invariantها در سطح معماری (نه اجرا).
+- حفظ استقلال دامنه از زیرساخت و Presentation.
+- تعریف قواعد Entity، Value Object و Aggregate در سطح مرز.
+- تعریف قواعد تست‌پذیری دامنه بدون وابستگی به زیرساخت.
+
+---
+
+## Allowed Scope
+
+- تعریف مرز دامنه و مسئولیت.
+- تعریف Invariant در سطح معماری.
+- تعریف قواعد isolation و purity.
+- تعریف قواعد تعامل دامنه با لایه‌های مجاور (فقط از طریق مرز تعریف‌شده).
+
+---
+
+## Forbidden Scope
+
+- جزئیات persistence.
+- جزئیات UI.
+- جزئیات infrastructure.
+- کد implementation.
+- منطق اجرایی یا query.
+
+---
+
+## Dependencies
+
+- وابسته به: `01_System_Architecture.md`، `05_Dependency_Rules.md`، `02_Coding_Standards.md`
+
+---
+
+## Future Expansion Rules
+
+1. هر دامنهٔ جدید باید مستقل، قابل تست و هم‌راستا با قراردادهای معماری باشد.
+2. دامنه نباید به ORM، پایگاه داده یا Presentation وابسته شود.
+3. افزودن Aggregate یا Entity جدید نیازمند تأیید معماری است.
+4. هر Invariant باید قابل اعتبارسنجی در زمان Review باشد.
+5. دامنه نباید حاوی Registry یا Seed Data باشد.
+
+
+# FILE: 09_Presentation_Guideline.md
+
+# 09 — Presentation Guideline (DDV ERP)
+
+> این سند مرزهای لایهٔ Presentation و مسئولیت آن را تعریف می‌کند.
+
+---
+
+## Purpose
+
+تعیین نحوهٔ ارائهٔ اطلاعات به کاربر بدون ورود به منطق بیزینسی، و حفظ Presentation به‌عنوان لایه‌ای صرفاً مصرف‌کننده.
+
+---
+
+## Responsibility
+
+- تعریف مرز UI و مسئولیت Presentation.
+- تعریف اصول interaction در سطح معماری.
+- جلوگیری از نشت منطق بیزینسی به لایهٔ Presentation.
+- تعریف قواعد جداسازی State و View در سطح مرز.
+- تعریف قواعد دسترسی Presentation به لایه‌های مجاز.
+
+---
+
+## Allowed Scope
+
+- تعریف مرز UI و presentation responsibility.
+- تعریف interaction principles.
+- تعریف قواعد جداسازی نمایش از منطق.
+- تعریف قواعد وابستگی مجاز Presentation به لایه‌های بالاتر.
+
+---
+
+## Forbidden Scope
+
+- منطق بیزینسی.
+- منطق پایگاه داده.
+- منطق دامنه.
+- کد implementation یا widget detail.
+
+---
+
+## Dependencies
+
+- وابسته به: `01_System_Architecture.md`، `05_Dependency_Rules.md`، `02_Coding_Standards.md`
+
+---
+
+## Future Expansion Rules
+
+1. هر قابلیت presentation باید مصرف‌کنندهٔ لایه‌های بالاتر باشد، نه تولیدکنندهٔ منطق دامنه.
+2. Presentation نباید مستقیماً به پایگاه داده یا زیرساخت وابسته شود.
+3. افزودن View یا Screen جدید نیازمند تطبیق با این سند است.
+4. هرگز منطق بیزینسی نباید در لایهٔ Presentation تعبیه شود.
+5. تغییر در معماری Presentation نیازمند بازنگری هم‌زمان Dependency Rules است.
+
+
+# FILE: 10_Project_Roadmap.md
+
+# 10 — Project Roadmap (DDV ERP)
+
+> این سند نقشه راه رسمی پروژه DDV ERP را بر اساس ترتیب اجرای معماری، وضعیت لایه‌ها و قواعد عبور بین Taskها تعریف می‌کند.
+
+---
+
+## Purpose
+
+هدف این سند، تثبیت ترتیب رسمی اجرای پروژه و جلوگیری از شروع، توسعه یا بازبینی لایه‌ها خارج از زنجیره مصوب معماری است.
+
+در پروژه DDV ERP، Roadmap به‌معنای زمان‌بندی تقویمی یا برنامه‌ریزی منابع نیست. این سند صرفاً مرجع معماری و اجرایی برای تعیین تقدم لایه‌ها، وضعیت هر لایه و شروط عبور از یک مرحله به مرحله بعد است.
+
+این Roadmap تضمین می‌کند که توسعه پروژه از زیرساخت مفهومی و پیکربندی آغاز شود، سپس مستندسازی Freeze گردد، بعد لایه‌های داده‌ای و دامنه‌ای فعال شوند و در نهایت زیرساخت، API، Testing و Deployment وارد فاز اجرا شوند.
+
+---
+
+## Responsibility
+
+این سند مسئول تعریف و تثبیت موارد زیر است:
+
+- ترتیب رسمی اجرای لایه‌های پروژه.
+- رابطه Taskها با لایه‌های معماری.
+- وضعیت جاری هر Task یا لایه.
+- چرخه مجاز تغییر وضعیت هر Task.
+- شروط لازم برای عبور از یک لایه به لایه بعد.
+- جلوگیری از شروع زودهنگام Taskهای وابسته.
+- ثبت وضعیت `LOCKED`, `ACTIVE`, `UNDER REVIEW`, `FROZEN` برای هر لایه یا Task.
+- هماهنگی وضعیت Roadmap با اسناد معماری و Dependency.
+- محافظت از زنجیره اجرای پروژه در برابر پرش، دورزدن یا شروع غیرمجاز.
+
+---
+
+## Allowed Scope
+
+موارد زیر در این سند مجاز و الزامی هستند:
+
+### 1. Canonical Execution Order
+
+ترتیب رسمی اجرای لایه‌ها و Taskهای کلان پروژه به‌صورت زیر است:
+
+1. **Configuration**
+2. **Documentation**
+3. **Master Data Foundation**
+4. **Business Domains**
+5. **Database Foundation**
+6. **App**
+7. **Presentation**
+8. **DG Modules**
+9. **Infrastructure**
+10. **API**
+11. **Testing**
+12. **Deployment**
+
+این ترتیب canonical است و باید در تمام اسناد مرتبط با Roadmap، Architecture و Dependency بدون تغییر تکرار شود.
+
+---
+
+### 2. Task-Level Execution Mapping
+
+نگاشت فعلی Taskهای شناخته‌شده به Roadmap:
+
+- **TASK-001 — Configuration Foundation**
+- **TASK-002 — Documentation Foundation**
+- **TASK-003 — Master Data Foundation**
+
+Taskهای بعدی هنوز در سطح جزئیات شماره‌گذاری عملیاتی در این سند تعریف نشده‌اند، اما باید در همان ترتیب canonical معماری فعال شوند.
+
+---
+
+### 3. Current Official Status
+
+در وضعیت فعلی پروژه، وضعیت رسمی لایه‌ها و Taskهای شناخته‌شده به شرح زیر است:
+
+- **TASK-001 — Configuration Foundation:** `FROZEN`
+- **TASK-002 — Documentation Foundation:** `UNDER REVIEW`
+- **TASK-003 — Master Data Foundation:** `LOCKED`
+
+وضعیت لایه‌های بعدی تا زمان فعال‌سازی رسمی:
+
+- **Business Domains:** `LOCKED`
+- **Database Foundation:** `LOCKED`
+- **App:** `LOCKED`
+- **Presentation:** `LOCKED`
+- **DG Modules:** `LOCKED`
+- **Infrastructure:** `LOCKED`
+- **API:** `LOCKED`
+- **Testing:** `LOCKED`
+- **Deployment:** `LOCKED`
+
+---
+
+### 4. Lifecycle Rule
+
+هر Task یا لایه باید فقط از چرخه رسمی زیر عبور کند:
+
+`ACTIVE → UNDER REVIEW → FROZEN`
+
+معنای وضعیت‌ها:
+
+- **LOCKED**: هنوز مجاز به شروع نیست.
+- **ACTIVE**: Task به‌صورت رسمی برای اجرا باز شده است.
+- **UNDER REVIEW**: خروجی Task تحویل شده و در حال بررسی قراردادی/معماری است.
+- **FROZEN**: Task تأیید نهایی شده و خروجی آن تا بازبینی رسمی قفل است.
+
+قواعد چرخه وضعیت:
+
+- هیچ Taskی نباید مستقیماً از `LOCKED` به `UNDER REVIEW` منتقل شود.
+- هیچ Taskی نباید مستقیماً از `ACTIVE` به `FROZEN` منتقل شود.
+- هیچ Taskی بدون تحویل کامل خروجی‌ها نباید وارد `UNDER REVIEW` شود.
+- هیچ لایه‌ای بدون تأیید رسمی نباید از `UNDER REVIEW` به `FROZEN` منتقل شود.
+
+---
+
+### 5. Gate Rules for Advancement
+
+شروع Task بعدی فقط زمانی مجاز است که تمام شروط زیر برقرار باشند:
+
+1. Task جاری به‌طور کامل تحویل شده باشد.
+2. همه فایل‌های مورد انتظار Task جاری موجود باشند.
+3. خروجی‌ها با اسناد معماری و Dependency سازگار باشند.
+4. Verification نهایی Task جاری نتیجه مثبت داشته باشد.
+5. وضعیت Task جاری رسماً `FROZEN` شده باشد.
+6. Task بعدی در Roadmap از حالت `LOCKED` خارج شده باشد.
+7. Project Director اجازه عبور به مرحله بعد را صادر کرده باشد.
+
+---
+
+### 6. Review Integrity Rules
+
+- Review هر Task باید در محدوده همان Task انجام شود.
+- هیچ لایه‌ای نباید پیش از تثبیت پیش‌نیازهای خود وارد فاز تولید شود.
+- اگر در Review، ناسازگاری بین اسناد پایه کشف شود، Freeze مجاز نیست.
+- اگر فایل‌های اجباری Task ناقص یا مفقود باشند، Verification نامعتبر است.
+- اگر تغییری اثر مستقیم بر Architecture یا Dependency داشته باشد، Freeze تا زمان انطباق کامل متوقف می‌شود.
+
+---
+
+## Forbidden Scope
+
+موارد زیر در این سند ممنوع هستند:
+
+- تعیین تاریخ‌های تحویل تقویمی
+- برنامه‌ریزی اسپرینت
+- تخصیص نیروی انسانی
+- تخمین نفر-ساعت یا زمان اجرا
+- تعریف Business Logic
+- تعریف جزئیات کدنویسی
+- تعریف SQL، Schema یا Migration
+- تعریف API endpoint
+- تعریف رفتار UI
+- فعال‌سازی Task خارج از ترتیب canonical
+- عبور از Task جاری بدون Freeze رسمی
+- تغییر وضعیت Task بدون گزارش معتبر Review
+- تغییر Execution Order بدون Architecture Review
+- شروع `TASK-003` قبل از Freeze رسمی `TASK-002`
+
+---
+
+## Dependencies
+
+این سند باید با اسناد زیر منطبق باقی بماند:
+
+- `00_Project_Charter.md`
+- `01_System_Architecture.md`
+- `04_Folder_Structure.md`
+- `05_Dependency_Rules.md`
+
+این سند مبنای کنترلی برای فعال‌سازی یا قفل‌بودن اسناد و لایه‌های زیر است:
+
+- `06_MasterData_Guideline.md`
+- `07_Database_Guideline.md`
+- `08_Domain_Guideline.md`
+- `09_Presentation_Guideline.md`
+
+اگر Roadmap با Architecture یا Dependency Rules در تناقض قرار گیرد، آن تناقض باید قبل از هر Freeze برطرف شود.
+
+---
+
+## Future Expansion Rules
+
+1. هر Task جدید باید پیش از ثبت، جایگاه دقیق خود را در Execution Order مشخص کند.
+2. هر لایه جدید باید پیش از فعال‌سازی دارای وضعیت اولیه `LOCKED` باشد.
+3. تغییر در ترتیب canonical فقط با Architecture Review و تأیید Project Director مجاز است.
+4. هر تغییر وضعیت باید قابل ردیابی، مستند و مبتنی بر خروجی واقعی باشد.
+5. هیچ Taskی نباید صرفاً بر اساس فرض یا پیش‌بینی به وضعیت بالاتر منتقل شود.
+6. اگر یک Task وابسته هنوز Freeze نشده باشد، Task بعدی باید `LOCKED` باقی بماند.
+7. هر توسعه جدید باید از تقدم Configuration و Documentation بر سایر لایه‌ها تبعیت کند.
+8. اگر در آینده Taskهای جزئی‌تر برای Domain، Database، App، Infrastructure یا API تعریف شوند، همه آن‌ها باید همچنان از همین زنجیره اصلی تبعیت کنند.
+9. Roadmap نباید به سندی برای مدیریت محصول یا زمان‌بندی اجرایی تبدیل شود؛ کارکرد آن صرفاً معماری و کنترلی است.
+10. اگر هر تغییری باعث ابهام در مرز لایه‌ها یا تقدم اجرای آن‌ها شود، وضعیت باید `ARCHITECT REVIEW REQUIRED` اعلام گردد.
+

@@ -1,0 +1,22 @@
+﻿=== 1. STATUS OF EXPECTED FILES ===
+src/presentation/main_window.py -> Exists: True
+src/presentation/components/sidebar.py -> Exists: False
+src/presentation/views/quick_dashboard_view.py -> Exists: True
+src/modules/dg02_customer_management/presentation/views/dg02_dashboard_view.py -> Exists: True
+src/modules/dg02_crm_forms.py -> Exists: False
+src/domains/crm/customer/service.py -> Exists: True
+src/domains/crm/customer/models.py -> Exists: True
+src/domains/crm/customer/repository.py -> Exists: False
+src/infrastructure/database/lifecycle.py -> Exists: True
+
+=== 2. SEARCH FOR QuickDashboardView & SIDEBAR CLASSES ===
+D:\DDV_ERP\src\modules\dg02_customer_management\presentation\views\dg02_dashboard_view.py:143: class DG02CustomerManagementView(BaseDashboardView):
+D:\DDV_ERP\src\presentation\main_window.py:176: class SidebarItemWidget(QFrame):
+D:\DDV_ERP\src\presentation\views\quick_dashboard_view.py:93: class QuickDashboardView(QWidget):
+
+=== 3. SEARCH FOR STYLES AND SIDEBAR FILES ===
+D:\DDV_ERP\src\presentation\styles\theme.py
+D:\DDV_ERP\src\presentation\styles\themes.py
+D:\DDV_ERP\src\presentation\styles\__pycache__\theme.cpython-312.pyc
+D:\DDV_ERP\src\presentation\views\quick_dashboard_view.py
+D:\DDV_ERP\src\presentation\views\__pycache__\quick_dashboard_view.cpython-312.pyc

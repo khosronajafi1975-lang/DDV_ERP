@@ -1,3 +1,5 @@
+from __future__ import annotations
+import uuid
 """Canonical CRM ORM models.
 
 This module is the **single** ORM definition of the CRM aggregate in the
@@ -9,7 +11,6 @@ Every persisted value space is imported from :mod:`src.core.enums`, so the
 PostgreSQL ``ENUM`` types emitted by Alembic always match the ORM.
 """
 
-from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -37,6 +38,7 @@ from src.core.enums import (
     OpportunityStage,
 )
 from src.infrastructure.database.base import AuditMixin, Base
+from src.infrastructure.database.base import GUID, UUIDv7
 
 
 class Customer(Base, AuditMixin):
@@ -45,7 +47,8 @@ class Customer(Base, AuditMixin):
     __tablename__ = "crm_customers"
     __table_args__ = (Index("ix_crm_customers_search", "customer_code", "name", "national_id"),)
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=UUIDv7.generate)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     customer_code: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -109,9 +112,10 @@ class CustomerContact(Base, AuditMixin):
 
     __tablename__ = "crm_customer_contacts"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    customer_id: Mapped[int] = mapped_column(
-        ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=UUIDv7.generate)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
     )
     name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -129,9 +133,10 @@ class CustomerInteraction(Base, AuditMixin):
 
     __tablename__ = "crm_interactions"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    customer_id: Mapped[int] = mapped_column(
-        ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=UUIDv7.generate)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
     )
 
     interaction_type: Mapped[InteractionType] = mapped_column(
@@ -154,9 +159,10 @@ class SalesOpportunity(Base, AuditMixin):
 
     __tablename__ = "crm_opportunities"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    customer_id: Mapped[int] = mapped_column(
-        ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=UUIDv7.generate)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
     )
 
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -178,9 +184,10 @@ class CustomerContract(Base, AuditMixin):
 
     __tablename__ = "crm_contracts"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    customer_id: Mapped[int] = mapped_column(
-        ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=UUIDv7.generate)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
     )
 
     contract_number: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)

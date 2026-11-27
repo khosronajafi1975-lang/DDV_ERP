@@ -1,0 +1,273 @@
+============================================================
+D:\DDV_ERP\src\modules\dg02_customer_management
+
+FILE src\modules\dg02_customer_management\presentation\views\dg02_dashboard_view.py
+IMPORTS
+15:from __future__ import annotations
+17:import logging
+18:from typing import Optional, Any
+20:from PySide6.QtCore import Qt, Signal
+21:from PySide6.QtWidgets import (
+32:from src.core.contracts.dashboard_metrics import DashboardSnapshot
+33:from src.presentation.dashboard_base import BaseDashboardView
+34:from src.presentation.styles.theme import theme
+35:from src.presentation.widgets import SectionCard
+HITS 27
+9:* همهٔ رنگ‌ها از توکن‌های طراحی :mod:`src.presentation.styles.theme` می‌آیند
+34:from src.presentation.styles.theme import theme
+91:    label.setStyleSheet(f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;")
+100:    label.setStyleSheet(
+101:        f"background-color: {theme.palette.sky_50};"
+102:        f"border: 1px solid {theme.palette.sky_100};"
+103:        f"border-radius: {theme.radius.lg}px;"
+104:        f"font-size: {theme.typography.headline}px;"
+111:    palette = theme.palette
+114:        f"background-color: {palette.surface};"
+115:        f"color: {palette.text_primary};"
+116:        f"border: 1px solid {palette.border};"
+117:        f"border-radius: {theme.radius.md}px;"
+118:        f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+119:        f"font-size: {theme.typography.body}px;"
+122:        f"border-color: {palette.sky_500};"
+123:        f"color: {palette.sky_700};"
+160:        self._dashboard_layout.setSpacing(theme.spacing.md)
+165:        self._metrics_layout.setSpacing(theme.spacing.sm)
+187:        header_row.setSpacing(theme.spacing.md)
+199:        btn_manage_customers.setStyleSheet(_button_style())
+205:        refresh_button.setStyleSheet(_button_style())
+215:        grid.setSpacing(theme.spacing.md)
+234:        layout.setSpacing(theme.spacing.sm)
+238:        nav_bar.setContentsMargins(theme.spacing.xs, theme.spacing.xs, theme.spacing.xs, theme.spacing.xs)
+240:        btn_back.setStyleSheet(_button_style())
+256:            empty_msg.setStyleSheet(f"color: {theme.palette.text_secondary}; padding: 20px;")
+============================================================
+D:\DDV_ERP\src\modules\dg02_crm
+============================================================
+D:\DDV_ERP\src\modules\dg05_cargo_goods
+
+FILE src\modules\dg05_cargo_goods\presentation\views\dg05_dashboard_view.py
+IMPORTS
+13:from __future__ import annotations
+15:import logging
+17:from PySide6.QtCore import Qt
+18:from PySide6.QtWidgets import (
+28:from src.core.contracts.dashboard_metrics import DashboardSnapshot
+29:from src.presentation.dashboard_base import BaseDashboardView
+30:from src.presentation.styles.theme import theme
+31:from src.presentation.widgets import SectionCard
+HITS 22
+7:* رنگ‌ها از :mod:`src.presentation.styles.theme` خوانده می‌شوند (R7)،
+30:from src.presentation.styles.theme import theme
+74:    label.setStyleSheet(
+75:        f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;"
+85:    label.setStyleSheet(
+86:        f"background-color: {theme.palette.sky_50};"
+87:        f"border: 1px solid {theme.palette.sky_100};"
+88:        f"border-radius: {theme.radius.lg}px;"
+89:        f"font-size: {theme.typography.headline}px;"
+96:    palette = theme.palette
+99:        f"background-color: {palette.surface};"
+100:        f"color: {palette.text_primary};"
+101:        f"border: 1px solid {palette.border};"
+102:        f"border-radius: {theme.radius.md}px;"
+103:        f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+104:        f"font-size: {theme.typography.body}px;"
+107:        f"border-color: {palette.sky_500};"
+108:        f"color: {palette.sky_700};"
+126:        self._metrics_layout.setSpacing(theme.spacing.sm)
+136:        header_row.setSpacing(theme.spacing.md)
+146:        refresh_button.setStyleSheet(_button_style())
+156:        grid.setSpacing(theme.spacing.md)
+
+FILE src\modules\dg05_cargo_goods\presentation\views\goods_management_view.py
+IMPORTS
+6:from PySide6.QtCore import Qt, Signal
+7:from PySide6.QtWidgets import (
+14:from src.presentation.styles.theme import resolve_ui_font, theme
+HITS 10
+14:from src.presentation.styles.theme import resolve_ui_font, theme
+19:    p = theme.palette
+20:    s = theme.spacing
+21:    r = theme.radius
+22:    typo = theme.typography
+23:    family = resolve_ui_font(typo.body_large).family()
+101:        self.setStyleSheet(build_form_style())
+107:        s = theme.spacing
+259:        self.setStyleSheet(build_form_style())
+264:        s = theme.spacing
+============================================================
+D:\DDV_ERP\src\modules\dg06_fleet_management
+
+FILE src\modules\dg06_fleet_management\presentation\views\dg06_dashboard_view.py
+IMPORTS
+2:from __future__ import annotations
+4:import logging
+5:from typing import Optional
+7:from PySide6.QtCore import Qt
+8:from PySide6.QtWidgets import (
+19:from src.core.contracts.dashboard_metrics import DashboardSnapshot
+20:from src.presentation.dashboard_base import BaseDashboardView
+21:from src.presentation.styles.theme import theme
+22:from src.presentation.widgets import SectionCard
+23:from src.modules.dg06_fleet_management.presentation.views.fleet_management_view import FleetManagementView
+HITS 16
+21:from src.presentation.styles.theme import theme
+76:        self._metrics_layout.setSpacing(theme.spacing.sm)
+85:        header_row.setContentsMargins(0, 0, 0, theme.spacing.md)
+90:        badge.setStyleSheet(
+91:            f"font-size: 24px; background-color: {theme.palette.sky_50}; "
+92:            f"border: 1px solid {theme.palette.sky_100}; "
+93:            f"border-radius: {theme.radius.lg}px;"
+106:        btn_refresh.setStyleSheet(
+107:            f"QPushButton {{ background-color: {theme.palette.sky_600}; color: white; "
+108:            f"border-radius: {theme.radius.md}px; padding: 8px 16px; font-weight: bold; }}"
+109:            f"QPushButton:hover {{ background-color: {theme.palette.sky_700}; }}"
+117:        title_kpi.setStyleSheet(f"font-size: {theme.typography.headline}px; font-weight: bold;")
+122:        line.setStyleSheet(f"color: {theme.palette.border}; margin-bottom: {theme.spacing.md}px;")
+126:        title_subs.setStyleSheet(f"font-size: {theme.typography.title}px; font-weight: bold; margin-top: {theme.spacing.lg}px;")
+130:        grid.setSpacing(theme.spacing.lg)
+160:            layout.setContentsMargins(theme.spacing.md, theme.spacing.md, theme.spacing.md, theme.spacing.md)
+
+FILE src\modules\dg06_fleet_management\presentation\views\fleet_management_view.py
+IMPORTS
+1:from __future__ import annotations
+3:from typing import Optional
+4:from PySide6.QtCore import Qt
+5:from PySide6.QtWidgets import (
+23:from src.core.identifiers import GUID
+24:from src.modules.dg06_fleet_management.models import FleetVehicleModel
+25:from src.modules.dg06_fleet_management.viewmodel import FleetViewModel
+26:from src.modules.dg06_fleet_management.service import FleetService
+27:from src.modules.dg06_fleet_management.repository import FleetRepository
+28:from src.infrastructure.database.session import session_scope, DatabaseSessionManager
+29:from src.presentation.styles.theme import resolve_ui_font, theme
+32:class FleetManagementView(QWidget):
+HITS 8
+29:from src.presentation.styles.theme import resolve_ui_font, theme
+54:        p = theme.palette
+55:        s = theme.spacing
+56:        r = theme.radius
+57:        typo = theme.typography
+60:        self.setFont(resolve_ui_font(typo.body))
+121:        self.btn_submit.setStyleSheet(
+131:        lbl_list.setStyleSheet(
+============================================================
+D:\DDV_ERP\src\modules\dg07_driver_management
+
+FILE src\modules\dg07_driver_management\presentation\views\dg07_dashboard_view.py
+IMPORTS
+12:from __future__ import annotations
+14:import logging
+16:from PySide6.QtCore import Qt, Signal
+17:from PySide6.QtWidgets import (
+26:from src.core.contracts.dashboard_metrics import DashboardSnapshot
+27:from src.presentation.dashboard_base import BaseDashboardView
+28:from src.presentation.styles.theme import theme
+29:from src.presentation.widgets import SectionCard
+HITS 22
+7:* رنگ‌ها از :mod:`src.presentation.styles.theme` خوانده می‌شوند (R7)،
+28:from src.presentation.styles.theme import theme
+77:    label.setStyleSheet(f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;")
+86:    label.setStyleSheet(
+87:        f"background-color: {theme.palette.sky_50};"
+88:        f"border: 1px solid {theme.palette.sky_100};"
+89:        f"border-radius: {theme.radius.lg}px;"
+90:        f"font-size: {theme.typography.headline}px;"
+97:    palette = theme.palette
+100:        f"background-color: {palette.surface};"
+101:        f"color: {palette.text_primary};"
+102:        f"border: 1px solid {palette.border};"
+103:        f"border-radius: {theme.radius.md}px;"
+104:        f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+105:        f"font-size: {theme.typography.body}px;"
+108:        f"border-color: {palette.sky_500};"
+109:        f"color: {palette.sky_700};"
+123:        self._hit.setStyleSheet("QPushButton { background: transparent; border: none; }")
+150:        self._metrics_layout.setSpacing(theme.spacing.sm)
+160:        header_row.setSpacing(theme.spacing.md)
+170:        refresh_button.setStyleSheet(_button_style())
+180:        grid.setSpacing(theme.spacing.md)
+
+FILE src\modules\dg07_driver_management\presentation\views\driver_registration_form.py
+IMPORTS
+2:from __future__ import annotations
+4:from PySide6.QtCore import Qt, Signal
+5:from PySide6.QtWidgets import (
+9:from src.presentation.styles.theme import resolve_ui_font, theme
+12:class DriverRegistrationDialog(QDialog):
+HITS 7
+9:from src.presentation.styles.theme import resolve_ui_font, theme
+21:        self.setFont(resolve_ui_font(theme.typography.body))
+22:        palette = theme.palette
+23:        self.setStyleSheet(
+24:            f"QDialog {{ background: {palette.surface}; color: {palette.text_primary}; }}"
+25:            f"QLineEdit, QComboBox {{ background: {palette.surface}; color: {palette.text_primary}; "
+26:            f"border: 1px solid {palette.border}; padding: 6px; border-radius: 6px; }}"
+============================================================
+D:\DDV_ERP\src\presentation\styles
+
+FILE src\presentation\styles\__init__.py
+IMPORTS
+7:from src.presentation.styles.colors import BrandColors
+8:from src.presentation.styles.dimensions import Dimensions
+9:from src.presentation.styles.typography import Typography, resolve_ui_font
+10:from src.presentation.styles.design_tokens import DesignTokens
+11:from src.presentation.styles.themes import AppTheme
+12:from src.presentation.styles.theme_manager import theme_manager, ThemeManager
+13:from src.presentation.styles.theme import (
+HITS 9
+9:from src.presentation.styles.typography import Typography, resolve_ui_font
+10:from src.presentation.styles.design_tokens import DesignTokens
+11:from src.presentation.styles.themes import AppTheme
+12:from src.presentation.styles.theme_manager import theme_manager, ThemeManager
+13:from src.presentation.styles.theme import (
+14:    theme,
+24:    "resolve_ui_font",
+27:    "theme_manager",
+29:    "theme",
+
+FILE src\presentation\styles\theme.py
+IMPORTS
+12:from __future__ import annotations
+14:from dataclasses import dataclass
+15:from typing import Final
+17:from PySide6.QtGui import QFont, QFontDatabase
+31:class Palette:
+HITS 5
+25:    "theme",
+26:    "resolve_ui_font",
+120:    palette: Palette = Palette()
+126:theme = Theme()
+144:def resolve_ui_font(point_size: int = 10) -> QFont:
+
+FILE src\presentation\styles\theme_manager.py
+IMPORTS
+6:from typing import Optional
+7:from PySide6.QtCore import QSettings
+8:from PySide6.QtWidgets import QApplication
+10:from src.presentation.styles.themes import AppTheme
+13:class ThemeManager:
+HITS 8
+10:from src.presentation.styles.themes import AppTheme
+31:        self.apply_theme()
+33:    def get_stylesheet(self) -> str:
+38:            return AppTheme.get_global_stylesheet(dark_mode=dark)
+40:            return AppTheme.get_global_stylesheet()
+42:    def apply_theme(self, app: Optional[QApplication] = None) -> None:
+46:            target_app.setStyleSheet(self.get_stylesheet())
+49:theme_manager = ThemeManager()
+
+FILE src\presentation\styles\themes.py
+IMPORTS
+7:from src.presentation.styles.typography import Typography, resolve_ui_font
+10:class AppTheme:
+HITS 2
+7:from src.presentation.styles.typography import Typography, resolve_ui_font
+14:    def get_global_stylesheet(cls, dark_mode: bool = False) -> str:
+
+FILE src\presentation\styles\typography.py
+IMPORTS
+7:from PySide6.QtGui import QFont
+10:class Typography:
+HITS 1
+24:def resolve_ui_font(point_size: int = Typography.SIZE_BODY, weight: int = Typography.WEIGHT_NORMAL) -> QFont:

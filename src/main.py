@@ -5,9 +5,11 @@ Enterprise Resource Planning & International Logistics Core Engine
 نقطه ورود انحصاری، بوت‌استرپ و ارکستراسیون لایه‌های برنامه
 """
 
+from __future__ import annotations
+
+import logging
 import os
 import sys
-import logging
 import traceback
 from pathlib import Path
 
@@ -38,74 +40,66 @@ logger = logging.getLogger("DDV_ERP.Bootstrap")
 # -----------------------------------------------------------------------------
 # ۳. بارگذاری پیش‌نیازهای رابط کاربری PySide6 و مدیریت تم
 # -----------------------------------------------------------------------------
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QFont, QIcon
-from PySide6.QtCore import Qt, QCoreApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from src.presentation.main_window import MainWindow
 from src.presentation.styles import theme_manager
 
 
 # -----------------------------------------------------------------------------
-# ۴. مدیریت، وارسی سلامت و راه‌اندازی لایه پایگاه داده
+# ۴. مدیریت و وارسی read-only لایه پایگاه داده و مهاجرت‌های Alembic
 # -----------------------------------------------------------------------------
 def initialize_database_subsystem() -> bool:
-    """
-    بررسی، اعتبارسنجی اتصال و راه‌اندازی ساختار پایگاه داده بدون نادیده‌گرفتن خطاها.
-    گزارش‌دهی صریح به جای مسکوت‌سازی استثناها.
-    """
-    logger.info("شروع فاز راه‌اندازی و بازبینی ارتباط با پایگاه داده...")
-    
-    # اولویت اول: استفاده از پیکربندی استاندارد config/database.py
-    try:
-        from config.database import init_db, check_db_connection
-        logger.info("ماژول config.database با موفقیت لود شد. بررسی پینگ کانکشن...")
-        if check_db_connection():
-            init_db()
-            logger.info("پایگاه داده با موفقیت مقداردهی اولیه شد.")
-            return True
-        else:
-            logger.warning("برقراری اتصال پایگاه داده از طریق config.database ناموفق بود.")
-    except ImportError:
-        logger.debug("متد check_db_connection در config.database موجود نبود، ادامه بررسی مسیر لایه زیرساخت...")
-    except Exception as e:
-        logger.error(f"خطای عدم توفیق در راه‌اندازی پایگاه داده از config.database: {str(e)}")
-        logger.error(traceback.format_exc())
+    """ثبت مدل‌ها و وارسی اتصال/مهاجرت‌ها با بوت‌استرپ رسمی زیرساخت.
 
-    # اولویت دوم: بررسی لایه زیرساخت src.infrastructure.database
+    ``bootstrap_database`` فقط ساختار ORM را ثبت و وضعیت پایگاه داده و
+    مهاجرت‌های Alembic را بررسی می‌کند؛ تغییر schema باید با Alembic انجام شود.
+    هر شکست در این مرحله بحرانی است و اجرای برنامه را متوقف می‌کند.
+    """
+    logger.info("شروع ثبت مدل‌ها و وارسی اتصال و مهاجرت‌های پایگاه داده...")
     try:
-        from src.infrastructure.database import session_manager
-        logger.info("تلاش برای راه‌اندازی از طریق session_manager لایه زیرساخت...")
-        if hasattr(session_manager, "init_db"):
-            session_manager.init_db()
-            logger.info("پایگاه داده توسط session_manager.init_db() با موفقیت راه‌اندازی شد.")
-            return True
-        elif hasattr(session_manager, "initialize_database"):
-            session_manager.initialize_database()
-            logger.info("پایگاه داده توسط session_manager.initialize_database() با موفقیت راه‌اندازی شد.")
-            return True
-        else:
-            logger.error("متد معتبری برای مقداردهی پایگاه داده در session_manager یافت نشد.")
-    except Exception as e:
-        logger.error(f"خطا در فراخوانی session_manager: {str(e)}")
-        logger.error(traceback.format_exc())
+        from src.infrastructure.database import bootstrap_database
 
-    return False
+        # verify_schema=True مسیر پیش‌فرض بوت‌استرپ است: اتصال و revision
+        # اعمال‌شده را بدون ایجاد/تغییر جداول بررسی می‌کند.
+        bootstrap_database(verify_schema=True)
+        logger.info("ثبت مدل‌ها و وارسی read-only پایگاه داده موفق بود.")
+        return True
+    except Exception as exc:
+        error_message = (
+            "راه‌اندازی سامانه به دلیل در دسترس نبودن پایگاه داده یا نامنطبق/"
+            "انجام‌نشده بودن مهاجرت‌های Alembic متوقف شد. اجرای برنامه بدون "
+            "پایگاه داده مجاز نیست."
+        )
+        details = f"{type(exc).__name__}: {exc}\n\n{traceback.format_exc()}"
+        logger.critical("وارسی پایگاه داده ناموفق بود: %s", exc)
+        logger.critical("جزئیات خطای پایگاه داده:\n%s", traceback.format_exc())
+        display_startup_error("خطای بحرانی پایگاه داده", error_message, details)
+        sys.exit(1)
 
 
 # -----------------------------------------------------------------------------
 # ۵. تنظیمات محیط، استایل و تایپوگرافی سازمانی
 # -----------------------------------------------------------------------------
-def configure_environment_and_dpi():
-    """تنظیمات مقیاس‌بندی و تفکیک‌پذیری بالا برای نمایشگرهای مختلف"""
+def configure_environment_and_dpi() -> None:
+    """تنظیمات مقیاس‌بندی و تفکیک‌پذیری بالا برای نمایشگرهای مختلف."""
     os.environ["QT_AUTO_SCREEN_SCALE_FACTOR"] = "1"
     QCoreApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
 
 
-def apply_corporate_typography(app: QApplication):
-    """اعمال تایپوگرافی استاندارد فارسی راست‌به‌چپ با فال‌بک‌های امن"""
-    preferred_fonts = ["Shabnam", "B Yekan", "Vazirmatn", "IRANSans", "Segoe UI", "Tahoma"]
+def apply_corporate_typography(app: QApplication) -> None:
+    """اعمال تایپوگرافی استاندارد فارسی راست‌به‌چپ با فال‌بک‌های امن."""
+    preferred_fonts = [
+        "Shabnam",
+        "B Yekan",
+        "Vazirmatn",
+        "IRANSans",
+        "Segoe UI",
+        "Tahoma",
+    ]
     font = QFont()
     font.setFamilies(preferred_fonts)
     font.setPointSize(10)
@@ -116,8 +110,8 @@ def apply_corporate_typography(app: QApplication):
 # -----------------------------------------------------------------------------
 # ۶. نمایش خطاهای بحرانی اولیه در قالب دیالوگ بومی سیستم‌عامل
 # -----------------------------------------------------------------------------
-def display_startup_error(title: str, message: str, detailed_text: str = ""):
-    """نمایش هشدار بصری در صورت بروز خطای بحرانی در زمان استارت‌آپ"""
+def display_startup_error(title: str, message: str, detailed_text: str = "") -> None:
+    """نمایش هشدار بصری در صورت بروز خطای بحرانی در زمان استارت‌آپ."""
     error_box = QMessageBox()
     error_box.setIcon(QMessageBox.Critical)
     error_box.setWindowTitle(title)
@@ -131,15 +125,15 @@ def display_startup_error(title: str, message: str, detailed_text: str = ""):
 # -----------------------------------------------------------------------------
 # ۷. نقطه ورود اصلی (Main Loop)
 # -----------------------------------------------------------------------------
-def main():
+def main() -> None:
     logger.info("=" * 60)
     logger.info("آغاز اجرای فرآیند اصلی DDV_ERP Core Platform...")
-    logger.info(f"دایرکتوری ریشه سامانه: {BASE_DIR}")
+    logger.info("دایرکتوری ریشه سامانه: %s", BASE_DIR)
 
     configure_environment_and_dpi()
 
     app = QApplication(sys.argv)
-    
+
     # اعمال سیستم مدیریت تم یکپارچه پیش از ساخت پنجره‌ها
     theme_manager.apply_theme(app)
 
@@ -151,10 +145,8 @@ def main():
 
     apply_corporate_typography(app)
 
-    # مقداردهی و وارسی وضعیت پایگاه داده
-    db_initialized = initialize_database_subsystem()
-    if not db_initialized:
-        logger.warning("سامانه پایگاه داده در دسترس نیست یا اتصال برقرار نشد. ادامه در حالت ایزوله/آفلاین...")
+    # Fail-fast: در صورت هر خطای پایگاه داده/مهاجرت، تابع با کد ۱ خاتمه می‌یابد.
+    initialize_database_subsystem()
 
     try:
         logger.info("ساخت و راه‌اندازی پنجره اصلی سیستم (MainWindow)...")
@@ -162,17 +154,22 @@ def main():
         window.showMaximized()
         logger.info("پنجره اصلی با موفقیت به کاربر نمایش داده شد.")
     except Exception as exc:
-        fatal_error_msg = f"خطای پیش‌بینی‌نشده در ساختار یا رندر پنجره اصلی رخ داد: {str(exc)}"
-        logger.critical(fatal_error_msg)
+        fatal_error_msg = f"خطای پیش‌بینی‌نشده در ساختار یا رندر پنجره اصلی رخ داد: {exc}"
         error_details = traceback.format_exc()
+        logger.critical(fatal_error_msg)
         logger.critical(error_details)
         display_startup_error("خطای اجرای پنجره اصلی", fatal_error_msg, error_details)
         sys.exit(1)
 
     exit_code = app.exec()
-    logger.info(f"اتمام چرخه اجرای سامانه DDV_ERP با کد خروجی: {exit_code}")
+    logger.info("اتمام چرخه اجرای سامانه DDV_ERP با کد خروجی: %s", exit_code)
     sys.exit(exit_code)
 
 
-if __name__ == "__main__":
+def run() -> None:
+    """نقطه ورود سازگار با ``python -m src`` و ``src.__main__``."""
     main()
+
+
+if __name__ == "__main__":
+    run()

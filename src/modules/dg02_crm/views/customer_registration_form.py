@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QGroupBox, QMessageBox, QScrollArea, QFrame
 )
 
+from src.presentation.styles.theme import resolve_ui_font, theme
+
 
 class CustomerRegistrationDialog(QDialog):
     """
@@ -26,42 +28,50 @@ class CustomerRegistrationDialog(QDialog):
         self.setMinimumSize(780, 620)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.initial_data = initial_data or {}
-        
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #0F172A;
-                color: #F8FAFC;
-            }
-            QGroupBox {
-                border: 1px solid #334155;
-                border-radius: 8px;
+
+        p = theme.palette
+        s = theme.spacing
+        r = theme.radius
+        typo = theme.typography
+        family = resolve_ui_font(typo.body_large).family()
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {p.app_background};
+                color: {p.text_primary};
+                font-family: '{family}';
+            }}
+            QGroupBox {{
+                border: 1px solid {p.border};
+                border-radius: {r.md}px;
                 margin-top: 14px;
                 padding-top: 14px;
                 font-weight: bold;
-                color: #93C5FD;
-            }
-            QGroupBox::title {
+                color: {p.blue_600};
+                background-color: {p.surface};
+            }}
+            QGroupBox::title {{
                 subcontrol-origin: margin;
                 subcontrol-position: top right;
                 padding: 0 10px;
-                background-color: #0F172A;
-            }
-            QLabel {
-                color: #94A3B8;
-                font-size: 12px;
-            }
-            QLineEdit, QComboBox, QTextEdit {
-                background-color: #1E293B;
-                border: 1px solid #334155;
-                border-radius: 6px;
-                color: #F8FAFC;
+                background-color: {p.surface};
+            }}
+            QLabel {{
+                color: {p.slate_400};
+                font-size: {typo.body}px;
+                background: transparent;
+            }}
+            QLineEdit, QComboBox, QTextEdit {{
+                background-color: {p.surface};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
+                color: {p.text_primary};
                 padding: 7px 10px;
-                font-size: 13px;
-            }
-            QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
-                border: 1px solid #3B82F6;
-                background-color: #1E293B;
-            }
+                font-size: {typo.body_large}px;
+            }}
+            QLineEdit:focus, QComboBox:focus, QTextEdit:focus {{
+                border: 1px solid {p.blue_600};
+                background-color: {p.sky_50};
+            }}
         """)
 
         self._init_ui()
@@ -69,11 +79,11 @@ class CustomerRegistrationDialog(QDialog):
             self._fill_initial_data()
 
     def _init_ui(self) -> None:
+        s = theme.spacing
         dialog_layout = QVBoxLayout(self)
         dialog_layout.setContentsMargins(14, 14, 14, 14)
-        dialog_layout.setSpacing(12)
+        dialog_layout.setSpacing(s.md)
 
-        # ناحیه اسکرول برای صفحات با رزولوشن مختلف
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -83,19 +93,12 @@ class CustomerRegistrationDialog(QDialog):
         form_layout = QVBoxLayout(container)
         form_layout.setSpacing(14)
 
-        # ۱. اطلاعات پایه و هویتی
         form_layout.addWidget(self._build_identity_box())
-
-        # ۲. اطلاعات تماس و آدرس
         form_layout.addWidget(self._build_contact_box())
-
-        # ۳. تنظیمات تجاری و مالی
         form_layout.addWidget(self._build_commercial_box())
 
         scroll.setWidget(container)
         dialog_layout.addWidget(scroll, 1)
-
-        # دکمه‌های تایید و لغو
         dialog_layout.addLayout(self._build_actions())
 
     def _build_identity_box(self) -> QGroupBox:
@@ -200,37 +203,39 @@ class CustomerRegistrationDialog(QDialog):
         return box
 
     def _build_actions(self) -> QHBoxLayout:
+        p = theme.palette
+        r = theme.radius
         bar = QHBoxLayout()
         bar.setSpacing(10)
 
         btn_save = QPushButton("ذخیره و ثبت مشتری")
         btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_save.setStyleSheet("""
-            QPushButton {
-                background-color: #2563EB;
-                color: white;
+        btn_save.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.blue_600};
+                color: {p.text_inverse};
                 font-weight: bold;
-                border-radius: 6px;
+                border-radius: {r.sm}px;
                 padding: 9px 24px;
-            }
-            QPushButton:hover {
-                background-color: #1D4ED8;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {p.blue_700};
+            }}
         """)
         btn_save.clicked.connect(self._on_save_clicked)
 
         btn_cancel = QPushButton("انصراف")
         btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_cancel.setStyleSheet("""
-            QPushButton {
-                background-color: #334155;
-                color: #CBD5E1;
-                border-radius: 6px;
+        btn_cancel.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.slate_100};
+                color: {p.slate_700};
+                border-radius: {r.sm}px;
                 padding: 9px 20px;
-            }
-            QPushButton:hover {
-                background-color: #475569;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {p.slate_200};
+            }}
         """)
         btn_cancel.clicked.connect(self.reject)
 
@@ -240,7 +245,6 @@ class CustomerRegistrationDialog(QDialog):
         return bar
 
     def _on_save_clicked(self) -> None:
-        # اعتبارسنجی اولیه
         code = self.txt_customer_code.text().strip()
         name = self.txt_company_name.text().strip()
 

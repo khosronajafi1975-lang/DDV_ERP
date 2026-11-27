@@ -1,0 +1,4049 @@
+================================================================================
+TREE D:\DDV_ERP\src\modules\dg02_customer_management
+src\modules\dg02_customer_management\presentation\__init__.py  43
+src\modules\dg02_customer_management\presentation\views\__init__.py  56
+src\modules\dg02_customer_management\presentation\views\dg02_dashboard_view.py  16134
+================================================================================
+TREE D:\DDV_ERP\src\modules\dg02_crm
+src\modules\dg02_crm\__init__.py  0
+src\modules\dg02_crm\models\__init__.py  0
+src\modules\dg02_crm\services\__init__.py  0
+src\modules\dg02_crm\views\__init__.py  239
+src\modules\dg02_crm\views\customer_management_view.py  38064
+src\modules\dg02_crm\views\customer_registration_form.py  11440
+================================================================================
+TREE D:\DDV_ERP\src\modules\dg05_cargo_goods
+src\modules\dg05_cargo_goods\presentation\__init__.py  43
+src\modules\dg05_cargo_goods\presentation\views\__init__.py  56
+src\modules\dg05_cargo_goods\presentation\views\dg05_dashboard_view.py  12972
+src\modules\dg05_cargo_goods\presentation\views\goods_management_view.py  24921
+src\modules\dg05_cargo_goods\repository.py  2197
+src\modules\dg05_cargo_goods\service.py  2890
+================================================================================
+TREE D:\DDV_ERP\src\modules\dg06_fleet_management
+src\modules\dg06_fleet_management\models.py  2389
+src\modules\dg06_fleet_management\presentation\__init__.py  43
+src\modules\dg06_fleet_management\presentation\views\__init__.py  56
+src\modules\dg06_fleet_management\presentation\views\dg06_dashboard_view.py  9197
+src\modules\dg06_fleet_management\presentation\views\fleet_management_view.py  9453
+src\modules\dg06_fleet_management\repository.py  1757
+src\modules\dg06_fleet_management\service.py  2598
+src\modules\dg06_fleet_management\viewmodel.py  3521
+================================================================================
+TREE D:\DDV_ERP\src\modules\dg07_driver_management
+src\modules\dg07_driver_management\models.py  1277
+src\modules\dg07_driver_management\presentation\__init__.py  43
+src\modules\dg07_driver_management\presentation\views\__init__.py  56
+src\modules\dg07_driver_management\presentation\views\dg07_dashboard_view.py  11859
+src\modules\dg07_driver_management\presentation\views\driver_list_view.py  7663
+src\modules\dg07_driver_management\presentation\views\driver_registration_form.py  4918
+================================================================================
+TREE D:\DDV_ERP\src\presentation\styles
+src\presentation\styles\__init__.py  964
+src\presentation\styles\colors.py  1263
+src\presentation\styles\design_tokens.py  1467
+src\presentation\styles\dimensions.py  785
+src\presentation\styles\theme.py  5512
+src\presentation\styles\theme_manager.py  1804
+src\presentation\styles\themes.py  4998
+src\presentation\styles\typography.py  1005
+
+================================================================================
+FULL FILES
+
+################################################################################
+FILE src/modules/dg02_customer_management/presentation/__init__.py bytes=43
+################################################################################
+"""لایهٔ Presentation ماژول."""
+
+
+################################################################################
+FILE src/modules/dg02_customer_management/presentation/views/__init__.py bytes=56
+################################################################################
+"""نماهای لایهٔ Presentation ماژول."""
+
+
+################################################################################
+FILE src/modules/dg02_customer_management/presentation/views/dg02_dashboard_view.py bytes=16134
+################################################################################
+# -*- coding: utf-8 -*-
+"""D.D.Vala ERP - DG02: داشبورد مدیریت ارتباط با مشتریان (CRM).
+
+پیش از این، این ویو یک کارت KPI محلی با پنج عدد کاملاً ساختگی («۱,۲۴۸ مشتری»،
+«۱۲۸ قرارداد»، «۲۴۰ ارتباط») و ۱۵ کارت زیرمجموعهٔ محلی داشت. اکنون:
+
+* همهٔ ویجت‌ها از کتابخانهٔ مشترک :mod:`src.presentation.widgets` گرفته می‌شوند
+  (قانون R9)،
+* همهٔ رنگ‌ها از توکن‌های طراحی :mod:`src.presentation.styles.theme` می‌آیند
+  (قانون R7)،
+* همهٔ اعداد از ``DashboardQueryService`` می‌آیند و در نبود داده، ``EmptyState``
+  با دلیل واقعی نمایش داده می‌شود (قانون R5).
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Optional, Any
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+    QStackedWidget,
+    QFrame,
+)
+
+from src.core.contracts.dashboard_metrics import DashboardSnapshot
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
+
+# تلاش برای لود امن ویوی جدول مدیریت مشتریان
+try:
+    from src.modules.dg02_crm.views.customer_management_view import CustomerManagementView as CustomerTableView
+except ImportError:
+    try:
+        from .customer_management_view import CustomerManagementView as CustomerTableView
+    except ImportError:
+        CustomerTableView = None
+
+logger = logging.getLogger("DDV_ERP.Modules.DG02.Views")
+
+__all__ = ["DG02CustomerManagementView", "CRMView", "CustomerManagementView"]
+
+
+#: زیرمجموعه‌های ماژول CRM — ساختار اطلاعاتی ثابت ماژول (بدون دادهٔ ساختگی).
+_SUBMODULES: tuple[tuple[str, str, str, str], ...] = (
+    ("01", "مشتریان", "مدیریت اطلاعات اشخاص حقیقی و حقوقی، طبقه‌بندی و سطح‌بندی مشتریان", "👥"),
+    ("02", "ارتباطات و تاریخچه", "ثبت و پیگیری تمامی تماس‌ها، ایمیل‌ها، جلسات و مکاتبات با مشتریان", "📞"),
+    ("03", "فرصت‌های فروش", "مدیریت فرصت‌های فروش از مرحله ایجاد تا تبدیل به قرارداد", "🎯"),
+    ("04", "قراردادها", "ثبت و مدیریت قراردادها و توافقات با مشتریان", "📋"),
+    ("05", "پیش فاکتورها و پیشنهادها", "ایجاد و مدیریت پیشنهادهای قیمت و پیش فاکتورها", "📄"),
+    ("06", "فاکتورها", "مدیریت فاکتورها و وضعیت پرداخت مشتریان", "💳"),
+    ("07", "خدمات به مشتری", "مدیریت درخواست‌ها، شکایات و پیگیری خدمات مشتریان", "🎧"),
+    ("08", "سطح‌بندی مشتریان", "تعریف سطوح و گروه‌بندی مشتریان بر اساس معیارهای مختلف", "👤"),
+    ("09", "تحلیل مشتریان", "تحلیل رفتار، خرید و ارزش طول عمر مشتریان (CLV)", "📊"),
+    ("10", "وظایف و پیگیری‌ها", "مدیریت کمپین‌ها، ایمیل مارکتینگ و فعالیت‌های تبلیغاتی", "📢"),
+    ("11", "فعالیت‌های بازاریابی", "مدیریت وظایف مرتبط با مشتریان و یادآوری‌ها", "📋"),
+    ("12", "اسناد و پیوست‌ها", "مدیریت اسناد، فایل‌ها و پیوست‌های مرتبط با هر مشتری", "📁"),
+    ("13", "گزارش‌های CRM", "گزارش‌های جامع از عملکرد فروش و رضایت مشتریان", "📈"),
+    ("14", "داشبورد CRM", "تعریف فیلدهای سفارشی، مراحل فروش و تنظیمات ارتباطات", "⚙"),
+    ("15", "تنظیمات CRM", "نمای کلی KPIها و شاخص‌های کلیدی ارتباط با مشتریان", "🎛"),
+)
+
+
+def _default_metrics_provider():
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد.
+
+    در صورت در دسترس نبودن لایهٔ پایگاه داده، ``None`` برگردانده می‌شود تا
+    داشبورد به‌جای عدد ساختگی، حالت «بدون داده» را نشان دهد (قانون R5).
+    """
+    try:
+        from src.infrastructure.analytics.dashboard_query_service import (
+            DashboardQueryService,
+        )
+        from src.infrastructure.database.engine import get_engine
+    except Exception:  # noqa: BLE001 - نبود پایگاه داده نباید UI را بشکند
+        logger.exception("ساخت ارائه‌دهندهٔ دادهٔ داشبورد DG02 ناموفق بود.")
+        return None
+    return DashboardQueryService(get_engine)
+
+
+def _section_title(text: str) -> QLabel:
+    """عنوان یک بخش با رنگ و اندازهٔ استاندارد."""
+    label = QLabel(text)
+    label.setStyleSheet(f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;")
+    return label
+
+
+def _module_badge(icon: str) -> QLabel:
+    """نشان آیکون ماژول با رنگ‌های توکن‌محور."""
+    label = QLabel(icon)
+    label.setFixedSize(48, 48)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    label.setStyleSheet(
+        f"background-color: {theme.palette.sky_50};"
+        f"border: 1px solid {theme.palette.sky_100};"
+        f"border-radius: {theme.radius.lg}px;"
+        f"font-size: {theme.typography.headline}px;"
+    )
+    return label
+
+
+def _button_style() -> str:
+    """استایل استاندارد دکمه‌های کنشی."""
+    palette = theme.palette
+    return (
+        f"QPushButton {{"
+        f"background-color: {palette.surface};"
+        f"color: {palette.text_primary};"
+        f"border: 1px solid {palette.border};"
+        f"border-radius: {theme.radius.md}px;"
+        f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+        f"font-size: {theme.typography.body}px;"
+        f"}}"
+        f"QPushButton:hover {{"
+        f"border-color: {palette.sky_500};"
+        f"color: {palette.sky_700};"
+        f"}}"
+    )
+
+
+class ClickableSectionCard(SectionCard):
+    """کارت بخش با قابلیت دریافت رویداد کلیک برای ناوبری."""
+    clicked = Signal(str)
+
+    def __init__(self, title: str, description: str, icon: str, badge: str, parent: Optional[QWidget] = None):
+        super().__init__(title=title, description=description, icon=icon, badge=badge, parent=parent)
+        self.code = badge
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.code)
+        super().mousePressEvent(event)
+
+
+class DG02CustomerManagementView(BaseDashboardView):
+    """داشبورد مدیریت ارتباط با مشتریان (CRM) — DG02."""
+
+    module_code = "DG02"
+    navigation_requested = Signal(str)
+    record_submitted = Signal(str, dict)
+
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        if self._metrics_provider is None:
+            self._metrics_provider = _default_metrics_provider()
+
+        # ساخت لایه پشته‌ای درون کانتینر محتوای اصلی BaseDashboardView
+        self._stack = QStackedWidget()
+        self._dashboard_container = QWidget()
+        self._dashboard_layout = QVBoxLayout(self._dashboard_container)
+        self._dashboard_layout.setContentsMargins(0, 0, 0, 0)
+        self._dashboard_layout.setSpacing(theme.spacing.md)
+
+        self._metrics_host = QWidget()
+        self._metrics_layout = QVBoxLayout(self._metrics_host)
+        self._metrics_layout.setContentsMargins(0, 0, 0, 0)
+        self._metrics_layout.setSpacing(theme.spacing.sm)
+
+        # ساختار UI داشبورد
+        self._build_dashboard_ui()
+
+        # ساخت صفحه مدیریت مشتریان (زیرسیستم 01)
+        self._customer_page_container = self._build_customer_management_page()
+
+        # افزودن به StackedWidget
+        self._stack.addWidget(self._dashboard_container)       # صفحه 0: داشبورد اصلی
+        self._stack.addWidget(self._customer_page_container)   # صفحه 1: جدول و فرم مشتریان
+
+        # افزودن پشته به محتوای اصلی BaseDashboardView
+        self._content_layout.addWidget(self._stack)
+
+        self.refresh_metrics()
+
+    # ------------------------------------------------------------------
+    # چیدمان داشبورد
+    # ------------------------------------------------------------------
+    def _build_dashboard_ui(self) -> None:
+        header_row = QHBoxLayout()
+        header_row.setSpacing(theme.spacing.md)
+        header_row.addWidget(_module_badge("👥"))
+        header_row.addWidget(
+            self.build_header(
+                "DG02 - مدیریت ارتباط با مشتریان (CRM)",
+                "شاخص‌های واقعی مشتریان و زیرماژول‌های CRM",
+            ),
+            stretch=1,
+        )
+
+        # دکمه میانبر ورود مستقیم به مدیریت مشتریان
+        btn_manage_customers = QPushButton("مدیریت مشتریان (01)")
+        btn_manage_customers.setStyleSheet(_button_style())
+        btn_manage_customers.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_manage_customers.clicked.connect(self._open_customer_management)
+        header_row.addWidget(btn_manage_customers)
+
+        refresh_button = QPushButton("بازخوانی داده‌ها")
+        refresh_button.setStyleSheet(_button_style())
+        refresh_button.clicked.connect(self.refresh_metrics)
+        header_row.addWidget(refresh_button)
+        self._dashboard_layout.addLayout(header_row)
+
+        self._dashboard_layout.addWidget(_section_title("شاخص‌های کلیدی"))
+        self._dashboard_layout.addWidget(self._metrics_host)
+
+        self._dashboard_layout.addWidget(_section_title("زیر مجموعه‌ها"))
+        grid = QGridLayout()
+        grid.setSpacing(theme.spacing.md)
+        for index, (code, title, description, icon) in enumerate(_SUBMODULES):
+            card = ClickableSectionCard(title=title, description=description, icon=icon, badge=code)
+            card.clicked.connect(self._handle_submodule_click)
+            grid.addWidget(
+                card,
+                index // 4,
+                index % 4,
+            )
+        self._dashboard_layout.addLayout(grid)
+        self._dashboard_layout.addStretch(1)
+
+    # ------------------------------------------------------------------
+    # چیدمان صفحه زیرمجموعه مشتریان (01)
+    # ------------------------------------------------------------------
+    def _build_customer_management_page(self) -> QWidget:
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(theme.spacing.sm)
+
+        # هدر اختصاصی برگشت به داشبورد
+        nav_bar = QHBoxLayout()
+        nav_bar.setContentsMargins(theme.spacing.xs, theme.spacing.xs, theme.spacing.xs, theme.spacing.xs)
+        btn_back = QPushButton("← بازگشت به داشبورد CRM")
+        btn_back.setStyleSheet(_button_style())
+        btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_back.clicked.connect(self.show_dashboard)
+        nav_bar.addWidget(btn_back)
+        nav_bar.addStretch()
+
+        layout.addLayout(nav_bar)
+
+        # لود ویجت جدول مدیریت مشتریان
+        if CustomerTableView is not None:
+            self._customer_view = CustomerTableView()
+            if hasattr(self._customer_view, "record_submitted"):
+                self._customer_view.record_submitted.connect(self.record_submitted.emit)
+            layout.addWidget(self._customer_view, 1)
+        else:
+            empty_msg = QLabel("ویوی CustomerManagementView یافت نشد یا در دسترس نیست.")
+            empty_msg.setStyleSheet(f"color: {theme.palette.text_secondary}; padding: 20px;")
+            layout.addWidget(empty_msg)
+
+        return container
+
+    # ------------------------------------------------------------------
+    # هدایت و رویدادهای کلیک
+    # ------------------------------------------------------------------
+    def _handle_submodule_click(self, code: str) -> None:
+        """پردازش کلیک روی کارت‌های ۱۵‌گانه CRM."""
+        self.navigation_requested.emit(f"DG02-{code}")
+        if code == "01":
+            self._open_customer_management()
+        else:
+            logger.info("زیرماژول DG02-%s انتخاب شد.", code)
+
+    def _open_customer_management(self) -> None:
+        """انتقال به صفحه مدیریت مشتریان."""
+        self._stack.setCurrentIndex(1)
+
+    def show_dashboard(self) -> None:
+        """بازگشت به نمای اصلی داشبورد."""
+        self._stack.setCurrentIndex(0)
+
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh_metrics(self) -> None:
+        """بازخوانی snapshot و به‌روزرسانی ناحیهٔ شاخص‌های کلیدی."""
+        snapshot = self.load_snapshot()
+        self._clear_metrics()
+        if snapshot is None or not snapshot.has_data:
+            self._metrics_layout.addWidget(self.build_empty_state(self._unavailable_reason(snapshot)))
+            return
+        self._add_kpi_row(snapshot.metrics)
+
+    @staticmethod
+    def _unavailable_reason(snapshot: DashboardSnapshot | None) -> str:
+        """دلیل نبود داده، ترجیحاً از خود snapshot."""
+        if snapshot is not None and snapshot.unavailable_reason:
+            return snapshot.unavailable_reason
+        return "ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست."
+
+    def _add_kpi_row(self, metrics) -> None:
+        """افزودن ردیف کارت‌های KPI از کتابخانهٔ مشترک."""
+        row = self.build_kpi_row(metrics)
+        if isinstance(row, QHBoxLayout):
+            self._metrics_layout.addLayout(row)
+        else:
+            self._metrics_layout.addWidget(row)
+
+    def _clear_metrics(self) -> None:
+        """پاک‌سازی محتوای قبلی ناحیهٔ شاخص‌ها."""
+        while self._metrics_layout.count():
+            item = self._metrics_layout.takeAt(0)
+            child_layout = item.layout()
+            if child_layout is not None:
+                while child_layout.count():
+                    child = child_layout.takeAt(0)
+                    child_widget = child.widget()
+                    if child_widget is not None:
+                        child_widget.setParent(None)
+                        child_widget.deleteLater()
+                continue
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
+
+# نام‌گذاری‌های استاندارد برای ایمپورت
+CRMView = DG02CustomerManagementView
+CustomerManagementView = DG02CustomerManagementView
+
+
+################################################################################
+FILE src/modules/dg02_crm/views/customer_management_view.py bytes=38064
+################################################################################
+# -*- coding: utf-8 -*-
+"""D.D.Vala ERP - DG02: ویوی مدیریت مشتریان (CustomerManagementView)
+نسخه کاملاً دیباگ‌شده و یکپارچه با رفع خطاهای پایه‌ای رویدادها، تاریخ و حافظه PySide6.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Optional, Dict, Any, List
+
+from PySide6.QtCore import Qt, Signal, QDate
+from PySide6.QtWidgets import (
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QGridLayout,
+    QLabel,
+    QPushButton,
+    QLineEdit,
+    QComboBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
+    QFrame,
+    QMessageBox,
+    QAbstractItemView,
+    QCheckBox,
+    QDialog,
+    QFormLayout,
+    QDialogButtonBox,
+    QDateEdit,
+)
+
+from src.presentation.styles.theme import resolve_ui_font, theme
+
+logger = logging.getLogger("DDV_ERP.Modules.DG02.Views.CustomerManagement")
+
+__all__ = ["CustomerManagementView"]
+
+
+class CustomerManagementView(QWidget):
+    """ویوی مدیریت مشتریان ماژول CRM منطبق بر استانداردهای سازمانی، بدون اسکرول افقی و بدون باگ."""
+
+    record_submitted = Signal(str, dict)
+    record_updated = Signal(str, dict)
+    record_deleted = Signal(str)
+    back_to_crm_requested = Signal()
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+
+        self._table_records: List[Dict[str, str]] = []
+
+        p = theme.palette
+        s = theme.spacing
+        typo = theme.typography
+        family = resolve_ui_font(typo.body_large).family()
+        self.setStyleSheet(f"""
+            QWidget {{
+                background-color: {p.app_background};
+                color: {p.slate_800};
+                font-family: '{family}';
+                font-size: {typo.body_large}px;
+            }}
+            QLabel {{
+                color: {p.slate_700};
+            }}
+        """)
+
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(s.lg, s.md, s.lg, s.md)
+        main_layout.setSpacing(10)
+
+        main_layout.addLayout(self._build_top_header())
+        main_layout.addWidget(self._build_filter_panel())
+        main_layout.addLayout(self._build_action_toolbar())
+        main_layout.addWidget(self._build_data_table(), 1)
+        main_layout.addLayout(self._build_footer_bar())
+
+    def _build_top_header(self) -> QHBoxLayout:
+        """ساخت هدر اصلی صفحه شامل مسیر راهنما، عنوان اصلی و دکمه بازگشت."""
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        layout = QHBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        title_layout = QVBoxLayout()
+        title_layout.setSpacing(theme.spacing.xxs)
+
+        lbl_breadcrumb = QLabel("داشبورد  >  مدیریت ارتباط با مشتریان  >  مشتریان")
+        lbl_breadcrumb.setStyleSheet(
+            f"color: {p.text_secondary}; font-size: {typo.small}px; font-weight: 500;"
+        )
+        title_layout.addWidget(lbl_breadcrumb)
+
+        lbl_title = QLabel("مشتریان")
+        lbl_title.setStyleSheet(
+            f"font-size: {typo.headline}px; font-weight: bold; color: {p.text_primary};"
+        )
+        title_layout.addWidget(lbl_title)
+
+        lbl_subtitle = QLabel("مدیریت اطلاعات مشتریان و کارفرمایان")
+        lbl_subtitle.setStyleSheet(
+            f"color: {p.text_secondary}; font-size: {typo.small}px;"
+        )
+        title_layout.addWidget(lbl_subtitle)
+
+        layout.addLayout(title_layout)
+        layout.addStretch()
+
+        self.btn_back = QPushButton("بازگشت به منو اصلی")
+        self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_back.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.sky_500};
+                color: {p.text_inverse};
+                border: none;
+                border-radius: {r.sm}px;
+                padding: 6px 14px;
+                font-weight: bold;
+                font-size: {typo.body}px;
+            }}
+            QPushButton:hover {{
+                background-color: {p.sky_600};
+            }}
+        """)
+        self.btn_back.clicked.connect(self.back_to_crm_requested.emit)
+        layout.addWidget(self.btn_back, alignment=Qt.AlignmentFlag.AlignTop)
+
+        return layout
+
+    def _build_filter_panel(self) -> QFrame:
+        """ساخت پنل فیلتر پیشرفته همراه با قابلیت تاشو (Collapsible)."""
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        panel_card = QFrame()
+        panel_card.setStyleSheet(f"""
+            QFrame#filterPanel {{
+                background-color: {p.surface};
+                border: 1px solid {p.border};
+                border-radius: {r.md}px;
+            }}
+        """)
+        panel_card.setObjectName("filterPanel")
+        card_layout = QVBoxLayout(panel_card)
+        card_layout.setContentsMargins(14, 10, 14, 10)
+        card_layout.setSpacing(theme.spacing.sm)
+
+        filter_header_layout = QHBoxLayout()
+        lbl_filter_title = QLabel("🔍 جستجوی پیشرفته")
+        lbl_filter_title.setStyleSheet(
+            f"color: {p.slate_800}; font-weight: bold; font-size: {typo.body}px;"
+        )
+        filter_header_layout.addWidget(lbl_filter_title)
+        filter_header_layout.addStretch()
+
+        self.btn_toggle_filter = QPushButton("▲")
+        self.btn_toggle_filter.setFixedSize(22, 22)
+        self.btn_toggle_filter.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_toggle_filter.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.slate_100};
+                color: {p.slate_600};
+                border: 1px solid {p.slate_300};
+                border-radius: {theme.spacing.xs}px;
+                font-size: {typo.caption}px;
+            }}
+            QPushButton:hover {{ background-color: {p.slate_200}; }}
+        """)
+        filter_header_layout.addWidget(self.btn_toggle_filter)
+        card_layout.addLayout(filter_header_layout)
+
+        self.filter_body_widget = QWidget()
+        body_layout = QVBoxLayout(self.filter_body_widget)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(theme.spacing.sm)
+
+        grid_layout = QGridLayout()
+        grid_layout.setHorizontalSpacing(theme.spacing.md)
+        grid_layout.setVerticalSpacing(theme.spacing.sm)
+
+        grid_layout.addWidget(self._create_field_label("نام مشتری:"), 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.txt_name = QLineEdit()
+        self.txt_name.setPlaceholderText("نام یا بخشی از نام...")
+        self.txt_name.setStyleSheet(self._input_style())
+        grid_layout.addWidget(self.txt_name, 0, 1)
+
+        grid_layout.addWidget(self._create_field_label("نوع مشتری:"), 1, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_type = QComboBox()
+        self.combo_type.addItems(["همه موارد", "حقیقی", "حقوقی"])
+        self.combo_type.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_type, 1, 1)
+
+        grid_layout.addWidget(self._create_field_label("گروه مشتری:"), 2, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_group = QComboBox()
+        self.combo_group.addItems(["همه گروه‌ها", "VIP", "مشتریان خاص", "شرکای تجاری", "مشتریان عادی"])
+        self.combo_group.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_group, 2, 1)
+
+        grid_layout.addWidget(self._create_field_label("کد مشتری:"), 0, 2, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.txt_code = QLineEdit()
+        self.txt_code.setPlaceholderText("کد مشتری...")
+        self.txt_code.setStyleSheet(self._input_style())
+        grid_layout.addWidget(self.txt_code, 0, 3)
+
+        grid_layout.addWidget(self._create_field_label("وضعیت:"), 1, 2, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_status = QComboBox()
+        self.combo_status.addItems(["همه موارد", "فعال", "غیرفعال"])
+        self.combo_status.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_status, 1, 3)
+
+        grid_layout.addWidget(self._create_field_label("کشور:"), 2, 2, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_country = QComboBox()
+        self.combo_country.addItems(["همه کشورها", "ایران", "امارات", "ترکیه", "چین"])
+        self.combo_country.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_country, 2, 3)
+
+        grid_layout.addWidget(self._create_field_label("شهر:"), 0, 4, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.combo_city = QComboBox()
+        self.combo_city.addItems(["همه شهرها", "تهران", "اصفهان", "شیراز", "مشهد", "تبریز"])
+        self.combo_city.setStyleSheet(self._combo_style())
+        grid_layout.addWidget(self.combo_city, 0, 5)
+
+        grid_layout.addWidget(self._create_field_label("شماره تلفن:"), 1, 4, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.txt_phone_filter = QLineEdit()
+        self.txt_phone_filter.setPlaceholderText("جستجو با شماره تلفن...")
+        self.txt_phone_filter.setStyleSheet(self._input_style())
+        grid_layout.addWidget(self.txt_phone_filter, 1, 5)
+
+        date_layout = QHBoxLayout()
+        date_layout.setSpacing(theme.spacing.xs)
+        self.date_from = QDateEdit()
+        self.date_from.setCalendarPopup(True)
+        self.date_from.setDate(QDate.currentDate().addYears(-1))
+        self.date_from.setDisplayFormat("yyyy/MM/dd")
+        self.date_from.setStyleSheet(self._input_style())
+
+        lbl_ta = QLabel("تا:")
+        lbl_ta.setStyleSheet(
+            f"color: {p.slate_600}; font-size: {typo.small}px; font-weight: bold;"
+        )
+
+        self.date_to = QDateEdit()
+        self.date_to.setCalendarPopup(True)
+        self.date_to.setDate(QDate.currentDate())
+        self.date_to.setDisplayFormat("yyyy/MM/dd")
+        self.date_to.setStyleSheet(self._input_style())
+
+        date_layout.addWidget(self.date_from)
+        date_layout.addWidget(lbl_ta)
+        date_layout.addWidget(self.date_to)
+
+        grid_layout.addWidget(self._create_field_label("تاریخ ثبت:"), 2, 4, alignment=Qt.AlignmentFlag.AlignLeft)
+        grid_layout.addLayout(date_layout, 2, 5)
+
+        body_layout.addLayout(grid_layout)
+
+        filter_actions_layout = QHBoxLayout()
+        filter_actions_layout.addStretch()
+
+        self.btn_clear = QPushButton("↺ پاک کردن")
+        self.btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_clear.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.slate_100};
+                color: {p.slate_600};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
+                padding: 5px 14px;
+                font-weight: bold;
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{ background-color: {p.slate_200}; }}
+        """)
+        self.btn_clear.clicked.connect(self._on_filter_reset)
+        filter_actions_layout.addWidget(self.btn_clear)
+
+        self.btn_search = QPushButton("🔍 جستجو")
+        self.btn_search.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_search.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.blue_600};
+                color: {p.text_inverse};
+                border: none;
+                border-radius: {r.sm}px;
+                padding: 5px 18px;
+                font-weight: bold;
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{ background-color: {p.blue_700}; }}
+        """)
+        self.btn_search.clicked.connect(self._on_filter_apply)
+        filter_actions_layout.addWidget(self.btn_search)
+
+        body_layout.addLayout(filter_actions_layout)
+        card_layout.addWidget(self.filter_body_widget)
+
+        self.btn_toggle_filter.clicked.connect(self._toggle_filter_panel)
+
+        return panel_card
+
+    def _toggle_filter_panel(self) -> None:
+        """تغییر وضعیت باز یا بسته بودن پنل جستجوی پیشرفته."""
+        is_visible = self.filter_body_widget.isVisible()
+        self.filter_body_widget.setVisible(not is_visible)
+        self.btn_toggle_filter.setText("▼" if is_visible else "▲")
+
+    def _create_field_label(self, text: str) -> QLabel:
+        p = theme.palette
+        typo = theme.typography
+        lbl = QLabel(text)
+        lbl.setStyleSheet(
+            f"color: {p.slate_600}; font-size: {typo.small}px; font-weight: bold;"
+        )
+        return lbl
+
+    def _build_action_toolbar(self) -> QHBoxLayout:
+        """ساخت نوار ابزار اصلی بالای جدول."""
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        layout = QHBoxLayout()
+        layout.setSpacing(6)
+
+        self.btn_new = QPushButton("+ افزودن")
+        self.btn_new.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_new.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.blue_600};
+                color: {p.text_inverse};
+                border: none;
+                border-radius: {r.sm}px;
+                padding: 6px 14px;
+                font-weight: bold;
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{ background-color: {p.blue_700}; }}
+        """)
+        self.btn_new.clicked.connect(self.open_new_customer_dialog)
+        layout.addWidget(self.btn_new)
+
+        self.btn_edit = QPushButton("✏️ ویرایش")
+        self.btn_edit.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_edit.setStyleSheet(self._toolbar_button_style())
+        self.btn_edit.clicked.connect(self._on_toolbar_edit_clicked)
+        layout.addWidget(self.btn_edit)
+
+        self.btn_delete = QPushButton("🗑️ حذف")
+        self.btn_delete.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_delete.setStyleSheet(self._toolbar_button_style())
+        self.btn_delete.clicked.connect(self._on_toolbar_delete_clicked)
+        layout.addWidget(self.btn_delete)
+
+        self.btn_print = QPushButton("🖨️ چاپ")
+        self.btn_print.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_print.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_print)
+
+        self.btn_pdf = QPushButton("📄 خروجی PDF")
+        self.btn_pdf.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pdf.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_pdf)
+
+        self.btn_excel = QPushButton("📊 خروجی Excel")
+        self.btn_excel.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_excel.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_excel)
+
+        self.btn_email = QPushButton("✉️ ارسال ایمیل")
+        self.btn_email.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_email.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_email)
+
+        self.btn_report = QPushButton("📈 گزارش‌گیری")
+        self.btn_report.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_report.setStyleSheet(self._toolbar_button_style())
+        layout.addWidget(self.btn_report)
+
+        self.btn_refresh = QPushButton("🔄 به‌روزرسانی")
+        self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_refresh.setStyleSheet(self._toolbar_button_style())
+        self.btn_refresh.clicked.connect(self._populate_sample_data)
+        layout.addWidget(self.btn_refresh)
+
+        layout.addStretch()
+        return layout
+
+    def _build_data_table(self) -> QTableWidget:
+        """ساخت جدول با توزیع مهندسی‌شده پهنای ستون‌ها برای حذف کامل اسکرول افقی."""
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        self.table = QTableWidget()
+        self.table.setColumnCount(12)
+        self.table.setHorizontalHeaderLabels([
+            "", "ردیف", "کد مشتری", "نام مشتری", "نوع مشتری",
+            "گروه مشتری", "شهر", "تلفن", "ایمیل", "وضعیت", "تاریخ ثبت", "عملیات"
+        ])
+
+        self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setShowGrid(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+
+        self.table.setColumnWidth(0, 34)
+        self.table.setColumnWidth(1, 40)
+        self.table.setColumnWidth(2, 70)
+        self.table.setColumnWidth(4, 65)
+        self.table.setColumnWidth(5, 90)
+        self.table.setColumnWidth(6, 65)
+        self.table.setColumnWidth(7, 100)
+        self.table.setColumnWidth(8, 140)
+        self.table.setColumnWidth(9, 65)
+        self.table.setColumnWidth(10, 80)
+        self.table.setColumnWidth(11, 85)
+
+        self.table.setStyleSheet(f"""
+            QTableWidget {{
+                background-color: {p.surface};
+                border: 1px solid {p.border};
+                border-radius: {r.md}px;
+                gridline-color: {p.slate_100};
+                color: {p.slate_800};
+                outline: none;
+            }}
+            QHeaderView::section {{
+                background-color: {p.slate_50};
+                color: {p.slate_600};
+                padding: 6px;
+                border: none;
+                border-bottom: 2px solid {p.border};
+                font-weight: bold;
+                font-size: {typo.small}px;
+            }}
+            QTableWidget::item {{
+                padding: {theme.spacing.xxs}px;
+                border-bottom: 1px solid {p.slate_100};
+                outline: none;
+                font-size: {typo.body}px;
+            }}
+            QTableWidget::item:selected {{
+                background-color: {p.sky_50};
+                color: {p.slate_800};
+            }}
+        """)
+
+        self._populate_sample_data()
+        return self.table
+
+    def _populate_sample_data(self) -> None:
+        """بارگذاری داده‌های نمونه در حافظه و ساخت امن ویجت‌های سطر."""
+        p = theme.palette
+        typo = theme.typography
+        self._table_records = [
+            {"row": "1", "code": "C-1001", "name": "شرکت بازرگانی پارس", "type": "حقوقی", "group": "VIP", "city": "تهران", "phone": "021-12345678", "email": "info@pars-co.ir", "status": "فعال", "date": "1404/06/01"},
+            {"row": "2", "code": "C-1002", "name": "آقای محمد احمدی", "type": "حقیقی", "group": "مشتریان خاص", "city": "ایران", "phone": "051-98765432", "email": "ahmadi@mail.com", "status": "فعال", "date": "1404/05/28"},
+            {"row": "3", "code": "C-1003", "name": "شرکت حمل و نقل راشا", "type": "حقوقی", "group": "شرکای تجاری", "city": "ایران", "phone": "031-33445566", "email": "info@rasha.ir", "status": "فعال", "date": "1404/05/25"},
+            {"row": "4", "code": "C-1004", "name": "خانم فاطمه کریمی", "type": "حقیقی", "group": "مشتریان عادی", "city": "شیراز", "phone": "071-22223344", "email": "f.karimi@mail.com", "status": "فعال", "date": "1404/05/20"},
+            {"row": "5", "code": "C-1005", "name": "شرکت توسعه تجارت آریا", "type": "حقوقی", "group": "مشتریان ویژه", "city": "تهران", "phone": "041-35556677", "email": "info@ariya-trade.ir", "status": "فعال", "date": "1404/05/18"},
+        ]
+
+        self.table.setRowCount(len(self._table_records))
+        for row_idx, record in enumerate(self._table_records):
+            self.table.setRowHeight(row_idx, 38)
+
+            cb_container = QWidget()
+            cb_layout = QHBoxLayout(cb_container)
+            cb_layout.setContentsMargins(0, 0, 0, 0)
+            cb_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            cb = QCheckBox()
+            cb.setCursor(Qt.CursorShape.PointingHandCursor)
+            cb_layout.addWidget(cb)
+            self.table.setCellWidget(row_idx, 0, cb_container)
+
+            text_keys = ["row", "code", "name", "type", "group", "city", "phone", "email"]
+            for col_idx, key in enumerate(text_keys, start=1):
+                item = QTableWidgetItem(record.get(key, ""))
+                align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter if col_idx == 3 else Qt.AlignmentFlag.AlignCenter
+                item.setTextAlignment(align)
+                self.table.setItem(row_idx, col_idx, item)
+
+            status_container = QWidget()
+            status_layout = QHBoxLayout(status_container)
+            status_layout.setContentsMargins(0, 0, 0, 0)
+            status_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl_status = QLabel(record.get("status", "فعال"))
+            lbl_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl_status.setFixedSize(50, 20)
+            if record.get("status") == "فعال":
+                lbl_status.setStyleSheet(
+                    f"background-color: {p.green_50}; color: {p.green_600}; "
+                    f"border-radius: {theme.spacing.xs}px; font-weight: bold; font-size: {typo.caption}px;"
+                )
+            else:
+                lbl_status.setStyleSheet(
+                    f"background-color: {p.red_50}; color: {p.red_700}; "
+                    f"border-radius: {theme.spacing.xs}px; font-weight: bold; font-size: {typo.caption}px;"
+                )
+            status_layout.addWidget(lbl_status)
+            self.table.setCellWidget(row_idx, 9, status_container)
+
+            item_date = QTableWidgetItem(record.get("date", ""))
+            item_date.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.table.setItem(row_idx, 10, item_date)
+
+            ops_container = QWidget()
+            ops_layout = QHBoxLayout(ops_container)
+            ops_layout.setContentsMargins(0, 0, 0, 0)
+            ops_layout.setSpacing(theme.spacing.xxs)
+            ops_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+            btn_row_view = QPushButton("👁️")
+            btn_row_view.setToolTip("مشاهده")
+            btn_row_view.setFixedSize(22, 22)
+            btn_row_view.setStyleSheet(self._action_icon_style())
+            btn_row_view.clicked.connect(self._create_row_handler(self.view_customer_dossier, record))
+
+            btn_row_edit = QPushButton("✏️")
+            btn_row_edit.setToolTip("ویرایش")
+            btn_row_edit.setFixedSize(22, 22)
+            btn_row_edit.setStyleSheet(self._action_icon_style())
+            btn_row_edit.clicked.connect(self._create_row_handler(self.open_edit_customer_dialog, record))
+
+            btn_row_del = QPushButton("🗑️")
+            btn_row_del.setToolTip("حذف")
+            btn_row_del.setFixedSize(22, 22)
+            btn_row_del.setStyleSheet(self._action_icon_style())
+            btn_row_del.clicked.connect(self._create_row_handler(self._delete_customer_record, record))
+
+            ops_layout.addWidget(btn_row_view)
+            ops_layout.addWidget(btn_row_edit)
+            ops_layout.addWidget(btn_row_del)
+            self.table.setCellWidget(row_idx, 11, ops_container)
+
+    def _create_row_handler(self, callback, record: Dict[str, str]):
+        """تولیدکننده امن رویداد کلیک برای حل باگ closure و بازیافت حافظه."""
+        def handler():
+            callback(record)
+        return handler
+
+    def _build_footer_bar(self) -> QHBoxLayout:
+        """ساخت نوار پاورقی شامل کنترل صفحه‌بندی."""
+        p = theme.palette
+        typo = theme.typography
+        layout = QHBoxLayout()
+
+        lbl_record_count = QLabel("نمایش ۱ تا ۵ از ۱۲۴ رکورد")
+        lbl_record_count.setStyleSheet(
+            f"color: {p.text_secondary}; font-size: {typo.small}px; font-weight: bold;"
+        )
+        layout.addWidget(lbl_record_count)
+
+        layout.addStretch()
+
+        pagination_layout = QHBoxLayout()
+        pagination_layout.setSpacing(3)
+
+        btn_prev = QPushButton("‹")
+        btn_prev.setFixedSize(26, 26)
+        btn_prev.setStyleSheet(self._toolbar_button_style())
+        pagination_layout.addWidget(btn_prev)
+
+        for page in ["1", "2", "3", "4", "5", "›"]:
+            btn_p = QPushButton(page)
+            btn_p.setFixedSize(26, 26)
+            if page == "1":
+                btn_p.setStyleSheet(f"""
+                    QPushButton {{
+                        background-color: {p.blue_600};
+                        color: {p.text_inverse};
+                        border: 1px solid {p.blue_600};
+                        border-radius: {theme.spacing.xs}px;
+                        font-weight: bold;
+                        font-size: {typo.small}px;
+                    }}
+                """)
+            else:
+                btn_p.setStyleSheet(self._toolbar_button_style())
+            pagination_layout.addWidget(btn_p)
+
+        layout.addLayout(pagination_layout)
+
+        lbl_page_size = QLabel("تعداد در صفحه:")
+        lbl_page_size.setStyleSheet(
+            f"color: {p.text_secondary}; font-size: {typo.small}px; margin-right: 10px;"
+        )
+        layout.addWidget(lbl_page_size)
+
+        combo_page_size = QComboBox()
+        combo_page_size.addItems(["25", "50", "100"])
+        combo_page_size.setFixedWidth(60)
+        combo_page_size.setStyleSheet(self._combo_style())
+        layout.addWidget(combo_page_size)
+
+        return layout
+
+    def _toolbar_button_style(self) -> str:
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        return f"""
+            QPushButton {{
+                background-color: {p.surface};
+                color: {p.slate_600};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
+                padding: 5px 10px;
+                font-weight: bold;
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{
+                background-color: {p.slate_50};
+                color: {p.text_primary};
+                border-color: {p.slate_400};
+            }}
+        """
+
+    def _input_style(self) -> str:
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        return f"""
+            QLineEdit, QDateEdit {{
+                background-color: {p.surface};
+                color: {p.slate_800};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
+                padding: {theme.spacing.xs}px 6px;
+                font-size: {typo.small}px;
+            }}
+            QLineEdit:focus, QDateEdit:focus {{
+                border-color: {p.blue_600};
+            }}
+        """
+
+    def _combo_style(self) -> str:
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        return f"""
+            QComboBox {{
+                background-color: {p.surface};
+                color: {p.slate_800};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
+                padding: {theme.spacing.xs}px 6px;
+                font-size: {typo.small}px;
+                min-width: 90px;
+            }}
+            QComboBox:focus {{
+                border-color: {p.blue_600};
+            }}
+        """
+
+    def _action_icon_style(self) -> str:
+        p = theme.palette
+        typo = theme.typography
+        return f"""
+            QPushButton {{
+                background-color: {p.slate_50};
+                border: 1px solid {p.border};
+                border-radius: {theme.spacing.xs}px;
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{
+                background-color: {p.sky_50};
+                border-color: {p.blue_600};
+            }}
+        """
+
+    def open_new_customer_dialog(self) -> None:
+        """دیالوگ ایجاد مشتری جدید."""
+        p = theme.palette
+        s = theme.spacing
+        dialog = QDialog(self)
+        dialog.setWindowTitle("ثبت پرونده مشتری جدید")
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.setFixedWidth(420)
+        dialog.setStyleSheet(f"background-color: {p.surface}; color: {p.slate_800};")
+
+        form = QFormLayout(dialog)
+        form.setContentsMargins(s.lg, s.lg, s.lg, s.lg)
+        form.setSpacing(10)
+
+        next_idx = len(self._table_records) + 1
+        txt_code = QLineEdit(f"C-100{next_idx}")
+        txt_code.setStyleSheet(self._input_style())
+
+        txt_name = QLineEdit()
+        txt_name.setPlaceholderText("نام شرکت یا شخص")
+        txt_name.setStyleSheet(self._input_style())
+
+        cmb_type = QComboBox()
+        cmb_type.addItems(["حقوقی", "حقیقی"])
+        cmb_type.setStyleSheet(self._combo_style())
+
+        txt_phone = QLineEdit()
+        txt_phone.setStyleSheet(self._input_style())
+
+        txt_email = QLineEdit()
+        txt_email.setStyleSheet(self._input_style())
+
+        form.addRow("کد مشتری:", txt_code)
+        form.addRow("نام مشتری:", txt_name)
+        form.addRow("نوع مشتری:", cmb_type)
+        form.addRow("شماره تلفن:", txt_phone)
+        form.addRow("ایمیل:", txt_email)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            if not txt_name.text().strip():
+                QMessageBox.warning(self, "خطا", "وارد کردن نام مشتری الزامی است.")
+                return
+
+            new_record = {
+                "row": str(next_idx),
+                "code": txt_code.text(),
+                "name": txt_name.text().strip(),
+                "type": cmb_type.currentText(),
+                "group": "مشتریان عادی",
+                "city": "تهران",
+                "phone": txt_phone.text().strip(),
+                "email": txt_email.text().strip(),
+                "status": "فعال",
+                "date": "1404/08/15",
+            }
+            self._table_records.append(new_record)
+            self._populate_sample_data()
+            self.record_submitted.emit(txt_code.text(), new_record)
+            QMessageBox.information(self, "موفقیت", f"مشتری جدید با کد {txt_code.text()} ثبت گردید.")
+
+    def open_edit_customer_dialog(self, cust_data: Dict[str, str]) -> None:
+        """دیالوگ ویرایش اطلاعات مشتری."""
+        p = theme.palette
+        s = theme.spacing
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"ویرایش اطلاعات — {cust_data.get('name')}")
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.setFixedWidth(420)
+        dialog.setStyleSheet(f"background-color: {p.surface}; color: {p.slate_800};")
+
+        form = QFormLayout(dialog)
+        form.setContentsMargins(s.lg, s.lg, s.lg, s.lg)
+        form.setSpacing(10)
+
+        txt_code = QLineEdit(cust_data.get("code", ""))
+        txt_code.setReadOnly(True)
+        txt_code.setStyleSheet(self._input_style() + f"background-color: {p.slate_100};")
+
+        txt_name = QLineEdit(cust_data.get("name", ""))
+        txt_name.setStyleSheet(self._input_style())
+
+        cmb_status = QComboBox()
+        cmb_status.addItems(["فعال", "غیرفعال"])
+        cmb_status.setCurrentText(cust_data.get("status", "فعال"))
+        cmb_status.setStyleSheet(self._combo_style())
+
+        form.addRow("کد مشتری:", txt_code)
+        form.addRow("نام مشتری:", txt_name)
+        form.addRow("وضعیت:", cmb_status)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            cust_data["name"] = txt_name.text().strip()
+            cust_data["status"] = cmb_status.currentText()
+            self._populate_sample_data()
+            self.record_updated.emit(txt_code.text(), cust_data)
+            QMessageBox.information(self, "موفقیت", "اطلاعات مشتری با موفقیت به‌روزرسانی شد.")
+
+    def _delete_customer_record(self, cust_data: Dict[str, str]) -> None:
+        """حذف امن یک رکورد با تاییدیه کاربر."""
+        ans = QMessageBox.question(
+            self,
+            "تایید حذف",
+            f"آیا از حذف مشتری '{cust_data.get('name')}' اطمینان دارید؟",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ans == QMessageBox.StandardButton.Yes:
+            self._table_records = [r for r in self._table_records if r.get("code") != cust_data.get("code")]
+            self._populate_sample_data()
+            self.record_deleted.emit(cust_data.get("code", ""))
+            QMessageBox.information(self, "حذف شد", "رکورد موردنظر با موفقیت حذف گردید.")
+
+    def view_customer_dossier(self, cust_data: Dict[str, str]) -> None:
+        """مشاهده پرونده جامع مشتری."""
+        QMessageBox.information(
+            self,
+            "پرونده مشتری",
+            f"کد مشتری: {cust_data.get('code')}\n"
+            f"نام مشتری: {cust_data.get('name')}\n"
+            f"نوع: {cust_data.get('type')}\n"
+            f"گروه: {cust_data.get('group')}\n"
+            f"تلفن: {cust_data.get('phone')}\n"
+            f"وضعیت: {cust_data.get('status')}",
+        )
+
+    def _on_filter_reset(self) -> None:
+        """پاکسازی فیلترها و نمایش مجدد کل لیست."""
+        self.txt_name.clear()
+        self.txt_code.clear()
+        self.txt_phone_filter.clear()
+        self.combo_type.setCurrentIndex(0)
+        self.combo_status.setCurrentIndex(0)
+        self.combo_group.setCurrentIndex(0)
+        self.combo_country.setCurrentIndex(0)
+        self.combo_city.setCurrentIndex(0)
+        self.date_from.setDate(QDate.currentDate().addYears(-1))
+        self.date_to.setDate(QDate.currentDate())
+        self._populate_sample_data()
+
+    def _on_filter_apply(self) -> None:
+        """اعمال فیلتر روی رکوردهای موجود."""
+        q_name = self.txt_name.text().strip().lower()
+        q_code = self.txt_code.text().strip().lower()
+        q_phone = self.txt_phone_filter.text().strip().lower()
+
+        filtered = []
+        for r in self._table_records:
+            if q_name and q_name not in r.get("name", "").lower():
+                continue
+            if q_code and q_code not in r.get("code", "").lower():
+                continue
+            if q_phone and q_phone not in r.get("phone", "").lower():
+                continue
+            filtered.append(r)
+
+        prev_records = self._table_records
+        self._table_records = filtered
+        self._populate_sample_data()
+        self._table_records = prev_records
+
+    def _on_toolbar_edit_clicked(self) -> None:
+        """ویرایش سطر انتخاب‌شده از طریق نوار ابزار اصلی."""
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._table_records):
+            QMessageBox.warning(self, "هشدار", "لطفاً ابتدا یک سطر را از داخل جدول انتخاب کنید.")
+            return
+        self.open_edit_customer_dialog(self._table_records[row])
+
+    def _on_toolbar_delete_clicked(self) -> None:
+        """حذف سطر انتخاب‌شده از طریق نوار ابزار اصلی."""
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._table_records):
+            QMessageBox.warning(self, "هشدار", "لطفاً ابتدا یک سطر را از داخل جدول انتخاب کنید.")
+            return
+        self._delete_customer_record(self._table_records[row])
+
+
+################################################################################
+FILE src/modules/dg02_crm/views/customer_registration_form.py bytes=11440
+################################################################################
+# -*- coding: utf-8 -*-
+"""
+ماژول DDV_ERP - مدیریت ارتباط با مشتریان (DG-02)
+فرم استاندارد ثبت و ویرایش مشتری (Customer Registration Dialog/Form)
+"""
+
+from typing import Any, Dict, Optional
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QLabel, QLineEdit, QComboBox, QTextEdit, QPushButton,
+    QGroupBox, QMessageBox, QScrollArea, QFrame
+)
+
+from src.presentation.styles.theme import resolve_ui_font, theme
+
+
+class CustomerRegistrationDialog(QDialog):
+    """
+    پنجره فرم ثبت مشخصات کامل مشتری
+    سیگنال customer_submitted را با تمام فیلدهای استاندارد ارسال می‌کند.
+    """
+    customer_submitted = Signal(dict)
+
+    def __init__(self, parent: Optional[QWidget] = None, initial_data: Optional[Dict[str, Any]] = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("ثبت پرونده مشتری جدید")
+        self.setMinimumSize(780, 620)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.initial_data = initial_data or {}
+
+        p = theme.palette
+        s = theme.spacing
+        r = theme.radius
+        typo = theme.typography
+        family = resolve_ui_font(typo.body_large).family()
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {p.app_background};
+                color: {p.text_primary};
+                font-family: '{family}';
+            }}
+            QGroupBox {{
+                border: 1px solid {p.border};
+                border-radius: {r.md}px;
+                margin-top: 14px;
+                padding-top: 14px;
+                font-weight: bold;
+                color: {p.blue_600};
+                background-color: {p.surface};
+            }}
+            QGroupBox::title {{
+                subcontrol-origin: margin;
+                subcontrol-position: top right;
+                padding: 0 10px;
+                background-color: {p.surface};
+            }}
+            QLabel {{
+                color: {p.slate_400};
+                font-size: {typo.body}px;
+                background: transparent;
+            }}
+            QLineEdit, QComboBox, QTextEdit {{
+                background-color: {p.surface};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
+                color: {p.text_primary};
+                padding: 7px 10px;
+                font-size: {typo.body_large}px;
+            }}
+            QLineEdit:focus, QComboBox:focus, QTextEdit:focus {{
+                border: 1px solid {p.blue_600};
+                background-color: {p.sky_50};
+            }}
+        """)
+
+        self._init_ui()
+        if self.initial_data:
+            self._fill_initial_data()
+
+    def _init_ui(self) -> None:
+        s = theme.spacing
+        dialog_layout = QVBoxLayout(self)
+        dialog_layout.setContentsMargins(14, 14, 14, 14)
+        dialog_layout.setSpacing(s.md)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet("background: transparent;")
+
+        container = QWidget()
+        form_layout = QVBoxLayout(container)
+        form_layout.setSpacing(14)
+
+        form_layout.addWidget(self._build_identity_box())
+        form_layout.addWidget(self._build_contact_box())
+        form_layout.addWidget(self._build_commercial_box())
+
+        scroll.setWidget(container)
+        dialog_layout.addWidget(scroll, 1)
+        dialog_layout.addLayout(self._build_actions())
+
+    def _build_identity_box(self) -> QGroupBox:
+        box = QGroupBox("اطلاعات هویتی و ثبتی")
+        grid = QGridLayout(box)
+        grid.setSpacing(10)
+
+        self.txt_customer_code = QLineEdit()
+        self.txt_customer_code.setPlaceholderText("مثال: C-1045")
+        grid.addWidget(QLabel("کد مشتری: *"), 0, 0)
+        grid.addWidget(self.txt_customer_code, 0, 1)
+
+        self.cmb_customer_type = QComboBox()
+        self.cmb_customer_type.addItems(["حقوقی (شرکت)", "حقیقی", "دولتی / سازمانی"])
+        grid.addWidget(QLabel("نوع مشتری:"), 0, 2)
+        grid.addWidget(self.cmb_customer_type, 0, 3)
+
+        self.txt_company_name = QLineEdit()
+        self.txt_company_name.setPlaceholderText("نام رسمی شرکت یا نام و نام‌خانوادگی")
+        grid.addWidget(QLabel("نام کامل: *"), 1, 0)
+        grid.addWidget(self.txt_company_name, 1, 1, 1, 3)
+
+        self.txt_national_id = QLineEdit()
+        self.txt_national_id.setPlaceholderText("شناسه ملی / کد ملی")
+        grid.addWidget(QLabel("شناسه/کد ملی:"), 2, 0)
+        grid.addWidget(self.txt_national_id, 2, 1)
+
+        self.txt_economic_code = QLineEdit()
+        self.txt_economic_code.setPlaceholderText("کد اقتصادی")
+        grid.addWidget(QLabel("کد اقتصادی:"), 2, 2)
+        grid.addWidget(self.txt_economic_code, 2, 3)
+
+        return box
+
+    def _build_contact_box(self) -> QGroupBox:
+        box = QGroupBox("اطلاعات تماس و نشانی قانونی")
+        grid = QGridLayout(box)
+        grid.setSpacing(10)
+
+        self.txt_country = QLineEdit("ایران")
+        grid.addWidget(QLabel("کشور:"), 0, 0)
+        grid.addWidget(self.txt_country, 0, 1)
+
+        self.txt_city = QLineEdit()
+        self.txt_city.setPlaceholderText("مثلاً تهران")
+        grid.addWidget(QLabel("شهر:"), 0, 2)
+        grid.addWidget(self.txt_city, 0, 3)
+
+        self.txt_phone = QLineEdit()
+        self.txt_phone.setPlaceholderText("021-xxxxxxxx")
+        grid.addWidget(QLabel("تلفن ثابت:"), 1, 0)
+        grid.addWidget(self.txt_phone, 1, 1)
+
+        self.txt_mobile = QLineEdit()
+        self.txt_mobile.setPlaceholderText("09xxxxxxxxx")
+        grid.addWidget(QLabel("شماره همراه:"), 1, 2)
+        grid.addWidget(self.txt_mobile, 1, 3)
+
+        self.txt_email = QLineEdit()
+        self.txt_email.setPlaceholderText("info@company.com")
+        grid.addWidget(QLabel("ایمیل:"), 2, 0)
+        grid.addWidget(self.txt_email, 2, 1)
+
+        self.txt_postal_code = QLineEdit()
+        self.txt_postal_code.setPlaceholderText("کد پستی ۱۰ رقمی")
+        grid.addWidget(QLabel("کد پستی:"), 2, 2)
+        grid.addWidget(self.txt_postal_code, 2, 3)
+
+        self.txt_address = QTextEdit()
+        self.txt_address.setMaximumHeight(65)
+        self.txt_address.setPlaceholderText("نشانی دقیق رسمی...")
+        grid.addWidget(QLabel("آدرس:"), 3, 0)
+        grid.addWidget(self.txt_address, 3, 1, 1, 3)
+
+        return box
+
+    def _build_commercial_box(self) -> QGroupBox:
+        box = QGroupBox("شرایط تجاری و اعتباری")
+        grid = QGridLayout(box)
+        grid.setSpacing(10)
+
+        self.cmb_group = QComboBox()
+        self.cmb_group.addItems(["صاحب کالا", "واردکننده", "صادرکننده", "نماینده ترخیص", "همکار لجستیک"])
+        grid.addWidget(QLabel("گروه مشتری:"), 0, 0)
+        grid.addWidget(self.cmb_group, 0, 1)
+
+        self.cmb_status = QComboBox()
+        self.cmb_status.addItems(["فعال", "غیرفعال", "مسدود"])
+        grid.addWidget(QLabel("وضعیت:"), 0, 2)
+        grid.addWidget(self.cmb_status, 0, 3)
+
+        self.txt_credit_limit = QLineEdit("0")
+        self.txt_credit_limit.setPlaceholderText("سقف اعتبار مالی")
+        grid.addWidget(QLabel("سقف اعتبار (ریال):"), 1, 0)
+        grid.addWidget(self.txt_credit_limit, 1, 1)
+
+        self.cmb_currency = QComboBox()
+        self.cmb_currency.addItems(["IRR", "USD", "EUR", "AED", "CNY"])
+        grid.addWidget(QLabel("ارز پیش‌فرض:"), 1, 2)
+        grid.addWidget(self.cmb_currency, 1, 3)
+
+        return box
+
+    def _build_actions(self) -> QHBoxLayout:
+        p = theme.palette
+        r = theme.radius
+        bar = QHBoxLayout()
+        bar.setSpacing(10)
+
+        btn_save = QPushButton("ذخیره و ثبت مشتری")
+        btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_save.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.blue_600};
+                color: {p.text_inverse};
+                font-weight: bold;
+                border-radius: {r.sm}px;
+                padding: 9px 24px;
+            }}
+            QPushButton:hover {{
+                background-color: {p.blue_700};
+            }}
+        """)
+        btn_save.clicked.connect(self._on_save_clicked)
+
+        btn_cancel = QPushButton("انصراف")
+        btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_cancel.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.slate_100};
+                color: {p.slate_700};
+                border-radius: {r.sm}px;
+                padding: 9px 20px;
+            }}
+            QPushButton:hover {{
+                background-color: {p.slate_200};
+            }}
+        """)
+        btn_cancel.clicked.connect(self.reject)
+
+        bar.addStretch()
+        bar.addWidget(btn_save)
+        bar.addWidget(btn_cancel)
+        return bar
+
+    def _on_save_clicked(self) -> None:
+        code = self.txt_customer_code.text().strip()
+        name = self.txt_company_name.text().strip()
+
+        if not code or not name:
+            QMessageBox.warning(self, "خطای اعتبارسنجی", "لطفاً کد مشتری و نام مشتری را وارد نمایید.")
+            return
+
+        payload = {
+            "customer_code": code,
+            "company_name": name,
+            "customer_type": self.cmb_customer_type.currentText(),
+            "national_id": self.txt_national_id.text().strip(),
+            "economic_code": self.txt_economic_code.text().strip(),
+            "country": self.txt_country.text().strip(),
+            "city": self.txt_city.text().strip(),
+            "phone": self.txt_phone.text().strip(),
+            "mobile": self.txt_mobile.text().strip(),
+            "email": self.txt_email.text().strip(),
+            "postal_code": self.txt_postal_code.text().strip(),
+            "address": self.txt_address.toPlainText().strip(),
+            "customer_group": self.cmb_group.currentText(),
+            "status": self.cmb_status.currentText(),
+            "credit_limit": self.txt_credit_limit.text().strip(),
+            "currency": self.cmb_currency.currentText()
+        }
+
+        self.customer_submitted.emit(payload)
+        self.accept()
+
+    def _fill_initial_data(self) -> None:
+        self.txt_customer_code.setText(str(self.initial_data.get("customer_code", "")))
+        self.txt_company_name.setText(str(self.initial_data.get("company_name", "")))
+        self.txt_phone.setText(str(self.initial_data.get("phone", "")))
+        self.txt_email.setText(str(self.initial_data.get("email", "")))
+        self.txt_city.setText(str(self.initial_data.get("city", "")))
+        self.txt_country.setText(str(self.initial_data.get("country", "ایران")))
+
+
+################################################################################
+FILE src/modules/dg05_cargo_goods/presentation/__init__.py bytes=43
+################################################################################
+"""لایهٔ Presentation ماژول."""
+
+
+################################################################################
+FILE src/modules/dg05_cargo_goods/presentation/views/__init__.py bytes=56
+################################################################################
+"""نماهای لایهٔ Presentation ماژول."""
+
+
+################################################################################
+FILE src/modules/dg05_cargo_goods/presentation/views/dg05_dashboard_view.py bytes=12972
+################################################################################
+"""D.D.Vala ERP - DG05: داشبورد مدیریت کالا.
+
+پیش از این، فایل یک کارت زیرمجموعهٔ محلی (``GoodsSubmoduleCard``) داشت و هیچ
+منبع داده‌ای نداشت. اکنون:
+
+* کارت‌ها از کتابخانهٔ مشترک :mod:`src.presentation.widgets` گرفته می‌شوند (R9)،
+* رنگ‌ها از :mod:`src.presentation.styles.theme` خوانده می‌شوند (R7)،
+* شاخص‌ها از ``DashboardQueryService`` می‌آیند و در نبود داده، ``EmptyState``
+  نمایش داده می‌شود (R5)،
+* کارت‌های عملیاتی به فرم‌های ثبت و مدیریت کالا متصل شده‌اند.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from src.core.contracts.dashboard_metrics import DashboardSnapshot
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
+
+logger = logging.getLogger("DDV_ERP.Modules.DG05.Views")
+
+__all__ = ["DG05CargoGoodsView", "CargoGoodsView", "DG05DashboardView", "GoodsView"]
+
+
+#: زیرمجموعه‌های ماژول مدیریت کالا — ساختار اطلاعاتی ثابت ماژول.
+_SUBMODULES: tuple[tuple[str, str, str, str], ...] = (
+    ("01", "لیست کالاها", "مدیریت و مشاهده لیست کالاهای ثبت شده", "📋"),
+    ("02", "کالاهای جدید", "ثبت اطلاعات کالاهای جدید و مشخصات پایه", "📥"),
+    ("03", "گروه‌بندی کالاها", "مدیریت دسته‌بندی و گروه‌های کالا و زیرگروه‌ها", "🗂"),
+    ("04", "واحدهای اندازه‌گیری", "تعریف و مدیریت واحدهای اندازه‌گیری کالا", "⚖"),
+    ("05", "مشخصات فنی کالا", "مدیریت ویژگی‌ها، مشخصات و اطلاعات فنی کالاها", "📝"),
+    ("06", "کدهای تعرفه (HS Code)", "مدیریت کدهای HS و تعرفه‌های گمرکی کالاها", "║▌║"),
+    ("07", "برند و تولیدکننده", "مدیریت برندها، تولیدکنندگان و کشور سازنده", "🏭"),
+    ("08", "بسته‌بندی کالا", "مدیریت انواع بسته‌بندی، ابعاد و مشخصات بسته‌ها", "📦"),
+    ("09", "کالاهای خطرناک (DG)", "مدیریت کالاهای خطرناک و کلاس‌های خطر و الزامات حمل", "⚠️"),
+    ("10", "موجودی و انبار کالا", "مدیریت موجودی، انبارها و موقعیت کالا", "🏬"),
+    ("11", "تصاویر و فایل‌های کالا", "مدیریت تصاویر، فایل‌ها و مدارک مرتبط با کالا", "🖼"),
+    ("12", "مستندات و گواهی‌ها", "مدیریت گواهی‌ها، مجوزها و اسناد مرتبط با کالا", "📜"),
+    ("13", "تنظیمات کالا", "تنظیمات عمومی و پارامترهای مدیریت کالا", "⚙"),
+    ("14", "داشبورد کالا", "نمای کلی وضعیت کالاها و شاخص‌های کلیدی", "📊"),
+    ("15", "گزارش‌های کالا", "گزارش‌های تحلیلی و آماری در مورد کالاها", "📉"),
+)
+
+
+def _default_metrics_provider():
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+    try:
+        from src.infrastructure.analytics.dashboard_query_service import (
+            DashboardQueryService,
+        )
+        from src.infrastructure.database.engine import get_engine
+    except Exception:  # noqa: BLE001 - نبود پایگاه داده نباید UI را بشکند
+        logger.exception("ساخت ارائه‌دهندهٔ دادهٔ داشبورد DG05 ناموفق بود.")
+        return None
+    return DashboardQueryService(get_engine)
+
+
+def _section_title(text: str) -> QLabel:
+    """عنوان یک بخش با رنگ و اندازهٔ استاندارد."""
+    label = QLabel(text)
+    label.setStyleSheet(
+        f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;"
+    )
+    return label
+
+
+def _module_badge(icon: str) -> QLabel:
+    """نشان آیکون ماژول با رنگ‌های توکن‌محور."""
+    label = QLabel(icon)
+    label.setFixedSize(48, 48)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    label.setStyleSheet(
+        f"background-color: {theme.palette.sky_50};"
+        f"border: 1px solid {theme.palette.sky_100};"
+        f"border-radius: {theme.radius.lg}px;"
+        f"font-size: {theme.typography.headline}px;"
+    )
+    return label
+
+
+def _button_style() -> str:
+    """استایل استاندارد دکمه‌های کنشی."""
+    palette = theme.palette
+    return (
+        f"QPushButton {{"
+        f"background-color: {palette.surface};"
+        f"color: {palette.text_primary};"
+        f"border: 1px solid {palette.border};"
+        f"border-radius: {theme.radius.md}px;"
+        f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+        f"font-size: {theme.typography.body}px;"
+        f"}}"
+        f"QPushButton:hover {{"
+        f"border-color: {palette.sky_500};"
+        f"color: {palette.sky_700};"
+        f"}}"
+    )
+
+
+class DG05CargoGoodsView(BaseDashboardView):
+    """داشبورد مدیریت کالا — DG05."""
+
+    module_code = "DG05"
+
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        if self._metrics_provider is None:
+            self._metrics_provider = _default_metrics_provider()
+
+        self._metrics_host = QWidget()
+        self._metrics_layout = QVBoxLayout(self._metrics_host)
+        self._metrics_layout.setContentsMargins(0, 0, 0, 0)
+        self._metrics_layout.setSpacing(theme.spacing.sm)
+
+        self._build_ui()
+        self.refresh_metrics()
+
+    # ------------------------------------------------------------------
+    # چیدمان
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        header_row = QHBoxLayout()
+        header_row.setSpacing(theme.spacing.md)
+        header_row.addWidget(_module_badge("📦"))
+        header_row.addWidget(
+            self.build_header(
+                "مدیریت کالا - DG05",
+                "شاخص‌های واقعی کالا و زیرماژول‌های انبارداری",
+            ),
+            stretch=1,
+        )
+        refresh_button = QPushButton("بازخوانی داده‌ها")
+        refresh_button.setStyleSheet(_button_style())
+        refresh_button.clicked.connect(self.refresh_metrics)
+        header_row.addWidget(refresh_button)
+        self._content_layout.addLayout(header_row)
+
+        self._content_layout.addWidget(_section_title("شاخص‌های کلیدی"))
+        self._content_layout.addWidget(self._metrics_host)
+
+        self._content_layout.addWidget(_section_title("زیر مجموعه‌ها"))
+        grid = QGridLayout()
+        grid.setSpacing(theme.spacing.md)
+
+        for index, (code, title, description, icon) in enumerate(_SUBMODULES):
+            card = SectionCard(title=title, description=description, icon=icon, badge=code)
+            card.setCursor(Qt.CursorShape.PointingHandCursor)
+            
+            # اتصال رویداد کلیک ماوس کارت به کنترلر ساب‌ماژول
+            card.mousePressEvent = lambda event, c=code: self._handle_card_click(event, c)
+
+            grid.addWidget(
+                card,
+                index // 3,
+                index % 3,
+            )
+
+        self._content_layout.addLayout(grid)
+        self._content_layout.addStretch(1)
+
+    # ------------------------------------------------------------------
+    # ناوبری و تعامل با کارت‌ها
+    # ------------------------------------------------------------------
+    def _handle_card_click(self, event, code: str) -> None:
+        """هدایت به نمای عملیاتی مربوط به کارت کلیک‌شده."""
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+
+        if code == "02":
+            # کارت 02: کالاهای جدید -> باز کردن دیالوگ ثبت کالای جدید
+            self._open_new_goods_dialog()
+        elif code == "01":
+            # کارت 01: لیست کالاها -> باز کردن دیالوگ یا نمای جامع مدیریت کالا
+            self._open_goods_management_view()
+        else:
+            logger.info("کارت ساب‌ماژول %s انتخاب شد.", code)
+
+    def _open_new_goods_dialog(self) -> None:
+        """باز کردن دیالوگ فرم ثبت کالای جدید."""
+        try:
+            from src.modules.dg05_cargo_goods.presentation.views.goods_management_view import (
+                GoodsEditDialog,
+            )
+            dialog = GoodsEditDialog(parent=self)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.refresh_metrics()
+        except ImportError:
+            logger.exception("ماژول فرم ثبت کالا (goods_management_view) یافت نشد.")
+
+    def _open_goods_management_view(self) -> None:
+        """باز کردن نمای کامل مدیریت و جدول کالاها."""
+        try:
+            from src.modules.dg05_cargo_goods.presentation.views.goods_management_view import (
+                GoodsManagementView,
+            )
+            dialog = QDialog(self)
+            dialog.setWindowTitle("مدیریت جامع کالاها - DG05")
+            dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            dialog.resize(1150, 720)
+            
+            layout = QVBoxLayout(dialog)
+            layout.setContentsMargins(10, 10, 10, 10)
+            view = GoodsManagementView(parent=dialog)
+            layout.addWidget(view)
+            
+            dialog.exec()
+            self.refresh_metrics()
+        except ImportError:
+            logger.exception("ماژول نمای مدیریت کالا یافت نشد.")
+
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh_metrics(self) -> None:
+        """بازخوانی snapshot و به‌روزرسانی ناحیهٔ شاخص‌های کلیدی."""
+        snapshot = self.load_snapshot()
+        self._clear_metrics()
+        if snapshot is None or not snapshot.has_data:
+            self._metrics_layout.addWidget(self.build_empty_state(self._unavailable_reason(snapshot)))
+            return
+        self._add_kpi_row(snapshot.metrics)
+
+    @staticmethod
+    def _unavailable_reason(snapshot: DashboardSnapshot | None) -> str:
+        """دلیل نبود داده، ترجیحاً از خود snapshot."""
+        if snapshot is not None and snapshot.unavailable_reason:
+            return snapshot.unavailable_reason
+        return "ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست."
+
+    def _add_kpi_row(self, metrics) -> None:
+        """افزودن ردیف کارت‌های KPI از کتابخانهٔ مشترک."""
+        row = self.build_kpi_row(metrics)
+        if isinstance(row, QHBoxLayout):
+            self._metrics_layout.addLayout(row)
+        else:
+            self._metrics_layout.addWidget(row)
+
+    def _clear_metrics(self) -> None:
+        """پاک‌سازی محتوای قبلی ناحیهٔ شاخص‌ها."""
+        while self._metrics_layout.count():
+            item = self._metrics_layout.takeAt(0)
+            child_layout = item.layout()
+            if child_layout is not None:
+                while child_layout.count():
+                    child = child_layout.takeAt(0)
+                    child_widget = child.widget()
+                    if child_widget is not None:
+                        child_widget.setParent(None)
+                        child_widget.deleteLater()
+                continue
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
+
+# شناسه‌های استاندارد رجیستری مرکزی
+CargoGoodsView = DG05CargoGoodsView
+DG05DashboardView = DG05CargoGoodsView
+GoodsView = DG05CargoGoodsView
+
+
+################################################################################
+FILE src/modules/dg05_cargo_goods/presentation/views/goods_management_view.py bytes=24921
+################################################################################
+"""
+DDV_ERP - Goods Management View & Form (DG05)
+Path: src/modules/dg05_cargo_goods/presentation/views/goods_management_view.py
+"""
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
+    QLineEdit, QComboBox, QPushButton, QTableWidget, QTableWidgetItem,
+    QHeaderView, QFrame, QDialog, QMessageBox, QCheckBox,
+    QDoubleSpinBox, QTextEdit
+)
+
+from src.presentation.styles.theme import resolve_ui_font, theme
+
+
+def build_form_style() -> str:
+    """استایل فرم از توکن‌های طراحی. هیچ رنگ یا اندازه‌ای اینجا ثابت نیست."""
+    p = theme.palette
+    s = theme.spacing
+    r = theme.radius
+    typo = theme.typography
+    family = resolve_ui_font(typo.body_large).family()
+    return f"""
+QWidget {{
+    font-family: '{family}';
+    font-size: {typo.body_large}px;
+    color: {p.text_primary};
+    background-color: {p.app_background};
+}}
+QFrame#card {{
+    background-color: {p.surface};
+    border: 1px solid {p.border};
+    border-radius: {r.md}px;
+    padding: {s.md}px;
+}}
+QLineEdit, QComboBox, QDoubleSpinBox, QTextEdit {{
+    background-color: {p.surface};
+    border: 1px solid {p.slate_300};
+    border-radius: {r.sm}px;
+    padding: {s.xs}px {s.sm}px;
+    min-height: {s.xl}px;
+}}
+QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus, QTextEdit:focus {{
+    border: 1px solid {p.blue_600};
+    background-color: {p.sky_50};
+}}
+QPushButton {{
+    background-color: {p.slate_100};
+    color: {p.slate_700};
+    border: 1px solid {p.slate_300};
+    border-radius: {r.sm}px;
+    padding: {s.sm}px {s.lg}px;
+    font-weight: 600;
+}}
+QPushButton:hover {{
+    background-color: {p.slate_200};
+}}
+QPushButton#primaryBtn {{
+    background-color: {p.blue_600};
+    color: {p.text_inverse};
+    border: none;
+}}
+QPushButton#primaryBtn:hover {{
+    background-color: {p.blue_700};
+}}
+QPushButton#dangerBtn {{
+    background-color: {p.red_600};
+    color: {p.text_inverse};
+    border: none;
+}}
+QPushButton#dangerBtn:hover {{
+    background-color: {p.red_700};
+}}
+QTableWidget {{
+    background-color: {p.surface};
+    border: 1px solid {p.border};
+    border-radius: {r.md}px;
+    gridline-color: {p.slate_100};
+    selection-background-color: {p.sky_100};
+    selection-color: {p.text_primary};
+}}
+QHeaderView::section {{
+    background-color: {p.slate_100};
+    color: {p.slate_600};
+    padding: {s.sm}px;
+    border: 1px solid {p.border};
+    font-weight: bold;
+}}
+"""
+
+
+class GoodsEditDialog(QDialog):
+    """دیالوگ ثبت و ویرایش کالا"""
+    def __init__(self, parent=None, goods_data=None):
+        super().__init__(parent)
+        self.goods_data = goods_data or {}
+        self.setWindowTitle("ثبت کالا جدید" if not goods_data else "ویرایش اطلاعات کالا")
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.resize(600, 520)
+        self.setStyleSheet(build_form_style())
+        self._init_ui()
+        if goods_data:
+            self._fill_data()
+
+    def _init_ui(self):
+        s = theme.spacing
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(s.xl, s.xl, s.xl, s.xl)
+        layout.setSpacing(s.lg)
+
+        card = QFrame()
+        card.setObjectName("card")
+        form_layout = QGridLayout(card)
+        form_layout.setSpacing(s.md)
+
+        # ردیف ۱: کد کالا و نام کالا
+        form_layout.addWidget(QLabel("کد کالا (*):"), 0, 0)
+        self.txt_code = QLineEdit()
+        form_layout.addWidget(self.txt_code, 0, 1)
+
+        form_layout.addWidget(QLabel("نام کالا (*):"), 0, 2)
+        self.txt_name = QLineEdit()
+        form_layout.addWidget(self.txt_name, 0, 3)
+
+        # ردیف ۲: کد تعرفه (HS Code) و دسته‌بندی
+        form_layout.addWidget(QLabel("کد تعرفه (HS):"), 1, 0)
+        self.txt_hs = QLineEdit()
+        form_layout.addWidget(self.txt_hs, 1, 1)
+
+        form_layout.addWidget(QLabel("دسته‌بندی:"), 1, 2)
+        self.cmb_category = QComboBox()
+        self.cmb_category.addItems(["مواد اولیه", "محصول نهایی", "قطعات یدکی", "کالای مصرفی", "مواد شیمیایی", "سایر"])
+        form_layout.addWidget(self.cmb_category, 1, 3)
+
+        # ردیف ۳: نوع بسته‌بندی و واحد سنجش
+        form_layout.addWidget(QLabel("نوع بسته‌بندی:"), 2, 0)
+        self.cmb_packaging = QComboBox()
+        self.cmb_packaging.addItems(["پالت", "کارتن", "بشکه", "کیسه", "کانتینر", "فله"])
+        form_layout.addWidget(self.cmb_packaging, 2, 1)
+
+        form_layout.addWidget(QLabel("واحد سنجش:"), 2, 2)
+        self.cmb_unit = QComboBox()
+        self.cmb_unit.addItems(["کیلوگرم", "تن", "تعداد", "لیتر", "متر مکعب"])
+        form_layout.addWidget(self.cmb_unit, 2, 3)
+
+        # ردیف ۴: وزن واحد (kg) و حجم (CBM)
+        form_layout.addWidget(QLabel("وزن واحد (kg):"), 3, 0)
+        self.spn_weight = QDoubleSpinBox()
+        self.spn_weight.setRange(0.0, 999999.0)
+        self.spn_weight.setDecimals(2)
+        form_layout.addWidget(self.spn_weight, 3, 1)
+
+        form_layout.addWidget(QLabel("حجم (CBM):"), 3, 2)
+        self.spn_volume = QDoubleSpinBox()
+        self.spn_volume.setRange(0.0, 99999.0)
+        self.spn_volume.setDecimals(3)
+        form_layout.addWidget(self.spn_volume, 3, 3)
+
+        # ردیف ۵: شرایط دمایی و وضعیت
+        form_layout.addWidget(QLabel("شرایط نگهداری:"), 4, 0)
+        self.cmb_temp = QComboBox()
+        self.cmb_temp.addItems(["معمولی", "یخچالی (۲ تا ۸ درجه)", "منجمد (زیر صفر)", "خشک و خنک"])
+        form_layout.addWidget(self.cmb_temp, 4, 1)
+
+        form_layout.addWidget(QLabel("وضعیت:"), 4, 2)
+        self.cmb_status = QComboBox()
+        self.cmb_status.addItems(["فعال", "غیرفعال", "در انتظار تایید"])
+        form_layout.addWidget(self.cmb_status, 4, 3)
+
+        # ردیف ۶: کالای خطرناک (DG)
+        self.chk_dg = QCheckBox("کالای خطرناک (Dangerous Goods)")
+        form_layout.addWidget(self.chk_dg, 5, 0, 1, 2)
+
+        form_layout.addWidget(QLabel("کلاس خطر:"), 5, 2)
+        self.txt_dg_class = QLineEdit()
+        self.txt_dg_class.setPlaceholderText("مثلاً Class 3 یا UN 1203")
+        form_layout.addWidget(self.txt_dg_class, 5, 3)
+
+        # ردیف ۷: توضیحات
+        form_layout.addWidget(QLabel("توضیحات:"), 6, 0)
+        self.txt_desc = QTextEdit()
+        self.txt_desc.setMaximumHeight(70)
+        form_layout.addWidget(self.txt_desc, 6, 1, 1, 3)
+
+        layout.addWidget(card)
+
+        # دکمه‌های تایید و انصراف
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+        self.btn_save = QPushButton("ذخیره اطلاعات")
+        self.btn_save.setObjectName("primaryBtn")
+        self.btn_save.clicked.connect(self._validate_and_save)
+
+        self.btn_cancel = QPushButton("انصراف")
+        self.btn_cancel.clicked.connect(self.reject)
+
+        btn_layout.addWidget(self.btn_cancel)
+        btn_layout.addWidget(self.btn_save)
+        layout.addLayout(btn_layout)
+
+    def _fill_data(self):
+        self.txt_code.setText(self.goods_data.get("goods_code", ""))
+        self.txt_code.setEnabled(False)  # کد در حالت ویرایش قفل است
+        self.txt_name.setText(self.goods_data.get("goods_name", ""))
+        self.txt_hs.setText(self.goods_data.get("hs_code", ""))
+        self.cmb_category.setCurrentText(self.goods_data.get("goods_category", "مواد اولیه"))
+        self.cmb_packaging.setCurrentText(self.goods_data.get("packaging_type", "پالت"))
+        self.cmb_unit.setCurrentText(self.goods_data.get("unit_of_measure", "کیلوگرم"))
+        self.spn_weight.setValue(float(self.goods_data.get("unit_weight", 0.0)))
+        self.spn_volume.setValue(float(self.goods_data.get("volume_cbm", 0.0)))
+        self.cmb_temp.setCurrentText(self.goods_data.get("temperature_control", "معمولی"))
+        self.cmb_status.setCurrentText(self.goods_data.get("status", "فعال"))
+        self.chk_dg.setChecked(self.goods_data.get("is_hazardous") in [True, "بله"])
+        self.txt_dg_class.setText(self.goods_data.get("hazard_class", ""))
+        self.txt_desc.setPlainText(self.goods_data.get("description", ""))
+
+    def _validate_and_save(self):
+        code = self.txt_code.text().strip()
+        name = self.txt_name.text().strip()
+        if not code or not name:
+            QMessageBox.warning(self, "خطای اعتبارسنجی", "لطفاً کد کالا و نام کالا را وارد نمایید.")
+            return
+
+        self.result_data = {
+            "goods_code": code,
+            "goods_name": name,
+            "hs_code": self.txt_hs.text().strip(),
+            "goods_category": self.cmb_category.currentText(),
+            "packaging_type": self.cmb_packaging.currentText(),
+            "unit_of_measure": self.cmb_unit.currentText(),
+            "unit_weight": self.spn_weight.value(),
+            "volume_cbm": self.spn_volume.value(),
+            "temperature_control": self.cmb_temp.currentText(),
+            "status": self.cmb_status.currentText(),
+            "is_hazardous": self.chk_dg.isChecked(),
+            "hazard_class": self.txt_dg_class.text().strip() if self.chk_dg.isChecked() else "",
+            "description": self.txt_desc.toPlainText().strip()
+        }
+        self.accept()
+
+    def get_data(self):
+        return getattr(self, "result_data", {})
+
+
+class GoodsManagementView(QWidget):
+    """ویوی اصلی مدیریت و لیست کالاها (DG05) - متصل به دیتابیس بدون داده فرضی"""
+    data_changed = Signal(str, dict)
+
+    COLUMNS = [
+        "ردیف", "کد کالا", "نام کالا", "کد تعرفه (HS)", "دسته‌بندی",
+        "نوع بسته‌بندی", "واحد", "وزن واحد", "حجم (CBM)", "کالای خطرناک", "وضعیت", "توضیحات"
+    ]
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.dataset = []  # فقط با داده‌های دیتابیس پر می‌شود؛ در ابتدا خالی است
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.setStyleSheet(build_form_style())
+        self._init_ui()
+        self._load_from_database()
+
+    def _init_ui(self):
+        s = theme.spacing
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(s.lg, s.lg, s.lg, s.lg)
+        main_layout.setSpacing(s.md)
+
+        # ۱. پنل فیلتر و جستجو
+        filter_card = QFrame()
+        filter_card.setObjectName("card")
+        f_layout = QGridLayout(filter_card)
+        f_layout.setSpacing(s.md)
+
+        f_layout.addWidget(QLabel("جستجوی نام/کد:"), 0, 0)
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("نام یا کد کالا را وارد کنید...")
+        self.search_input.returnPressed.connect(self._apply_filter)
+        f_layout.addWidget(self.search_input, 0, 1)
+
+        f_layout.addWidget(QLabel("دسته‌بندی:"), 0, 2)
+        self.filter_category = QComboBox()
+        self.filter_category.addItems(["همه موارد", "مواد اولیه", "محصول نهایی", "قطعات یدکی", "کالای مصرفی", "مواد شیمیایی", "سایر"])
+        f_layout.addWidget(self.filter_category, 0, 3)
+
+        f_layout.addWidget(QLabel("وضعیت:"), 0, 4)
+        self.filter_status = QComboBox()
+        self.filter_status.addItems(["همه", "فعال", "غیرفعال", "در انتظار تایید"])
+        f_layout.addWidget(self.filter_status, 0, 5)
+
+        btn_search = QPushButton("اعمال فیلتر")
+        btn_search.setObjectName("primaryBtn")
+        btn_search.clicked.connect(self._apply_filter)
+        f_layout.addWidget(btn_search, 0, 6)
+
+        btn_reset = QPushButton("پاک‌کردن")
+        btn_reset.clicked.connect(self._reset_filter)
+        f_layout.addWidget(btn_reset, 0, 7)
+
+        main_layout.addWidget(filter_card)
+
+        # ۲. نوار ابزار عملیات (Toolbar)
+        action_layout = QHBoxLayout()
+        action_layout.setSpacing(s.sm)
+
+        self.btn_new = QPushButton("＋ ثبت کالا جدید")
+        self.btn_new.setObjectName("primaryBtn")
+        self.btn_new.clicked.connect(self._open_new_dialog)
+        action_layout.addWidget(self.btn_new)
+
+        self.btn_edit = QPushButton("ویرایش کالا")
+        self.btn_edit.clicked.connect(self._open_edit_dialog)
+        action_layout.addWidget(self.btn_edit)
+
+        self.btn_delete = QPushButton("حذف کالا")
+        self.btn_delete.setObjectName("dangerBtn")
+        self.btn_delete.clicked.connect(self._delete_selected)
+        action_layout.addWidget(self.btn_delete)
+
+        action_layout.addStretch()
+
+        self.btn_excel = QPushButton("خروجی اکسل")
+        action_layout.addWidget(self.btn_excel)
+
+        self.btn_print = QPushButton("چاپ گزارش")
+        action_layout.addWidget(self.btn_print)
+
+        self.btn_refresh = QPushButton("تازه‌سازی")
+        self.btn_refresh.clicked.connect(self._refresh_table)
+        action_layout.addWidget(self.btn_refresh)
+
+        main_layout.addLayout(action_layout)
+
+        # ۳. جدول اصلی کالاها
+        self.table = QTableWidget()
+        self.table.setColumnCount(len(self.COLUMNS))
+        self.table.setHorizontalHeaderLabels(self.COLUMNS)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.table.setAlternatingRowColors(True)
+        main_layout.addWidget(self.table)
+
+        # ۴. نوار وضعیت و صفحه‌بندی
+        footer_layout = QHBoxLayout()
+        self.lbl_record_count = QLabel("تعداد کل رکوردها: ۰")
+        footer_layout.addWidget(self.lbl_record_count)
+        footer_layout.addStretch()
+
+        self.btn_prev = QPushButton("قبلی")
+        self.lbl_page = QLabel("صفحه ۱ از ۱")
+        self.btn_next = QPushButton("بعدی")
+        footer_layout.addWidget(self.btn_prev)
+        footer_layout.addWidget(self.lbl_page)
+        footer_layout.addWidget(self.btn_next)
+
+        main_layout.addLayout(footer_layout)
+
+    def _load_from_database(self):
+        """فراخوانی رکوردها از پایگاه داده (اگر دیتابیس خالی باشد، لیست کاملاً خالی می‌ماند)"""
+        self.dataset = []
+        try:
+            from src.infrastructure.database.session import session_scope
+            from src.infrastructure.database.models.cargo_goods import CargoGoods
+
+            with session_scope() as session:
+                records = session.query(CargoGoods).all()
+                for rec in records:
+                    self.dataset.append({
+                        "id": getattr(rec, "id", None),
+                        "goods_code": getattr(rec, "goods_code", "") or "",
+                        "goods_name": getattr(rec, "goods_name", "") or "",
+                        "hs_code": getattr(rec, "hs_code", "") or "-",
+                        "goods_category": getattr(rec, "goods_category", getattr(rec, "category", "-")) or "-",
+                        "packaging_type": getattr(rec, "packaging_type", "-") or "-",
+                        "unit_of_measure": getattr(rec, "unit_of_measure", getattr(rec, "unit", "-")) or "-",
+                        "unit_weight": getattr(rec, "unit_weight", 0.0) or 0.0,
+                        "volume_cbm": getattr(rec, "volume_cbm", getattr(rec, "unit_volume", 0.0)) or 0.0,
+                        "is_hazardous": "بله" if getattr(rec, "is_hazardous", getattr(rec, "is_dg", False)) else "خیر",
+                        "hazard_class": getattr(rec, "hazard_class", "") or "",
+                        "status": getattr(rec, "status", "فعال") or "فعال",
+                        "description": getattr(rec, "description", "") or ""
+                    })
+        except Exception as ex:
+            # در صورت عدم ایجاد هنوز جدول، لیست دست‌نخورده و خالی می‌ماند
+            print(f"[GoodsManagementView] DB Notice: {ex}")
+
+        self._populate_table(self.dataset)
+
+    def _populate_table(self, data_list):
+        self.table.setRowCount(len(data_list))
+        for row_idx, item in enumerate(data_list):
+            row_vals = [
+                str(row_idx + 1),
+                item.get("goods_code", ""),
+                item.get("goods_name", ""),
+                item.get("hs_code", "-"),
+                item.get("goods_category", "-"),
+                item.get("packaging_type", "-"),
+                item.get("unit_of_measure", "-"),
+                str(item.get("unit_weight", 0.0)),
+                str(item.get("volume_cbm", 0.0)),
+                item.get("is_hazardous", "خیر"),
+                item.get("status", "فعال"),
+                item.get("description", "")
+            ]
+            for col_idx, val in enumerate(row_vals):
+                table_item = QTableWidgetItem(str(val))
+                table_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.table.setItem(row_idx, col_idx, table_item)
+
+        self.lbl_record_count.setText(f"تعداد کل رکوردها: {len(data_list)}")
+
+    def _open_new_dialog(self):
+        dlg = GoodsEditDialog(self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            new_item = dlg.get_data()
+            saved_to_db = False
+
+            try:
+                from src.infrastructure.database.session import session_scope
+                from src.infrastructure.database.models.cargo_goods import CargoGoods
+
+                with session_scope() as session:
+                    record = CargoGoods(
+                        goods_code=new_item["goods_code"],
+                        goods_name=new_item["goods_name"],
+                        hs_code=new_item["hs_code"],
+                        goods_category=new_item["goods_category"],
+                        packaging_type=new_item["packaging_type"],
+                        unit_of_measure=new_item["unit_of_measure"],
+                        unit_weight=new_item["unit_weight"],
+                        volume_cbm=new_item["volume_cbm"],
+                        temperature_control=new_item["temperature_control"],
+                        status=new_item["status"],
+                        is_hazardous=new_item["is_hazardous"],
+                        hazard_class=new_item["hazard_class"],
+                        description=new_item["description"]
+                    )
+                    session.add(record)
+                    saved_to_db = True
+            except Exception as ex:
+                print(f"[GoodsManagementView] DB Save Error: {ex}")
+
+            if saved_to_db:
+                self._load_from_database()
+            else:
+                # پشتیبانی در حافظه موقت در صورت عدم اتصال لحظه‌ای دیتابیس
+                new_item["is_hazardous"] = "بله" if new_item["is_hazardous"] else "خیر"
+                self.dataset.append(new_item)
+                self._populate_table(self.dataset)
+
+            self.data_changed.emit("create", new_item)
+            QMessageBox.information(self, "موفق", "کالای جدید با موفقیت ثبت شد.")
+
+    def _open_edit_dialog(self):
+        selected_row = self.table.currentRow()
+        if selected_row < 0:
+            QMessageBox.warning(self, "انتخاب سطر", "لطفاً ابتدا یک کالا را از جدول انتخاب نمایید.")
+            return
+
+        item_data = self.dataset[selected_row]
+        dlg = GoodsEditDialog(self, goods_data=item_data)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            updated_data = dlg.get_data()
+
+            try:
+                from src.infrastructure.database.session import session_scope
+                from src.infrastructure.database.models.cargo_goods import CargoGoods
+
+                with session_scope() as session:
+                    record = session.query(CargoGoods).filter_by(goods_code=updated_data["goods_code"]).first()
+                    if record:
+                        record.goods_name = updated_data["goods_name"]
+                        record.hs_code = updated_data["hs_code"]
+                        record.goods_category = updated_data["goods_category"]
+                        record.packaging_type = updated_data["packaging_type"]
+                        record.unit_of_measure = updated_data["unit_of_measure"]
+                        record.unit_weight = updated_data["unit_weight"]
+                        record.volume_cbm = updated_data["volume_cbm"]
+                        record.temperature_control = updated_data["temperature_control"]
+                        record.status = updated_data["status"]
+                        record.is_hazardous = updated_data["is_hazardous"]
+                        record.hazard_class = updated_data["hazard_class"]
+                        record.description = updated_data["description"]
+            except Exception as ex:
+                print(f"[GoodsManagementView] DB Update Error: {ex}")
+
+            self._load_from_database()
+            self.data_changed.emit("update", updated_data)
+            QMessageBox.information(self, "موفق", "تغییرات کالا با موفقیت ذخیره شد.")
+
+    def _delete_selected(self):
+        selected_row = self.table.currentRow()
+        if selected_row < 0:
+            QMessageBox.warning(self, "انتخاب سطر", "لطفاً ابتدا یک کالا را از جدول انتخاب نمایید.")
+            return
+
+        code = self.table.item(selected_row, 1).text()
+        name = self.table.item(selected_row, 2).text()
+
+        confirm = QMessageBox.question(
+            self, "تایید حذف",
+            f"آیا از حذف کالای '{name}' ({code}) اطمینان دارید؟",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if confirm == QMessageBox.StandardButton.Yes:
+            try:
+                from src.infrastructure.database.session import session_scope
+                from src.infrastructure.database.models.cargo_goods import CargoGoods
+
+                with session_scope() as session:
+                    record = session.query(CargoGoods).filter_by(goods_code=code).first()
+                    if record:
+                        session.delete(record)
+            except Exception as ex:
+                print(f"[GoodsManagementView] DB Delete Error: {ex}")
+
+            self._load_from_database()
+            self.data_changed.emit("delete", {"goods_code": code, "goods_name": name})
+
+    def _apply_filter(self):
+        query = self.search_input.text().strip().lower()
+        cat = self.filter_category.currentText()
+        stat = self.filter_status.currentText()
+
+        filtered = []
+        for item in self.dataset:
+            code_str = str(item.get("goods_code", "")).lower()
+            name_str = str(item.get("goods_name", "")).lower()
+            match_query = not query or (query in code_str or query in name_str)
+            match_cat = (cat == "همه موارد") or (item.get("goods_category") == cat)
+            match_stat = (stat == "همه") or (item.get("status") == stat)
+
+            if match_query and match_cat and match_stat:
+                filtered.append(item)
+
+        self._populate_table(filtered)
+
+    def _reset_filter(self):
+        self.search_input.clear()
+        self.filter_category.setCurrentIndex(0)
+        self.filter_status.setCurrentIndex(0)
+        self._load_from_database()
+
+    def _refresh_table(self):
+        self.search_input.clear()
+        self.filter_category.setCurrentIndex(0)
+        self.filter_status.setCurrentIndex(0)
+        self._load_from_database()
+
+
+################################################################################
+FILE src/modules/dg06_fleet_management/presentation/__init__.py bytes=43
+################################################################################
+"""لایهٔ Presentation ماژول."""
+
+
+################################################################################
+FILE src/modules/dg06_fleet_management/presentation/views/__init__.py bytes=56
+################################################################################
+"""نماهای لایهٔ Presentation ماژول."""
+
+
+################################################################################
+FILE src/modules/dg06_fleet_management/presentation/views/dg06_dashboard_view.py bytes=9197
+################################################################################
+"""مرکز کنترل ماژول ناوگان حمل‌ونقل (DG06 Fleet Management Dashboard)."""
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+    QFrame,
+)
+
+from src.core.contracts.dashboard_metrics import DashboardSnapshot
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
+from src.modules.dg06_fleet_management.presentation.views.fleet_management_view import FleetManagementView
+
+logger = logging.getLogger("DDV_ERP.Modules.DG06.Views")
+
+__all__ = [
+    "DG06FleetManagementView",
+    "FleetManagementView",
+    "DG06DashboardView",
+    "FleetView",
+]
+
+_SUBMODULES: list[tuple[str, str, str, str]] = [
+    ("01", "وسایل نقلیه", "اطلاعات کامیون‌ها، کشنده‌ها و تریلرها", "🚛"),
+    ("02", "معاینه فنی و بیمه", "ردیابی تاریخ انقضای معاینه و بیمه‌نامه‌ها", "📋"),
+    ("03", "سرویس و نگهداری", "برنامه‌ریزی PM، تعویض روغن و قطعات", "🔧"),
+    ("04", "ردیابی زنده (GPS)", "موقعیت جغرافیایی و سرعت ناوگان در مسیر", "🛰️"),
+    ("05", "سوخت و مصرف انرژی", "ثبت حواله سوخت، سهمیه و مصرف ۱۰۰ کیلومتر", "⛽"),
+    ("06", "مدیریت لاستیک", "ردیابی موقعیت، سایش و تعویض تایرها", "🛞"),
+    ("07", "تخصیص راننده به ناوگان", "انطباق کشنده با راننده و مسیر فعال", "👤"),
+    ("08", "حوادث و خسارات", "گزارش تصادفات، برآورد خسارت و بیمه بدنه", "⚠️"),
+    ("09", "اسناد مالکیت و کارت ماشین", "تصاویر اسناد، برگ سبز و بارنامه‌ها", "📁"),
+    ("10", "تجهیزات ایمنی و اطفا", "کپسول آتش‌نشانی، جعبه کمک اولیه و زنجیر چرخ", "🦺"),
+    ("11", "هزینه‌های جاری خودرو", "عوارض جاده، توزین باسکول و پارکینگ", "💳"),
+    ("12", "پیمانکاران تعمیرگاهی", "قرارداد نمایندگی‌ها و فاکتور سرویس‌ها", "🏢"),
+    ("13", "توقیف و رفع توقیف", "ثبت شکایات پلاک، خلافی و ترخیص از پارکینگ", "🛑"),
+    ("14", "استاندارد آلایندگی و کربن", "یورو ۵ و ۶، مصرف ادبلو و انتشار کربن", "🌱"),
+    ("15", "گزارشات مدیریتی ناوگان", "کیفیت عملکرد، شاخص MTBF و شاخص در دسترس بودن", "📊"),
+]
+
+
+def _default_metrics_provider() -> Optional[object]:
+    try:
+        from src.infrastructure.analytics.dashboard_query_service import DashboardQueryService
+        from src.infrastructure.database.engine import get_engine
+        return DashboardQueryService(get_engine)
+    except Exception:
+        logger.exception("Failed to initialize default metrics provider for DG06")
+        return None
+
+
+class DG06FleetManagementView(BaseDashboardView):
+    """نمای اصلی داشبورد مدیریت ناوگان (DG06) با قابلیت تعامل زیرماژول‌ها."""
+
+    module_code = "DG06"
+
+    def __init__(self, metrics_provider: Optional[object] = None, parent: Optional[QWidget] = None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        if self._metrics_provider is None:
+            self._metrics_provider = _default_metrics_provider()
+
+        self._metrics_host = QWidget()
+        self._metrics_layout = QVBoxLayout(self._metrics_host)
+        self._metrics_layout.setContentsMargins(0, 0, 0, 0)
+        self._metrics_layout.setSpacing(theme.spacing.sm)
+        
+        self._content_layout.addWidget(self._metrics_host)
+
+        self._build_ui()
+        self.refresh_metrics()
+
+    def _build_ui(self) -> None:
+        header_row = QHBoxLayout()
+        header_row.setContentsMargins(0, 0, 0, theme.spacing.md)
+
+        badge = QLabel("🚛")
+        badge.setFixedSize(48, 48)
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setStyleSheet(
+            f"font-size: 24px; background-color: {theme.palette.sky_50}; "
+            f"border: 1px solid {theme.palette.sky_100}; "
+            f"border-radius: {theme.radius.lg}px;"
+        )
+        header_row.addWidget(badge)
+
+        header_widget = self.build_header(
+            "مدیریت ناوگان - DG06", 
+            "شاخص‌های واقعی ناوگان و زیرماژول‌های پایش"
+        )
+        header_row.addWidget(header_widget)
+        header_row.addStretch()
+
+        btn_refresh = QPushButton("بازخوانی داده‌ها")
+        btn_refresh.setCursor(Qt.PointingHandCursor)
+        btn_refresh.setStyleSheet(
+            f"QPushButton {{ background-color: {theme.palette.sky_600}; color: white; "
+            f"border-radius: {theme.radius.md}px; padding: 8px 16px; font-weight: bold; }}"
+            f"QPushButton:hover {{ background-color: {theme.palette.sky_700}; }}"
+        )
+        btn_refresh.clicked.connect(self.refresh_metrics)
+        header_row.addWidget(btn_refresh)
+        
+        self._content_layout.addLayout(header_row)
+
+        title_kpi = QLabel("شاخص‌های کلیدی عملکرد ناوگان (Real-time KPIs)")
+        title_kpi.setStyleSheet(f"font-size: {theme.typography.headline}px; font-weight: bold;")
+        self._content_layout.addWidget(title_kpi)
+
+        line = QFrame()
+        line.setFrameShape(QFrame.HLine)
+        line.setStyleSheet(f"color: {theme.palette.border}; margin-bottom: {theme.spacing.md}px;")
+        self._content_layout.addWidget(line)
+
+        title_subs = QLabel("زیرماژول‌های تخصصی مدیریت ناوگان")
+        title_subs.setStyleSheet(f"font-size: {theme.typography.title}px; font-weight: bold; margin-top: {theme.spacing.lg}px;")
+        self._content_layout.addWidget(title_subs)
+
+        grid = QGridLayout()
+        grid.setSpacing(theme.spacing.lg)
+        
+        for index, (code, sub_title, desc, icon) in enumerate(_SUBMODULES):
+            card = SectionCard(
+                title=sub_title,
+                description=desc,
+                icon=icon,
+                badge=code
+            )
+            card.mousePressEvent = lambda event, c=code: self._handle_card_click(event, c)
+            grid.addWidget(card, index // 3, index % 3)
+
+        self._content_layout.addLayout(grid)
+        self._content_layout.addStretch(1)
+
+    def _handle_card_click(self, event, code: str) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            if code == "01":
+                self._open_fleet_management()
+            else:
+                logger.info("Submodule triggered: [%s] - Logic not implemented yet.", code)
+
+    def _open_fleet_management(self) -> None:
+        try:
+            dialog = QDialog(self)
+            dialog.setWindowTitle("مدیریت اطلاعات وسایل نقلیه (DG06)")
+            dialog.resize(1150, 720)
+            dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+
+            layout = QVBoxLayout(dialog)
+            layout.setContentsMargins(theme.spacing.md, theme.spacing.md, theme.spacing.md, theme.spacing.md)
+
+            view = FleetManagementView(parent=dialog)
+            layout.addWidget(view)
+
+            dialog.exec()
+            self.refresh_metrics()
+        except Exception:
+            logger.exception("Critical error opening FleetManagementView dialog")
+
+    def refresh_metrics(self) -> None:
+        if self._metrics_provider is None:
+            return
+            
+        try:
+            snapshot = self.load_snapshot()
+            self._clear_metrics()
+            
+            if snapshot is None or not snapshot.has_data:
+                reason = snapshot.unavailable_reason if snapshot else "داده‌ای برای نمایش وجود ندارد."
+                self._metrics_layout.addWidget(self.build_empty_state(reason))
+                return
+            
+            row_widget = self.build_kpi_row(snapshot.metrics)
+            if row_widget is not None:
+                self._metrics_layout.addWidget(row_widget)
+                
+        except Exception:
+            logger.exception("Failed to refresh DG06 metrics container")
+
+    def _clear_metrics(self) -> None:
+        while self._metrics_layout.count():
+            item = self._metrics_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+
+FleetManagementViewAlias = DG06FleetManagementView
+DG06DashboardView = DG06FleetManagementView
+FleetView = DG06FleetManagementView
+
+
+
+################################################################################
+FILE src/modules/dg06_fleet_management/presentation/views/fleet_management_view.py bytes=9453
+################################################################################
+from __future__ import annotations
+
+from typing import Optional
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QGridLayout,
+    QLabel,
+    QLineEdit,
+    QComboBox,
+    QSpinBox,
+    QDoubleSpinBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
+    QMessageBox,
+    QGroupBox,
+)
+
+from src.core.identifiers import GUID
+from src.modules.dg06_fleet_management.models import FleetVehicleModel
+from src.modules.dg06_fleet_management.viewmodel import FleetViewModel
+from src.modules.dg06_fleet_management.service import FleetService
+from src.modules.dg06_fleet_management.repository import FleetRepository
+from src.infrastructure.database.session import session_scope, DatabaseSessionManager
+from src.presentation.styles.theme import resolve_ui_font, theme
+
+
+class FleetManagementView(QWidget):
+    """
+    نمای عملیاتی و تعاملی مدیریت اطلاعات ناوگان متصل به پایگاه‌داده.
+    امکان ایجاد خودکار ViewModel در صورت فراخوانی بدون پارامتر را فراهم می‌کند.
+    """
+
+    def __init__(self, viewmodel: Optional[FleetViewModel] = None, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        if viewmodel is None:
+            # ایجاد نشست پایگاه‌داده پیش‌فرض در صورت صدا زدن از رانر پنجره
+            manager = DatabaseSessionManager()
+            session = manager.get_scoped_session()
+            service = FleetService(session)
+            self.viewmodel = FleetViewModel(service)
+        else:
+            self.viewmodel = viewmodel
+
+        self._init_ui()
+        self._bind_signals()
+        self.viewmodel.load_vehicles()
+
+    def _init_ui(self) -> None:
+        p = theme.palette
+        s = theme.spacing
+        r = theme.radius
+        typo = theme.typography
+
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.setFont(resolve_ui_font(typo.body))
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(s.lg, s.lg, s.lg, s.lg)
+        main_layout.setSpacing(s.lg)
+
+        form_group = QGroupBox("ثبت وسیله نقلیه جدید در ناوگان")
+        grid_layout = QGridLayout(form_group)
+        grid_layout.setSpacing(s.md)
+
+        grid_layout.addWidget(QLabel("شماره پلاک:"), 0, 0)
+        self.txt_plate = QLineEdit()
+        self.txt_plate.setPlaceholderText("مثال: ۱۲ع۳۴۵-ایران۱۱")
+        grid_layout.addWidget(self.txt_plate, 0, 1)
+
+        grid_layout.addWidget(QLabel("نوع وسیله:"), 0, 2)
+        self.cmb_vehicle_type = QComboBox()
+        self.cmb_vehicle_type.addItems([
+            "کشنده (Tractor Unit)",
+            "تریلر چادری (Curtainsider)",
+            "تریلر کفی (Flatbed)",
+            "کامیون یخچال‌دار (Reefer)",
+            "کمپرسی (Tipper)",
+            "تانکر حمل مایعات (Tanker)",
+            "کامیونت (Light Truck)",
+        ])
+        grid_layout.addWidget(self.cmb_vehicle_type, 0, 3)
+
+        grid_layout.addWidget(QLabel("برند:"), 1, 0)
+        self.txt_brand = QLineEdit()
+        self.txt_brand.setPlaceholderText("مثال: ولوو (Volvo)")
+        grid_layout.addWidget(self.txt_brand, 1, 1)
+
+        grid_layout.addWidget(QLabel("مدل:"), 1, 2)
+        self.txt_model = QLineEdit()
+        self.txt_model.setPlaceholderText("مثال: FH500")
+        grid_layout.addWidget(self.txt_model, 1, 3)
+
+        grid_layout.addWidget(QLabel("سال ساخت:"), 2, 0)
+        self.spn_year = QSpinBox()
+        self.spn_year.setRange(1370, 1420)
+        self.spn_year.setValue(1402)
+        grid_layout.addWidget(self.spn_year, 2, 1)
+
+        grid_layout.addWidget(QLabel("ظرفیت (تن):"), 2, 2)
+        self.spn_capacity = QDoubleSpinBox()
+        self.spn_capacity.setRange(0.5, 120.0)
+        self.spn_capacity.setSingleStep(0.5)
+        self.spn_capacity.setValue(24.0)
+        grid_layout.addWidget(self.spn_capacity, 2, 3)
+
+        grid_layout.addWidget(QLabel("شناسه GPS:"), 3, 0)
+        self.txt_gps = QLineEdit()
+        self.txt_gps.setPlaceholderText("اختیاری - کد ردیاب")
+        grid_layout.addWidget(self.txt_gps, 3, 1)
+
+        grid_layout.addWidget(QLabel("توضیحات:"), 3, 2)
+        self.txt_notes = QLineEdit()
+        self.txt_notes.setPlaceholderText("اختیاری - مشخصات فنی")
+        grid_layout.addWidget(self.txt_notes, 3, 3)
+
+        self.btn_submit = QPushButton("ثبت و ذخیره در ناوگان")
+        self.btn_submit.setStyleSheet(
+            f"font-weight: bold; background-color: {p.blue_600}; color: {p.text_inverse}; "
+            f"padding: {s.xs}px {s.lg}px; border-radius: {r.sm}px; border: none;"
+        )
+        grid_layout.addWidget(self.btn_submit, 4, 3, Qt.AlignmentFlag.AlignLeft)
+
+        main_layout.addWidget(form_group)
+
+        table_header_layout = QHBoxLayout()
+        lbl_list = QLabel("فهرست ناوگان فعال")
+        lbl_list.setStyleSheet(
+            f"font-size: {typo.subtitle}px; font-weight: bold; color: {p.text_primary};"
+        )
+        table_header_layout.addWidget(lbl_list)
+        table_header_layout.addStretch()
+
+        self.btn_refresh = QPushButton("بازخوانی داده‌ها")
+        table_header_layout.addWidget(self.btn_refresh)
+        main_layout.addLayout(table_header_layout)
+
+        self.tbl_vehicles = QTableWidget()
+        self.tbl_vehicles.setColumnCount(8)
+        self.tbl_vehicles.setHorizontalHeaderLabels([
+            "شناسه پایگاه (UUIDv7)",
+            "شماره پلاک",
+            "نوع وسیله",
+            "برند و مدل",
+            "سال ساخت",
+            "ظرفیت (تن)",
+            "وضعیت",
+            "شناسه GPS",
+        ])
+        self.tbl_vehicles.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.tbl_vehicles.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        main_layout.addWidget(self.tbl_vehicles)
+
+    def _bind_signals(self) -> None:
+        self.btn_submit.clicked.connect(self._on_submit_clicked)
+        self.btn_refresh.clicked.connect(self.viewmodel.load_vehicles)
+        self.viewmodel.vehicles_loaded.connect(self._render_table_rows)
+        self.viewmodel.vehicle_registered.connect(self._on_registration_success)
+        self.viewmodel.operation_failed.connect(self._show_error_dialog)
+
+    def _on_submit_clicked(self) -> None:
+        self.viewmodel.register_vehicle(
+            plate_number=self.txt_plate.text(),
+            vehicle_type=self.cmb_vehicle_type.currentText(),
+            brand=self.txt_brand.text(),
+            model=self.txt_model.text(),
+            model_year=self.spn_year.value(),
+            capacity_tons=self.spn_capacity.value(),
+            gps_device_id=self.txt_gps.text() if self.txt_gps.text().strip() else None,
+            notes=self.txt_notes.text() if self.txt_notes.text().strip() else None,
+        )
+
+    def _on_registration_success(self, vehicle: FleetVehicleModel) -> None:
+        QMessageBox.information(
+            self,
+            "ثبت موفق",
+            f"وسیله نقلیه با پلاک {vehicle.plate_number} و شناسه یکتای {vehicle.id} با موفقیت در پایگاه داده ذخیره شد.",
+        )
+        self._clear_form()
+
+    def _clear_form(self) -> None:
+        self.txt_plate.clear()
+        self.txt_brand.clear()
+        self.txt_model.clear()
+        self.txt_gps.clear()
+        self.txt_notes.clear()
+        self.spn_capacity.setValue(24.0)
+        self.spn_year.setValue(1402)
+
+    def _render_table_rows(self, vehicles: list) -> None:
+        self.tbl_vehicles.setRowCount(0)
+        for row_index, vehicle in enumerate(vehicles):
+            self.tbl_vehicles.insertRow(row_index)
+
+            id_item = QTableWidgetItem(str(vehicle.id))
+            id_item.setFlags(id_item.flags() ^ Qt.ItemFlag.ItemIsEditable)
+            self.tbl_vehicles.setItem(row_index, 0, id_item)
+
+            self.tbl_vehicles.setItem(row_index, 1, QTableWidgetItem(str(vehicle.plate_number)))
+            self.tbl_vehicles.setItem(row_index, 2, QTableWidgetItem(str(vehicle.vehicle_type)))
+            self.tbl_vehicles.setItem(
+                row_index,
+                3,
+                QTableWidgetItem(f"{vehicle.brand} - {vehicle.model}"),
+            )
+            self.tbl_vehicles.setItem(row_index, 4, QTableWidgetItem(str(vehicle.model_year)))
+            self.tbl_vehicles.setItem(row_index, 5, QTableWidgetItem(str(vehicle.capacity_tons)))
+
+            status_item = QTableWidgetItem(str(vehicle.status))
+            status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.tbl_vehicles.setItem(row_index, 6, status_item)
+
+            gps_text = vehicle.gps_device_id if vehicle.gps_device_id else "ثبت نشده"
+            self.tbl_vehicles.setItem(row_index, 7, QTableWidgetItem(gps_text))
+
+    def _show_error_dialog(self, message: str) -> None:
+        QMessageBox.critical(self, "خطای عملیاتی", message)
+
+
+################################################################################
+FILE src/modules/dg07_driver_management/presentation/__init__.py bytes=43
+################################################################################
+"""لایهٔ Presentation ماژول."""
+
+
+################################################################################
+FILE src/modules/dg07_driver_management/presentation/views/__init__.py bytes=56
+################################################################################
+"""نماهای لایهٔ Presentation ماژول."""
+
+
+################################################################################
+FILE src/modules/dg07_driver_management/presentation/views/dg07_dashboard_view.py bytes=11859
+################################################################################
+"""D.D.Vala ERP - DG07: داشبورد مدیریت رانندگان.
+
+پیش از این، فایل یک کارت زیرمجموعهٔ محلی (``DriverSubmoduleCard``) و یک کپی
+فلش (``ModernChevronLeft``) داشت و هیچ منبع داده‌ای نداشت. اکنون:
+
+* کارت‌ها از کتابخانهٔ مشترک :mod:`src.presentation.widgets` گرفته می‌شوند (R9)،
+* رنگ‌ها از :mod:`src.presentation.styles.theme` خوانده می‌شوند (R7)،
+* شاخص‌ها از ``DashboardQueryService`` می‌آیند و در نبود داده، ``EmptyState``
+  نمایش داده می‌شود (R5).
+"""
+
+from __future__ import annotations
+
+import logging
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from src.core.contracts.dashboard_metrics import DashboardSnapshot
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import SectionCard
+
+logger = logging.getLogger("DDV_ERP.Modules.DG07.Views")
+
+__all__ = [
+    "DG07DriverManagementView",
+    "DriverManagementView",
+    "DG07DashboardView",
+    "DriversView",
+]
+
+
+#: زیرمجموعه‌های ماژول مدیریت رانندگان — ساختار اطلاعاتی ثابت ماژول.
+_SUBMODULES: tuple[tuple[str, str, str, str], ...] = (
+    ("01", "فهرست رانندگان", "مشاهده و مدیریت اطلاعات کلیه رانندگان", "👤"),
+    ("02", "ثبت راننده جدید", "ثبت اطلاعات هویتی، تماس و اطلاعات پایه راننده", "👤⁺"),
+    ("03", "مدارک و گواهینامه‌ها", "مدیریت مدارک، گواهینامه‌ها و تاریخ اعتبار", "📑"),
+    ("04", "وضعیت پوشش بیمه‌ای", "مدیریت بیمه‌های شخص ثالث، تامین اجتماعی و بیمه تکمیلی", "🛡️"),
+    ("05", "سوابق فعالیت و ماموریت‌ها", "تاریخچه ماموریت‌ها، مسیرها و عملکرد راننده", "📋"),
+    ("06", "ناوگان و تخصیص خودرو", "مدیریت تخصیص خودروها و تریلرها به رانندگان", "🚚"),
+    ("07", "ارزیابی و امتیازدهی", "ارزیابی عملکرد رانندگان و سیستم امتیازدهی", "⭐"),
+    ("08", "سوابق تخلفات و حوادث", "ثبت و پیگیری تخلفات، حوادث و گزارش‌های انضباطی", "⚠️"),
+    ("09", "پرداخت‌ها و تسویه حساب", "مدیریت پرداخت‌ها، دستمزدها و تسویه حساب رانندگان", "👛"),
+    ("10", "برنامه کاری و شیفت‌ها", "برنامه‌ریزی کاری، شیفت‌ها و زمان‌بندی رانندگان", "📅"),
+    ("11", "سلامت و معاینات پزشکی", "مدیریت معاینات دوره‌ای و گواهی سلامت", "🩺"),
+    ("12", "مهارت‌ها و دوره‌های آموزشی", "ثبت دوره‌های آموزشی و گواهینامه‌های مهارتی رانندگان", "🎓"),
+    ("13", "هشدارها و یادآورها", "یادآوری تمدید مدارک، بیمه‌ها و معاینات دوره‌ای", "🔔"),
+    ("14", "گزارش‌ها و تحلیل‌ها", "گزارش‌های تحلیلی عملکرد، هزینه‌ها و فعالیت رانندگان", "📊"),
+    ("15", "تنظیمات رانندگان", "تعریف سطوح دسترسی، نقش‌ها و تنظیمات مرتبط", "⚙️"),
+)
+
+
+def _default_metrics_provider():
+    """ارائه‌دهندهٔ پیش‌فرض دادهٔ داشبورد را به‌صورت lazy می‌سازد."""
+    try:
+        from src.infrastructure.analytics.dashboard_query_service import (
+            DashboardQueryService,
+        )
+        from src.infrastructure.database.engine import get_engine
+    except Exception:  # noqa: BLE001 - نبود پایگاه داده نباید UI را بشکند
+        logger.exception("ساخت ارائه‌دهندهٔ دادهٔ داشبورد DG07 ناموفق بود.")
+        return None
+    return DashboardQueryService(get_engine)
+
+
+def _section_title(text: str) -> QLabel:
+    """عنوان یک بخش با رنگ و اندازهٔ استاندارد."""
+    label = QLabel(text)
+    label.setStyleSheet(f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;")
+    return label
+
+
+def _module_badge(icon: str) -> QLabel:
+    """نشان آیکون ماژول با رنگ‌های توکن‌محور."""
+    label = QLabel(icon)
+    label.setFixedSize(48, 48)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    label.setStyleSheet(
+        f"background-color: {theme.palette.sky_50};"
+        f"border: 1px solid {theme.palette.sky_100};"
+        f"border-radius: {theme.radius.lg}px;"
+        f"font-size: {theme.typography.headline}px;"
+    )
+    return label
+
+
+def _button_style() -> str:
+    """استایل استاندارد دکمه‌های کنشی."""
+    palette = theme.palette
+    return (
+        f"QPushButton {{"
+        f"background-color: {palette.surface};"
+        f"color: {palette.text_primary};"
+        f"border: 1px solid {palette.border};"
+        f"border-radius: {theme.radius.md}px;"
+        f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+        f"font-size: {theme.typography.body}px;"
+        f"}}"
+        f"QPushButton:hover {{"
+        f"border-color: {palette.sky_500};"
+        f"color: {palette.sky_700};"
+        f"}}"
+    )
+
+
+class ClickableSectionCard(SectionCard):
+    activated = Signal(str)
+
+    def __init__(self, code: str, title: str, description: str, icon: str, badge: str) -> None:
+        super().__init__(title=title, description=description, icon=icon, badge=badge)
+        self._code = code
+        self._hit = QPushButton(self)
+        self._hit.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hit.setFlat(True)
+        self._hit.setStyleSheet("QPushButton { background: transparent; border: none; }")
+        self._hit.clicked.connect(lambda: self.activated.emit(self._code))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._hit.setGeometry(self.rect())
+        self._hit.raise_()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._hit.setGeometry(self.rect())
+        self._hit.raise_()
+
+
+class DG07DriverManagementView(BaseDashboardView):
+    """داشبورد مدیریت رانندگان — DG07."""
+
+    module_code = "DG07"
+
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        if self._metrics_provider is None:
+            self._metrics_provider = _default_metrics_provider()
+
+        self._metrics_host = QWidget()
+        self._metrics_layout = QVBoxLayout(self._metrics_host)
+        self._metrics_layout.setContentsMargins(0, 0, 0, 0)
+        self._metrics_layout.setSpacing(theme.spacing.sm)
+
+        self._build_ui()
+        self.refresh_metrics()
+
+    # ------------------------------------------------------------------
+    # چیدمان
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        header_row = QHBoxLayout()
+        header_row.setSpacing(theme.spacing.md)
+        header_row.addWidget(_module_badge("👨‍✈️"))
+        header_row.addWidget(
+            self.build_header(
+                "مدیریت رانندگان - DG07",
+                "شاخص‌های واقعی رانندگان و زیرماژول‌های ارزیابی",
+            ),
+            stretch=1,
+        )
+        refresh_button = QPushButton("بازخوانی داده‌ها")
+        refresh_button.setStyleSheet(_button_style())
+        refresh_button.clicked.connect(self.refresh_metrics)
+        header_row.addWidget(refresh_button)
+        self._content_layout.addLayout(header_row)
+
+        self._content_layout.addWidget(_section_title("شاخص‌های کلیدی"))
+        self._content_layout.addWidget(self._metrics_host)
+
+        self._content_layout.addWidget(_section_title("زیر مجموعه‌ها"))
+        grid = QGridLayout()
+        grid.setSpacing(theme.spacing.md)
+        for index, (code, title, description, icon) in enumerate(_SUBMODULES):
+            card = ClickableSectionCard(
+                code=code, title=title, description=description, icon=icon, badge=code,
+            )
+            card.activated.connect(self._open_submodule)
+            grid.addWidget(card, index // 3, index % 3)
+        self._content_layout.addLayout(grid)
+        self._content_layout.addStretch(1)
+
+    # ------------------------------------------------------------------
+    # چرخهٔ داده
+    # ------------------------------------------------------------------
+    def refresh_metrics(self) -> None:
+        """بازخوانی snapshot و به‌روزرسانی ناحیهٔ شاخص‌های کلیدی."""
+        snapshot = self.load_snapshot()
+        self._clear_metrics()
+        if snapshot is None or not snapshot.has_data:
+            self._metrics_layout.addWidget(self.build_empty_state(self._unavailable_reason(snapshot)))
+            return
+        self._add_kpi_row(snapshot.metrics)
+
+    @staticmethod
+    def _unavailable_reason(snapshot: DashboardSnapshot | None) -> str:
+        """دلیل نبود داده، ترجیحاً از خود snapshot."""
+        if snapshot is not None and snapshot.unavailable_reason:
+            return snapshot.unavailable_reason
+        return "ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست."
+
+    def _add_kpi_row(self, metrics) -> None:
+        """افزودن ردیف کارت‌های KPI از کتابخانهٔ مشترک."""
+        row = self.build_kpi_row(metrics)
+        if isinstance(row, QHBoxLayout):
+            self._metrics_layout.addLayout(row)
+        else:
+            self._metrics_layout.addWidget(row)
+
+    def _clear_metrics(self) -> None:
+        """پاک‌سازی محتوای قبلی ناحیهٔ شاخص‌ها."""
+        while self._metrics_layout.count():
+            item = self._metrics_layout.takeAt(0)
+            child_layout = item.layout()
+            if child_layout is not None:
+                while child_layout.count():
+                    child = child_layout.takeAt(0)
+                    child_widget = child.widget()
+                    if child_widget is not None:
+                        child_widget.setParent(None)
+                        child_widget.deleteLater()
+                continue
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
+
+
+    def _open_submodule(self, code: str) -> None:
+        if code != "02":
+            return
+        try:
+            from src.modules.dg07_driver_management.presentation.views.driver_list_view import DriverListDialog
+            DriverListDialog(self).exec()
+        except Exception as exc:
+            QMessageBox.critical(self, "مدیریت رانندگان", str(exc))
+
+
+# نام‌گذاری‌های استاندارد برای یکپارچه‌سازی در MainWindow
+DriverManagementView = DG07DriverManagementView
+DG07DashboardView = DG07DriverManagementView
+DriversView = DG07DriverManagementView
+
+
+################################################################################
+FILE src/modules/dg07_driver_management/presentation/views/driver_list_view.py bytes=7663
+################################################################################
+
+"""فهرست رانندگان روی صفحه مشترک."""
+from __future__ import annotations
+
+from PySide6.QtWidgets import QDialog, QMessageBox, QVBoxLayout
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from src.infrastructure.database.engine import get_engine
+from src.modules.dg07_driver_management.models import DriverModel
+from src.modules.dg07_driver_management.presentation.views.driver_registration_form import DriverRegistrationDialog
+from src.presentation.workspaces.list_workspace import FilterBar, ListWorkspace
+
+_HEADERS = [
+    "ردیف", "کد راننده", "نام و نام خانوادگی", "کد ملی", "شماره گواهینامه",
+    "نوع گواهینامه", "انقضای گواهینامه", "تلفن", "محل سکونت", "وضعیت", "تاریخ استخدام",
+]
+
+
+def _session() -> Session:
+    return Session(get_engine())
+
+
+class DriverListDialog(QDialog):
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("مدیریت رانندگان")
+        self.resize(1280, 760)
+        self._all: list[DriverModel] = []
+        self._page = 1
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.page = ListWorkspace(
+            "رانندگان",
+            "مدیریت اطلاعات رانندگان ناوگان",
+            "داشبورد  ›  مدیریت رانندگان  ›  رانندگان",
+            _HEADERS,
+            self,
+        )
+        self.filters = FilterBar(self.page.filter_layout)
+        layout.addWidget(self.page)
+        self.page.add_requested.connect(lambda: self._open())
+        self.page.edit_requested.connect(self._edit)
+        self.page.view_requested.connect(self._edit)
+        self.page.delete_requested.connect(self._delete)
+        self.page.refresh_requested.connect(self.reload)
+        self.page.page_changed.connect(self._move)
+        self.page.back_button.clicked.connect(self.reject)
+        self.filters.apply_button.clicked.connect(self.reload)
+        self.filters.clear_button.clicked.connect(self._clear)
+        self.reload()
+
+    def _clear(self) -> None:
+        self.filters.search.clear()
+        self.filters.license_type.setCurrentIndex(0)
+        self.filters.status.setCurrentIndex(0)
+        self._page = 1
+        self.reload()
+
+    def reload(self) -> None:
+        try:
+            with _session() as session:
+                rows = list(session.scalars(
+                    select(DriverModel).where(DriverModel.is_deleted.is_(False)).order_by(DriverModel.driver_code)
+                ))
+        except Exception as exc:
+            QMessageBox.critical(self, "رانندگان", str(exc))
+            return
+        query = self.filters.search.text().strip()
+        license_type = self.filters.license_type.currentText()
+        status = self.filters.status.currentText()
+        if query:
+            rows = [r for r in rows if query in " ".join(filter(None, [r.full_name, r.national_id, r.license_number, r.driver_code]))]
+        if license_type != "نوع گواهینامه":
+            rows = [r for r in rows if r.license_type == license_type]
+        if status != "وضعیت":
+            rows = [r for r in rows if r.status == status]
+        self._all = rows
+        self._render()
+
+    def _render(self) -> None:
+        size = self.page.page_size_value()
+        pages = max(1, (len(self._all) + size - 1) // size)
+        self._page = min(self._page, pages)
+        start = (self._page - 1) * size
+        chunk = self._all[start:start + size]
+        values = []
+        for offset, row in enumerate(chunk, start + 1):
+            values.append([
+                str(offset), row.driver_code, row.full_name, row.national_id or "",
+                row.license_number or "", row.license_type or "", row.license_expires_on or "",
+                row.mobile or "", row.residence or "", row.status, row.hired_on or "",
+            ])
+        self.page.fill(values, status_column=9)
+        shown_from = start + 1 if chunk else 0
+        self.page.set_page(self._page, pages, shown_from, start + len(chunk), len(self._all))
+
+    def _row(self, index: int) -> DriverModel | None:
+        absolute = (self._page - 1) * self.page.page_size_value() + index
+        if 0 <= absolute < len(self._all):
+            return self._all[absolute]
+        return None
+
+    @staticmethod
+    def _payload(row: DriverModel) -> dict:
+        return {
+            "id": str(row.id), "driver_code": row.driver_code, "full_name": row.full_name,
+            "national_id": row.national_id or "", "license_number": row.license_number or "",
+            "license_type": row.license_type or "", "license_expires_on": row.license_expires_on or "",
+            "mobile": row.mobile or "", "residence": row.residence or "",
+            "status": row.status, "hired_on": row.hired_on or "",
+        }
+
+    def _open(self, record: dict | None = None) -> None:
+        dialog = DriverRegistrationDialog(self, record)
+        dialog.driver_submitted.connect(self._save)
+        dialog.exec()
+
+    def _edit(self, index: int) -> None:
+        row = self._row(index)
+        if row is not None:
+            self._open(self._payload(row))
+
+    def _save(self, payload: dict) -> None:
+        try:
+            with _session() as session:
+                row = session.get(DriverModel, payload["id"]) if payload.get("id") else None
+                if row is None:
+                    row = DriverModel(
+                        driver_code=payload["driver_code"] or self._next_code(session),
+                        full_name=payload["full_name"], status=payload["status"],
+                    )
+                    session.add(row)
+                row.driver_code = payload["driver_code"] or row.driver_code
+                row.full_name = payload["full_name"]
+                row.national_id = payload["national_id"] or None
+                row.license_number = payload["license_number"] or None
+                row.license_type = payload["license_type"] or None
+                row.license_expires_on = payload["license_expires_on"] or None
+                row.mobile = payload["mobile"] or None
+                row.residence = payload["residence"] or None
+                row.status = payload["status"]
+                row.hired_on = payload["hired_on"] or None
+                session.commit()
+        except Exception as exc:
+            QMessageBox.critical(self, "ثبت راننده", str(exc))
+            return
+        self.reload()
+
+    @staticmethod
+    def _next_code(session: Session) -> str:
+        count = len(list(session.scalars(select(DriverModel.driver_code))))
+        return f"D-{count + 1:03d}"
+
+    def _delete(self, index: int) -> None:
+        row = self._row(index)
+        if row is None:
+            return
+        if QMessageBox.question(self, "حذف", "این راننده حذف شود؟") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            with _session() as session:
+                current = session.get(DriverModel, row.id)
+                if current is not None:
+                    current.is_deleted = True
+                    session.commit()
+        except Exception as exc:
+            QMessageBox.critical(self, "حذف", str(exc))
+            return
+        self.reload()
+
+    def _move(self, page: int) -> None:
+        if page >= 1:
+            self._page = page
+            self._render()
+
+
+################################################################################
+FILE src/modules/dg07_driver_management/presentation/views/driver_registration_form.py bytes=4918
+################################################################################
+"""دیالوگ ثبت و ویرایش راننده — DG07."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit,
+    QMessageBox, QVBoxLayout, QWidget,
+)
+from src.presentation.styles.theme import resolve_ui_font, theme
+
+
+class DriverRegistrationDialog(QDialog):
+    driver_submitted = Signal(dict)
+
+    def __init__(self, parent: QWidget | None = None, record: dict | None = None) -> None:
+        super().__init__(parent)
+        self._record_id = (record or {}).get("id")
+        self.setWindowTitle("ویرایش راننده" if self._record_id else "ثبت راننده جدید")
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.setMinimumWidth(480)
+        self.setFont(resolve_ui_font(theme.typography.body))
+        palette = theme.palette
+        self.setStyleSheet(
+            f"QDialog {{ background: {palette.surface}; color: {palette.text_primary}; }}"
+            f"QLineEdit, QComboBox {{ background: {palette.surface}; color: {palette.text_primary}; "
+            f"border: 1px solid {palette.border}; padding: 6px; border-radius: 6px; }}"
+        )
+        root_layout = QVBoxLayout(self)
+        form_layout = QFormLayout()
+        form_layout.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        self.driver_code = QLineEdit(); self.driver_code.setPlaceholderText("مثال: D-001")
+        self.full_name = QLineEdit()
+        self.national_id = QLineEdit(); self.national_id.setMaxLength(10)
+        self.license_number = QLineEdit()
+        self.license_type = QComboBox(); self.license_type.addItems(["سنگین", "سبک"])
+        self.license_expires_on = QLineEdit(); self.license_expires_on.setPlaceholderText("1404/01/01")
+        self.mobile = QLineEdit()
+        self.residence = QLineEdit()
+        self.status = QComboBox(); self.status.addItems(["فعال", "در حال بررسی", "غیرفعال"])
+        self.hired_on = QLineEdit(); self.hired_on.setPlaceholderText("1404/01/01")
+        for label, widget in (
+            ("کد راننده", self.driver_code), ("نام و نام خانوادگی *", self.full_name),
+            ("کد ملی", self.national_id), ("شماره گواهینامه", self.license_number),
+            ("نوع گواهینامه", self.license_type), ("انقضای گواهینامه", self.license_expires_on),
+            ("موبایل", self.mobile), ("محل سکونت", self.residence),
+            ("وضعیت", self.status), ("تاریخ استخدام", self.hired_on),
+        ):
+            form_layout.addRow(label, widget)
+        if record:
+            self.driver_code.setText(record.get("driver_code") or "")
+            self.full_name.setText(record.get("full_name") or "")
+            self.national_id.setText(record.get("national_id") or "")
+            self.license_number.setText(record.get("license_number") or "")
+            self.license_type.setCurrentText(record.get("license_type") or "سنگین")
+            self.license_expires_on.setText(record.get("license_expires_on") or "")
+            self.mobile.setText(record.get("mobile") or "")
+            self.residence.setText(record.get("residence") or "")
+            self.status.setCurrentText(record.get("status") or "فعال")
+            self.hired_on.setText(record.get("hired_on") or "")
+        root_layout.addLayout(form_layout)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self._submit)
+        buttons.rejected.connect(self.reject)
+        root_layout.addWidget(buttons)
+
+    def _submit(self) -> None:
+        name = self.full_name.text().strip()
+        national_id = self.national_id.text().strip()
+        if not name:
+            QMessageBox.warning(self, "ثبت راننده", "نام راننده الزامی است.")
+            return
+        if national_id and (len(national_id) != 10 or not national_id.isdigit()):
+            QMessageBox.warning(self, "ثبت راننده", "کد ملی باید ۱۰ رقم باشد.")
+            return
+        self.driver_submitted.emit({
+            "id": self._record_id,
+            "driver_code": self.driver_code.text().strip(),
+            "full_name": name,
+            "national_id": national_id,
+            "license_number": self.license_number.text().strip(),
+            "license_type": self.license_type.currentText(),
+            "license_expires_on": self.license_expires_on.text().strip(),
+            "mobile": self.mobile.text().strip(),
+            "residence": self.residence.text().strip(),
+            "status": self.status.currentText(),
+            "hired_on": self.hired_on.text().strip(),
+        })
+        self.accept()
+
+
+################################################################################
+FILE src/presentation/styles/__init__.py bytes=964
+################################################################################
+"""
+???? ????????? ? ????????? ???? ?????? ??????? DDV_ERP.
+??? ???? ?? ????? ???? ???? ????? (Single Source of Truth) ???? ????
+??????? ??????????? ????????? ? ?????????????? ?????? ??? ??????.
+"""
+
+from src.presentation.styles.colors import BrandColors
+from src.presentation.styles.dimensions import Dimensions
+from src.presentation.styles.typography import Typography, resolve_ui_font
+from src.presentation.styles.design_tokens import DesignTokens
+from src.presentation.styles.themes import AppTheme
+from src.presentation.styles.theme_manager import theme_manager, ThemeManager
+from src.presentation.styles.theme import (
+    theme,
+    Theme,
+    Palette,
+    Typography as ThemeTypography,
+)
+
+__all__ = [
+    "BrandColors",
+    "Dimensions",
+    "Typography",
+    "resolve_ui_font",
+    "DesignTokens",
+    "AppTheme",
+    "theme_manager",
+    "ThemeManager",
+    "theme",
+    "Theme",
+    "Palette",
+    "ThemeTypography",
+]
+
+
+################################################################################
+FILE src/presentation/styles/colors.py bytes=1263
+################################################################################
+# -*- coding: utf-8 -*-
+"""پالت رنگ‌های سازمانی و استاندارد سیستم جامع DDV_ERP."""
+
+from __future__ import annotations
+
+
+class BrandColors:
+    # پالت سرمه‌ای و سازمانی (Brand & Sidebar)
+    NAVY_PRIMARY: str = "#1B3458"       # RGB(27, 52, 88) - سایدبار
+    NAVY_TOPBAR: str = "#1F427A"        # RGB(31, 66, 122) - هدر و نوار بالا
+    NAVY_HOVER: str = "#2B5288"
+    NAVY_ACTIVE: str = "#142742"
+
+    # رنگ‌های تاکیدی و اکشن (Accent Colors)
+    BLUE_ACCENT: str = "#1976D2"
+    BLUE_LIGHT: str = "#EBF3FC"
+
+    # وضعیت‌ها و شاخص‌ها (Status Colors)
+    SUCCESS: str = "#10B981"
+    WARNING: str = "#F59E0B"
+    DANGER: str = "#EF4444"
+    INFO: str = "#0EA5E9"
+
+    # پس‌زمینه‌ها و سطوح (Backgrounds & Surfaces)
+    BG_WINDOW: str = "#F1F5F9"
+    BG_CARD: str = "#FFFFFF"
+    BORDER_LIGHT: str = "#E2E8F0"
+    BORDER_INPUT: str = "#CBD5E1"
+
+    # متون (Text Colors)
+    TEXT_PRIMARY: str = "#0F172A"
+    TEXT_MUTED: str = "#64748B"
+    TEXT_WHITE: str = "#FFFFFF"
+
+    # حالت‌های غیرفعال (Disabled States)
+    DISABLED_BG: str = "#E2E8F0"
+    DISABLED_TEXT: str = "#94A3B8"
+
+
+################################################################################
+FILE src/presentation/styles/design_tokens.py bytes=1467
+################################################################################
+# -*- coding: utf-8 -*-
+"""مرکز توزیع توکن‌های طراحی (Single Source of Truth)."""
+
+from __future__ import annotations
+from src.presentation.styles.colors import BrandColors
+from src.presentation.styles.dimensions import Dimensions
+from src.presentation.styles.typography import Typography
+
+
+class DesignTokens:
+    colors = BrandColors()
+    dims = Dimensions()
+    typo = Typography()
+
+    @classmethod
+    def get_button_style(cls, bg_color: str, text_color: str = "#FFFFFF") -> str:
+        """تولید استایل دکمه‌های فرم طبق استانداردهای تعریف‌شده."""
+        return f"""
+            QPushButton {{
+                background-color: {bg_color};
+                color: {text_color};
+                font-family: {cls.typo.FONT_FAMILY};
+                font-size: {cls.typo.FONT_SIZE_BODY_SM}px;
+                font-weight: {cls.typo.WEIGHT_SEMIBOLD};
+                border-radius: {cls.dims.BTN_RADIUS}px;
+                padding-left: {cls.dims.BTN_HORIZONTAL_PADDING}px;
+                padding-right: {cls.dims.BTN_HORIZONTAL_PADDING}px;
+                border: none;
+            }}
+            QPushButton:hover {{
+                background-color: {bg_color}D9;
+            }}
+            QPushButton:disabled {{
+                background-color: {cls.colors.DISABLED_BG};
+                color: {cls.colors.DISABLED_TEXT};
+            }}
+        """
+
+
+################################################################################
+FILE src/presentation/styles/dimensions.py bytes=785
+################################################################################
+# -*- coding: utf-8 -*-
+"""ابعاد، فواصل و شعاع‌های گوشه استاندارد سیستم DDV_ERP."""
+
+from __future__ import annotations
+
+
+class Dimensions:
+    # ابعاد پایه نوارها
+    SIDEBAR_WIDTH: int = 240
+    TOPBAR_HEIGHT: int = 60
+
+    # فواصل استاندارد (Padding & Margin)
+    PAD_XS: int = 4
+    PAD_SM: int = 8
+    PAD_MD: int = 16
+    PAD_LG: int = 24
+    PAD_XL: int = 32
+
+    # شعاع گوشه‌ها (Border Radius)
+    RADIUS_SM: int = 4
+    RADIUS_MD: int = 8
+    RADIUS_LG: int = 12
+    BTN_RADIUS: int = 6
+
+    # دکمه‌ها و المان‌های تعاملی
+    BTN_HEIGHT_SM: int = 32
+    BTN_HEIGHT_MD: int = 38
+    BTN_HEIGHT_LG: int = 44
+    BTN_HORIZONTAL_PADDING: int = 14
+
+
+################################################################################
+FILE src/presentation/styles/theme.py bytes=5512
+################################################################################
+"""توکن‌های طراحی (Design Tokens) لایهٔ Presentation.
+
+قانون R7 دستورالعمل DIR-2026-10-21 می‌گوید هیچ رنگ، فونت، شعاع یا فاصلهٔ
+هاردکدی در Presentation مجاز نیست. همهٔ ویوها باید مقادیر را از این ماژول
+بگیرند تا یک زبان بصری واحد در کل سامانه حاکم باشد.
+
+پیش از این، ده‌ها کد رنگ hex در ۲۱ فایل داشبورد پخش شده بود و پالت‌ها ناسازگار
+بودند (مثلاً «سومین آبی» در dg03–dg06، «آبی نفتی» در dg07 و «آبی روشن» در
+dg02/dg08/dg09/dg10 برای یک کارت یکسان).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Final
+
+from PySide6.QtGui import QFont, QFontDatabase
+
+__all__ = [
+    "Palette",
+    "Spacing",
+    "Radius",
+    "Typography",
+    "Theme",
+    "theme",
+    "resolve_ui_font",
+]
+
+
+@dataclass(frozen=True)
+class Palette:
+    """پالت رنگی سامانه (مقیاس Tailwind)."""
+
+    # خنثی‌ها
+    slate_50: Final[str] = "#F8FAFC"
+    slate_100: Final[str] = "#F1F5F9"
+    slate_200: Final[str] = "#E2E8F0"
+    slate_300: Final[str] = "#CBD5E1"
+    slate_400: Final[str] = "#94A3B8"
+    slate_500: Final[str] = "#64748B"
+    slate_600: Final[str] = "#475569"
+    slate_700: Final[str] = "#334155"
+    slate_800: Final[str] = "#1E293B"
+    slate_900: Final[str] = "#0F172A"
+    navy_900: Final[str] = "#0B1A30"
+
+    # رنگ اصلی (Primary)
+    sky_50: Final[str] = "#F0F9FF"
+    sky_100: Final[str] = "#E0F2FE"
+    sky_400: Final[str] = "#38BDF8"
+    sky_500: Final[str] = "#0EA5E9"
+    sky_600: Final[str] = "#0284C7"
+    sky_700: Final[str] = "#0369A1"
+
+    # رنگ‌های معنایی
+    blue_600: Final[str] = "#2563EB"
+    blue_700: Final[str] = "#1D4ED8"
+    green_600: Final[str] = "#16A34A"
+    green_50: Final[str] = "#F0FDF4"
+    red_50: Final[str] = "#FEF2F2"
+    red_200: Final[str] = "#FECACA"
+    red_700: Final[str] = "#991B1B"
+    red_800: Final[str] = "#7F1D1D"
+    red_600: Final[str] = "#DC2626"
+    amber_500: Final[str] = "#F59E0B"
+    amber_50: Final[str] = "#FFFBEB"
+
+    # سطوح
+    surface: Final[str] = "#FFFFFF"
+    app_background: Final[str] = "#F0F4F9"
+    border: Final[str] = "#E2E8F0"
+    text_primary: Final[str] = "#0F172A"
+    text_secondary: Final[str] = "#64748B"
+    text_inverse: Final[str] = "#FFFFFF"
+
+
+@dataclass(frozen=True)
+class Spacing:
+    """فاصله‌های استاندارد (پیکسل)."""
+
+    xxs: Final[int] = 2
+    xs: Final[int] = 4
+    sm: Final[int] = 8
+    md: Final[int] = 12
+    lg: Final[int] = 16
+    xl: Final[int] = 24
+    xxl: Final[int] = 32
+    xxxl: Final[int] = 48
+
+
+@dataclass(frozen=True)
+class Radius:
+    """شعاع گردی گوشه‌ها (پیکسل)."""
+
+    sm: Final[int] = 6
+    md: Final[int] = 8
+    lg: Final[int] = 10
+    xl: Final[int] = 12
+    pill: Final[int] = 999
+
+
+@dataclass(frozen=True)
+class Typography:
+    """اندازه‌های تایپوگرافی (پیکسل)."""
+
+    caption: Final[int] = 10
+    small: Final[int] = 11
+    body: Final[int] = 12
+    body_large: Final[int] = 13
+    subtitle: Final[int] = 14
+    title: Final[int] = 16
+    headline: Final[int] = 20
+    display: Final[int] = 28
+
+
+@dataclass(frozen=True)
+class Theme:
+    """مجموعهٔ توکن‌های فعال."""
+
+    palette: Palette = Palette()
+    spacing: Spacing = Spacing()
+    radius: Radius = Radius()
+    typography: Typography = Typography()
+
+
+theme = Theme()
+
+
+#: فونت‌های ترجیحی به ترتیب اولویت. اولین فونت نصب‌شده انتخاب می‌شود.
+#: Shabnam در این فهرست نیست چون روی اکثر ویندوزها نصب نیست و بی‌صدا
+#: به فونت لاتین fallback می‌کرد (قلم فارسی درست نمایش داده نمی‌شد).
+PREFERRED_FONT_FAMILIES: Final[tuple[str, ...]] = (
+    "Vazirmatn",
+    "Segoe UI",
+    "Tahoma",
+    "Arial",
+)
+
+#: فونتی که در محیط‌های بدون نمایشگر (که پایگاه فونت Qt خالی است) به‌عنوان
+#: نام فونت اعلام می‌شود تا سیستم‌عامل آن را هنگام رندر واقعی resolve کند.
+HEADLESS_FALLBACK_FAMILY: Final[str] = "Tahoma"
+
+
+def resolve_ui_font(point_size: int = 10) -> QFont:
+    """بهترین فونت موجودِ پشتیبان فارسی را برمی‌گرداند.
+
+    اگر هیچ‌کدام از فونت‌های ترجیحی نصب نباشد، به فونت پیش‌فرض Qt
+    برمی‌گردد — اما هرگز نام فونتِ ناموجود را برنمی‌گرداند.
+
+    در محیط‌های بدون نمایشگر (offscreen/CI) پایگاه فونت Qt **خالی** است؛ در
+    آن حالت نام فونت خالی برنمی‌گردانیم، بلکه یک فونت استانداردِ
+    پشتیبانِ فارسی انتخاب می‌شود تا هنگام رندر واقعی، سیستم‌عامل آن را
+    resolve کند.
+    """
+    available = set(QFontDatabase.families())
+
+    if not available:
+        # محیط headless: پایگاه فونت در دسترس نیست.
+        return QFont(HEADLESS_FALLBACK_FAMILY, point_size)
+
+    for family in PREFERRED_FONT_FAMILIES:
+        if family in available:
+            return QFont(family, point_size)
+    return QFont("", point_size)
+
+
+################################################################################
+FILE src/presentation/styles/theme_manager.py bytes=1804
+################################################################################
+"""
+?????? ????? ????? ? ??????? ????? ?????? ERP.
+????? ????? ???? ????/???? ? ?????????? ?????? ?? QSettings.
+"""
+
+from typing import Optional
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
+
+from src.presentation.styles.themes import AppTheme
+
+
+class ThemeManager:
+    """?????? ????? ?? ? ????? ?????????? ?????? ?? ??? ?????????."""
+
+    SETTINGS_KEY_DARK_MODE = "appearance/dark_mode"
+
+    def __init__(self, organization: str = "DDV", application: str = "DDV_ERP") -> None:
+        self._settings = QSettings(organization, application)
+
+    def is_dark_mode(self) -> bool:
+        """????? ???? ???? ???? ???? ?? ???? ??????? ?????????."""
+        val = self._settings.value(self.SETTINGS_KEY_DARK_MODE, False)
+        if isinstance(val, bool):
+            return val
+        return str(val).lower() in ("true", "1", "yes")
+
+    def set_dark_mode(self, enabled: bool) -> None:
+        """????? ????? ???? ???? ? ????? ??? ?? ?? ??????."""
+        self._settings.setValue(self.SETTINGS_KEY_DARK_MODE, enabled)
+        self.apply_theme()
+
+    def get_stylesheet(self) -> str:
+        """?????? ?????????? ????? ?????? ?? ???? ????."""
+        dark = self.is_dark_mode()
+        # ?? ???? ???????? ??? ?? ??????? dark_mode ?? ?? ????? ??????
+        try:
+            return AppTheme.get_global_stylesheet(dark_mode=dark)
+        except TypeError:
+            return AppTheme.get_global_stylesheet()
+
+    def apply_theme(self, app: Optional[QApplication] = None) -> None:
+        """????? ?????????? ???? ?? ??? ????? ???? QApplication."""
+        target_app = app or QApplication.instance()
+        if target_app is not None:
+            target_app.setStyleSheet(self.get_stylesheet())
+
+
+theme_manager = ThemeManager()
+
+
+################################################################################
+FILE src/presentation/styles/themes.py bytes=4998
+################################################################################
+# -*- coding: utf-8 -*-
+"""
+D.D.Vala ERP - ?????????? ?????? ??????
+???????? ???? ?? ???????? Light ? Dark ?? ??????? ? ??????? ????
+"""
+
+from src.presentation.styles.typography import Typography, resolve_ui_font
+
+
+class AppTheme:
+    """???? ?????? ? ????? ?????????? ?????? ??????"""
+
+    @classmethod
+    def get_global_stylesheet(cls, dark_mode: bool = False) -> str:
+        """????? ?????????? ???? QSS ?????? ?? ???? ???? ?? ????"""
+        font_family = Typography.FONT_FAMILY
+
+        if dark_mode:
+            bg_app = "#0F172A"          # Slate 900
+            bg_surface = "#1E293B"      # Slate 800
+            bg_elevated = "#334155"     # Slate 700
+            border_color = "#334155"
+            border_focus = "#38BDF8"    # Sky 400
+            text_primary = "#F8FAFC"    # Slate 50
+            text_secondary = "#94A3B8"  # Slate 400
+            btn_primary_bg = "#2563EB"  # Blue 600
+            btn_primary_hover = "#1D4ED8"
+            tbl_alt_row = "#1E293B"
+            tbl_row = "#0F172A"
+            input_bg = "#1E293B"
+        else:
+            bg_app = "#F8FAFC"          # Slate 50
+            bg_surface = "#FFFFFF"
+            bg_elevated = "#F1F5F9"     # Slate 100
+            border_color = "#CBD5E1"    # Slate 300
+            border_focus = "#0284C7"    # Sky 600
+            text_primary = "#0F172A"    # Slate 900
+            text_secondary = "#64748B"  # Slate 500
+            btn_primary_bg = "#0284C7"  # Sky 600
+            btn_primary_hover = "#0369A1"
+            tbl_alt_row = "#F8FAFC"
+            tbl_row = "#FFFFFF"
+            input_bg = "#FFFFFF"
+
+        return f"""
+        * {{
+            font-family: {font_family};
+            color: {text_primary};
+        }}
+
+        QMainWindow, QDialog, QWidget#root_container {{
+            background-color: {bg_app};
+        }}
+
+        QFrame#card, QFrame.card, QGroupBox {{
+            background-color: {bg_surface};
+            border: 1px solid {border_color};
+            border-radius: 8px;
+            padding: 8px;
+        }}
+
+        QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
+            background-color: {input_bg};
+            color: {text_primary};
+            border: 1px solid {border_color};
+            border-radius: 6px;
+            padding: 6px 10px;
+            selection-background-color: {btn_primary_bg};
+        }}
+
+        QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{
+            border: 1.5px solid {border_focus};
+        }}
+
+        QComboBox::drop-down {{
+            subcontrol-origin: padding;
+            subcontrol-position: top left;
+            width: 24px;
+            border-left: 1px solid {border_color};
+        }}
+
+        QComboBox QAbstractItemView {{
+            background-color: {bg_surface};
+            color: {text_primary};
+            border: 1px solid {border_color};
+            selection-background-color: {btn_primary_bg};
+            selection-color: #FFFFFF;
+        }}
+
+        QPushButton {{
+            background-color: {bg_elevated};
+            color: {text_primary};
+            border: 1px solid {border_color};
+            border-radius: 6px;
+            padding: 6px 14px;
+            font-weight: 500;
+        }}
+
+        QPushButton:hover {{
+            background-color: {border_color};
+        }}
+
+        QPushButton#primary_button {{
+            background-color: {btn_primary_bg};
+            color: #FFFFFF;
+            border: none;
+        }}
+
+        QPushButton#primary_button:hover {{
+            background-color: {btn_primary_hover};
+        }}
+
+        QTableView, QTableWidget {{
+            background-color: {tbl_row};
+            alternate-background-color: {tbl_alt_row};
+            color: {text_primary};
+            border: 1px solid {border_color};
+            border-radius: 6px;
+            gridline-color: {border_color};
+            selection-background-color: {btn_primary_bg};
+            selection-color: #FFFFFF;
+        }}
+
+        QHeaderView::section {{
+            background-color: {bg_elevated};
+            color: {text_primary};
+            padding: 8px;
+            border: 1px solid {border_color};
+            font-weight: bold;
+        }}
+
+        QScrollBar:vertical {{
+            background: {bg_app};
+            width: 10px;
+            margin: 0;
+            border-radius: 5px;
+        }}
+
+        QScrollBar::handle:vertical {{
+            background: {border_color};
+            min-height: 20px;
+            border-radius: 5px;
+        }}
+
+        QScrollBar::handle:vertical:hover {{
+            background: {text_secondary};
+        }}
+
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+            height: 0px;
+        }}
+
+        QCheckBox {{
+            spacing: 8px;
+            color: {text_primary};
+        }}
+        """
+
+
+################################################################################
+FILE src/presentation/styles/typography.py bytes=1005
+################################################################################
+# -*- coding: utf-8 -*-
+"""
+D.D.Vala ERP - ????? ?????????? ???????
+?????? ???????? ????????? ? ?????? ?? ?????? ???? ????????? ?????
+"""
+
+from PySide6.QtGui import QFont
+
+
+class Typography:
+    """???? ?????? ???? ?????????? ? ?????????? ????????? ??????"""
+    FONT_FAMILY = "Vazirmatn, IRANSans, Tahoma, Segoe UI, sans-serif"
+
+    SIZE_HEADER_1 = 18
+    SIZE_HEADER_2 = 14
+    SIZE_BODY = 10
+    SIZE_CAPTION = 8
+
+    WEIGHT_NORMAL = 400
+    WEIGHT_MEDIUM = 500
+    WEIGHT_BOLD = 700
+
+
+def resolve_ui_font(point_size: int = Typography.SIZE_BODY, weight: int = Typography.WEIGHT_NORMAL) -> QFont:
+    """
+    ????? ? ?????????? ??? QFont ?? ???? ???????? ????????? ????? ??????????
+    """
+    preferred_fonts = ["Vazirmatn", "IRANSans", "Shabnam", "B Yekan", "Tahoma", "Segoe UI"]
+    font = QFont()
+    font.setFamilies(preferred_fonts)
+    font.setPointSize(point_size)
+    font.setWeight(QFont.Weight(weight) if hasattr(QFont, "Weight") else weight)
+    return font
+
+
+################################################################################
+FILE D:\DDV_ERP\src\infrastructure\database\registry.py
+################################################################################
+"""Database model registry.
+
+Maintains two runtime invariants:
+1. Every ORM module importable in the project is actively imported by `register_models()`.
+2. Every table declared on `Base.metadata` has full migration coverage.
+"""
+from __future__ import annotations
+
+import importlib
+import logging
+
+from src.infrastructure.database.base import Base
+from src.infrastructure.database.schema_audit import verify_migration_coverage
+
+logger = logging.getLogger("DDV_ERP.DatabaseRegistry")
+
+REGISTERED_MODULE_PATHS: list[str] = [
+    "src.infrastructure.database.models.crm",
+    "src.masterdata.base.units",
+    "src.masterdata.finance.currencies",
+    "src.masterdata.geography.core_models",
+    "src.masterdata.logistics.core_models",
+    "src.masterdata.logistics.incoterms",
+    "src.masterdata.numbering.sequences",
+    "src.masterdata.organization.companies",
+    "src.masterdata.templates.document_templates",
+    "src.domains.shipment.models",
+    "src.modules.dg01_shipment.models",
+    "src.modules.dg06_fleet_management.models",
+    "src.modules.dg07_driver_management.models",
+]
+
+
+class ModelRegistrationError(RuntimeError):
+    """Raised when one or more registered ORM modules fail to import."""
+
+
+class MissingMigrationError(RuntimeError):
+    """Raised when one or more tables lack Alembic migration coverage."""
+
+
+def register_models(*, verify_migrations: bool = True) -> type[Base]:
+    failures: list[str] = []
+    for module_path in REGISTERED_MODULE_PATHS:
+        try:
+            importlib.import_module(module_path)
+        except Exception as exc:
+            failures.append(f"{module_path}: {exc!r}")
+            logger.error("Failed to import ORM module %s: %s", module_path, exc, exc_info=True)
+
+    if failures:
+        raise ModelRegistrationError(
+            "The following ORM modules could not be registered:\n - "
+            + "\n - ".join(failures)
+        )
+
+    tables = sorted(Base.metadata.tables)
+    logger.info(
+        "DatabaseRegistry: %d tables registered from %d modules.",
+        len(tables),
+        len(REGISTERED_MODULE_PATHS),
+    )
+
+    if verify_migrations:
+        missing = verify_migration_coverage(Base.metadata)
+        if missing:
+            raise MissingMigrationError(
+                "The following ORM tables have no Alembic migration:\n - "
+                + "\n - ".join(missing)
+            )
+        logger.info("DatabaseRegistry: every one of the %d tables is covered by a migration.", len(tables))
+
+    return Base
+
+
+__all__ = [
+    "MissingMigrationError",
+    "ModelRegistrationError",
+    "REGISTERED_MODULE_PATHS",
+    "register_models",
+]
+
+

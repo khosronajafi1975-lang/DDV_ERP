@@ -1,0 +1,2184 @@
+﻿You are a strict audit+fix planner. DO NOT GUESS.
+You will be given raw file contents from a repository.
+Task:
+1) Confirm whether each reported issue B1..B15 exists in the provided files.
+2) For each confirmed issue, propose the minimal patch plan (file, exact edit description).
+Rules:
+- Use only evidence from the provided files.
+- If a file is missing, say 'MISSING' and do not speculate.
+- Do not output any code yet; only a patch plan.
+Return a structured list: ISSUE -> EVIDENCE (file:line or snippet) -> PATCH PLAN.
+INPUT FILES:
+### FILE: src\presentation\main_window.py
+### SHA256: 59A23B24044C40754022FA71152F9AFB1438669B7D628316EE0FBC5F0C7BFC2C
+"""پنجرهٔ اصلی و داشبورد اجرایی سامانهٔ D.D.Vala ERP.
+
+این ماژول **تنها** پوستهٔ (Shell) سامانه است. پیش از این، چهار پوستهٔ رقیب
+(``main_window``، ``navigation_shell``، ``sidebar`` و ``run_desktop.py``) وجود
+داشت که هیچ‌کدام با دیگری کار نمی‌کرد.
+
+قانون R5 رعایت می‌شود: داشبورد اجرایی هیچ عدد ساختگی نمایش نمی‌دهد؛ داده‌ها
+از ``DashboardQueryService`` خوانده می‌شوند و در نبود داده، حالت خالی نمایش
+داده می‌شود.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from src.presentation.dashboard_base import BaseDashboardView
+from src.presentation.module_registry import (
+    MAIN_MODULE,
+    MODULE_BY_CODE,
+    MODULES,
+    load_view_class,
+)
+from src.presentation.styles.theme import theme
+from src.presentation.widgets import KpiCard, ModuleLoadErrorView
+
+logger = logging.getLogger("DDV_ERP.Presentation.MainWindow")
+
+__all__ = ["ExecutiveDashboardView", "SystemSidebar", "MainWindow"]
+
+
+class ExecutiveDashboardView(BaseDashboardView):
+    """داشبورد اجرایی: نمای کلی وضعیت سامانه از داده‌های واقعی."""
+
+    module_code = "DG-MAIN"
+
+    #: هنگام کلیک روی «دسترسی سریع»، کد ماژول درخواست می‌شود.
+    navigate_requested = Signal(str)
+
+    def __init__(self, metrics_provider=None, parent=None) -> None:
+        super().__init__(metrics_provider=metrics_provider, parent=parent)
+        self._build()
+
+    def _build(self) -> None:
+        """ساخت چیدمان داشبورد."""
+        palette = theme.palette
+        self._content_layout.addWidget(
+            self.build_header(
+                "داشبورد اجرایی",
+                "نمای کلی وضعیت سامانهٔ حمل و نقل بین‌المللی",
+            )
+        )
+
+        snapshot = self.load_snapshot()
+        if snapshot is None or not snapshot.has_data:
+            reason = snapshot.unavailable_reason if snapshot is not None else "ارائه‌دهندهٔ داده در دسترس نیست."
+            self._content_layout.addWidget(self.build_empty_state(reason))
+            return
+
+        kpi_row = QHBoxLayout()
+        kpi_row.setSpacing(theme.spacing.md)
+        for metric in snapshot.metrics:
+            kpi_row.addWidget(
+                KpiCard(title=metric.label, value=metric.value, trend_text=metric.trend_text),
+                1,
+            )
+        self._content_layout.addLayout(kpi_row)
+
+        panels = QHBoxLayout()
+        panels.setSpacing(theme.spacing.md)
+
+        quick_access = QFrame()
+        quick_access.setObjectName("quickAccessPanel")
+        quick_access.setStyleSheet(
+            f"""
+            QFrame#quickAccessPanel {{
+                background-color: {palette.surface};
+                border: 1px solid {palette.border};
+                border-radius: {theme.radius.xl}px;
+            }}
+            QLabel#panelTitle {{
+                color: {palette.text_primary};
+                font-size: {theme.typography.subtitle}px;
+                font-weight: 700;
+            }}
+            """
+        )
+        quick_layout = QVBoxLayout(quick_access)
+        quick_layout.setContentsMargins(theme.spacing.lg, theme.spacing.lg, theme.spacing.lg, theme.spacing.lg)
+        quick_layout.setSpacing(theme.spacing.sm)
+
+        panel_title = QLabel("دسترسی سریع")
+        panel_title.setObjectName("panelTitle")
+        quick_layout.addWidget(panel_title)
+
+        for entry in MODULES[:6]:
+            button = QPushButton(f"{entry.code} — {entry.title}")
+            button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet(
+                f"""
+                QPushButton {{
+                    text-align: right;
+                    padding: {theme.spacing.sm}px {theme.spacing.md}px;
+                    border: 1px solid {palette.border};
+                    border-radius: {theme.radius.md}px;
+                    color: {palette.text_primary};
+                    background-color: {palette.surface};
+                    font-size: {theme.typography.caption}px;
+                }}
+                QPushButton:hover {{
+                    border-color: {palette.sky_500};
+                    color: {palette.sky_600};
+                }}
+                """
+            )
+            button.clicked.connect(lambda _checked=False, code=entry.code: self.navigate_requested.emit(code))
+            quick_layout.addWidget(button)
+
+        quick_layout.addStretch(1)
+        panels.addWidget(quick_access, 1)
+        self._content_layout.addLayout(panels)
+
+
+class SystemSidebar(QFrame):
+    """سایدبار راست‌چین ماژول‌های DG."""
+
+    module_selected = Signal(str)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("systemSidebar")
+        self.setFixedWidth(280)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.buttons: dict[str, QPushButton] = {}
+        self._build()
+
+    def _build(self) -> None:
+        """ساخت دکمه‌های ماژول از رجیستری canonical."""
+        palette = theme.palette
+        self.setStyleSheet(
+            f"""
+            QFrame#systemSidebar {{
+                background-color: {palette.navy_900};
+                border: none;
+            }}
+            """
+        )
+
+        container = QWidget()
+        container.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        container.setStyleSheet("background: transparent;")
+
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+
+        for entry in (MAIN_MODULE, *MODULES):
+            button = QPushButton(entry.title)
+            button.setCheckable(True)
+            button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet(
+                f"""
+                QPushButton {{
+                    background-color: transparent;
+                    color: {palette.text_inverse};
+                    text-align: right;
+                    padding-right: 16px;
+                    padding-left: 10px;
+                    padding-top: 9px;
+                    padding-bottom: 9px;
+                    border-radius: {theme.radius.md}px;
+                    font-size: {theme.typography.body}px;
+                    font-weight: 500;
+                    border: none;
+                }}
+                QPushButton:hover {{
+                    background-color: {palette.slate_800};
+                    color: {palette.text_inverse};
+                }}
+                QPushButton:checked {{
+                    background-color: {palette.sky_600};
+                    color: {palette.text_inverse};
+                    font-weight: bold;
+                }}
+                """
+            )
+            button.clicked.connect(lambda _checked=False, code=entry.code: self.handle_click(code))
+            layout.addWidget(button)
+            self.buttons[entry.code] = button
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet(
+            f"""
+            QScrollArea {{ border: none; background-color: {palette.navy_900}; }}
+            QScrollBar:vertical {{ width: 6px; background: transparent; }}
+            QScrollBar::handle:vertical {{ background: {palette.slate_700}; border-radius: 3px; }}
+            """
+        )
+        scroll.setWidget(container)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(scroll)
+
+    def handle_click(self, code: str) -> None:
+        """فعال‌کردن دکمهٔ انتخاب‌شده و انتشار کد ماژول."""
+        for module_code, button in self.buttons.items():
+            button.setChecked(module_code == code)
+        self.module_selected.emit(code)
+
+
+class MainWindow(QMainWindow):
+    """پنجرهٔ اصلی: سایدبار ۲۱ ماژول DG + ناحیهٔ نمایش ویو."""
+
+    def __init__(self, db_manager: object | None = None, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("D.D.Vala ERP - سامانه جامع حمل و نقل بین‌المللی")
+        self.setMinimumSize(1200, 720)
+
+        self.db_manager = db_manager
+        self.stacked_widget = QStackedWidget()
+        self.loaded_views: dict[str, QWidget] = {}
+
+        self._setup_layout()
+
+    def _setup_layout(self) -> None:
+        """چیدمان اصلی پنجره."""
+        palette = theme.palette
+        central = QWidget()
+        self.setCentralWidget(central)
+        central.setStyleSheet(f"background-color: {palette.app_background};")
+
+        root_layout = QHBoxLayout(central)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+
+        self.sidebar = SystemSidebar()
+        self.sidebar.module_selected.connect(self.navigate_to_module)
+        root_layout.addWidget(self.sidebar)
+
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        scroll_area.setStyleSheet(
+            f"""
+            QScrollArea {{ border: none; background-color: {palette.app_background}; }}
+            QScrollBar:vertical {{ width: 6px; background: transparent; }}
+            QScrollBar::handle:vertical {{ background: {palette.slate_300}; border-radius: 3px; }}
+            """
+        )
+        scroll_area.setWidget(self.stacked_widget)
+        root_layout.addWidget(scroll_area, stretch=1)
+
+        dashboard = ExecutiveDashboardView(metrics_provider=self._build_metrics_provider())
+        dashboard.navigate_requested.connect(self.navigate_to_module)
+        self.stacked_widget.addWidget(dashboard)
+        self.loaded_views[MAIN_MODULE.code] = dashboard
+
+    def _build_metrics_provider(self):
+        """ساخت ارائه‌دهندهٔ دادهٔ داشبورد (در صورت امکان)."""
+        try:
+            from src.infrastructure.analytics.dashboard_query_service import (
+                DashboardQueryService,
+            )
+            from src.infrastructure.database.session import sync_engine
+
+            return DashboardQueryService(engine_factory=lambda: sync_engine)
+        except Exception as exc:  # noqa: BLE001 - نبود DB نباید مانع باز شدن برنامه شود
+            logger.warning("ارائه‌دهندهٔ دادهٔ داشبورد در دسترس نیست: %s", exc)
+            return None
+
+    def navigate_to_module(self, code: str) -> None:
+        """بارگذاری و نمایش ماژول انتخاب‌شده.
+
+        خطا هرگز بلعیده نمی‌شود: در صورت شکست بارگذاری، یک نمای خطای صریح به
+        کاربر نشان داده می‌شود و استثنا به‌صورت کامل در لاگ ثبت می‌گردد.
+        """
+        if code in self.loaded_views:
+            self.stacked_widget.setCurrentWidget(self.loaded_views[code])
+            return
+
+        entry = MODULE_BY_CODE.get(code)
+        if entry is None:
+            logger.error("کد ماژول ناشناخته دریافت شد: %s", code)
+            return
+
+        try:
+            view_class = load_view_class(entry)
+            loaded_widget = view_class()
+        except Exception as exc:  # noqa: BLE001 - خطا باید به کاربر نمایش داده شود
+            loaded_widget = ModuleLoadErrorView(entry.code, entry.title, exc)
+
+        self.stacked_widget.addWidget(loaded_widget)
+        self.loaded_views[code] = loaded_widget
+        self.stacked_widget.setCurrentWidget(loaded_widget)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    import sys
+
+    from PySide6.QtWidgets import QApplication
+
+    application = QApplication(sys.argv)
+    window = MainWindow()
+    window.showMaximized()
+    sys.exit(application.exec())
+
+
+### FILE: src\bootstrap.py
+### MISSING
+
+### FILE: src\infrastructure\database\models\crm.py
+### SHA256: C088C2D3CC8C68C28A69F4ED873592590E2DA5E0BDFB58B5D0562D43F5769FA1
+"""Canonical CRM ORM models.
+
+This module is the **single** ORM definition of the CRM aggregate in the
+whole codebase (``src/infrastructure/database/models/crm.py``).  Domain code
+must never declare a second mapping for these tables; it consumes the pure
+entities of :mod:`src.domains.crm.customer.models` instead.
+
+Every persisted value space is imported from :mod:`src.core.enums`, so the
+PostgreSQL ``ENUM`` types emitted by Alembic always match the ORM.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from src.core.enums import (
+    ContractStatus,
+    CustomerStatus,
+    CustomerTier,
+    CustomerType,
+    InteractionType,
+    OpportunityStage,
+)
+from src.infrastructure.database.base import AuditMixin, Base
+
+
+class Customer(Base, AuditMixin):
+    """مشتریان (crm_customers) — the canonical customer aggregate root."""
+
+    __tablename__ = "crm_customers"
+    __table_args__ = (Index("ix_crm_customers_search", "customer_code", "name", "national_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    customer_code: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    customer_type: Mapped[CustomerType] = mapped_column(
+        SAEnum(CustomerType, name="crm_customer_type_enum"),
+        default=CustomerType.CORPORATE,
+        nullable=False,
+    )
+    tier: Mapped[CustomerTier] = mapped_column(
+        SAEnum(CustomerTier, name="crm_customer_tier_enum"),
+        default=CustomerTier.BRONZE,
+        nullable=False,
+    )
+    status: Mapped[CustomerStatus] = mapped_column(
+        SAEnum(CustomerStatus, name="crm_customer_status_enum"),
+        default=CustomerStatus.ACTIVE,
+        nullable=False,
+    )
+
+    # شناسه ملی / کد اقتصادی / شماره ثبت
+    national_id: Mapped[str | None] = mapped_column(String(50), unique=True, index=True, nullable=True)
+    economic_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    registration_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+    # اطلاعات تماس
+    phone: Mapped[str] = mapped_column(String(50), nullable=False)
+    mobile: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    city: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    province: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    # اطلاعات مالی و اعتباری
+    credit_limit: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0.00"), nullable=False)
+    current_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0.00"), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # روابط (Relationships)
+    interactions: Mapped[list[CustomerInteraction]] = relationship(
+        "CustomerInteraction", back_populates="customer", cascade="all, delete-orphan"
+    )
+    opportunities: Mapped[list[SalesOpportunity]] = relationship(
+        "SalesOpportunity", back_populates="customer", cascade="all, delete-orphan"
+    )
+    contracts: Mapped[list[CustomerContract]] = relationship(
+        "CustomerContract", back_populates="customer", cascade="all, delete-orphan"
+    )
+    contacts: Mapped[list[CustomerContact]] = relationship(
+        "CustomerContact", back_populates="customer", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<Customer(id={self.id}, code='{self.customer_code}', name='{self.name}')>"
+
+
+class CustomerContact(Base, AuditMixin):
+    """مخاطبین و افراد رابط مشتریان (crm_customer_contacts)."""
+
+    __tablename__ = "crm_customer_contacts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    last_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    role: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    customer: Mapped[Customer] = relationship("Customer", back_populates="contacts")
+
+
+class CustomerInteraction(Base, AuditMixin):
+    """تاریخچه تعاملات، جلسات و تماس‌ها با مشتری (crm_interactions)."""
+
+    __tablename__ = "crm_interactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+
+    interaction_type: Mapped[InteractionType] = mapped_column(
+        SAEnum(InteractionType, name="crm_interaction_type_enum"),
+        default=InteractionType.CALL,
+        nullable=False,
+    )
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    interaction_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    follow_up_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    is_completed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    customer: Mapped[Customer] = relationship("Customer", back_populates="interactions")
+
+
+class SalesOpportunity(Base, AuditMixin):
+    """فرصت‌های فروش و مراحل پایپ‌لاین (crm_opportunities)."""
+
+    __tablename__ = "crm_opportunities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    stage: Mapped[OpportunityStage] = mapped_column(
+        SAEnum(OpportunityStage, name="crm_opportunity_stage_enum"),
+        default=OpportunityStage.LEAD,
+        nullable=False,
+    )
+    estimated_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0.00"), nullable=False)
+    probability: Mapped[int] = mapped_column(Integer, default=10, nullable=False)  # 0 to 100 %
+    expected_closing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    customer: Mapped[Customer] = relationship("Customer", back_populates="opportunities")
+
+
+class CustomerContract(Base, AuditMixin):
+    """قراردادها و توافقات تجاری مشتریان (crm_contracts)."""
+
+    __tablename__ = "crm_contracts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("crm_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+
+    contract_number: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    total_value: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0.00"), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[ContractStatus] = mapped_column(
+        SAEnum(ContractStatus, name="crm_contract_status_enum"),
+        default=ContractStatus.DRAFT,
+        nullable=False,
+    )
+    terms_and_conditions: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    customer: Mapped[Customer] = relationship("Customer", back_populates="contracts")
+
+
+__all__ = [
+    "Customer",
+    "CustomerContact",
+    "CustomerContract",
+    "CustomerInteraction",
+    "SalesOpportunity",
+]
+
+
+### FILE: alembic\versions\20261004_create_crm_tables.py
+### SHA256: B66F462794E92A536460A34445F3526B9F7CF1004C510FD6CCD412D7DDCECA9E
+"""create crm_customers, crm_customer_contacts, crm_interactions, crm_opportunities, crm_contracts
+
+Revision ID: 20261004_crm_init
+Revises: 873e4d6b173b
+
+این فایل **به‌صورت خودکار** از ``Base.metadata`` تولید شده است
+(``python -m tools.generate_migration``). ستون‌ها، قیدها، ایندکس‌ها،
+کامنت‌ها و نوع‌های enum دقیقاً با مدل‌های ORM منطبق‌اند؛ بنابراین drift بین
+مدل و اسکیما ساختاراً ناممکن است.
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
+
+from alembic import op
+
+# revision identifiers, used by Alembic.
+revision: str = "20261004_crm_init"
+down_revision: str | None = "873e4d6b173b"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+#: PostgreSQL enum types used by the CRM tables (members must match the ORM).
+ENUM_TYPES: dict[str, tuple[str, ...]] = {
+    "crm_customer_type_enum": (
+        "INDIVIDUAL",
+        "CORPORATE",
+        "GOVERNMENTAL",
+    ),
+    "crm_customer_tier_enum": (
+        "BRONZE",
+        "SILVER",
+        "GOLD",
+        "PLATINUM",
+    ),
+    "crm_customer_status_enum": (
+        "ACTIVE",
+        "INACTIVE",
+        "BLOCKED",
+    ),
+    "crm_interaction_type_enum": (
+        "CALL",
+        "MEETING",
+        "EMAIL",
+        "SUPPORT_TICKET",
+        "SITE_VISIT",
+    ),
+    "crm_opportunity_stage_enum": (
+        "LEAD",
+        "PROSPECT",
+        "PROPOSAL",
+        "NEGOTIATION",
+        "WON",
+        "LOST",
+    ),
+    "crm_contract_status_enum": (
+        "DRAFT",
+        "ACTIVE",
+        "EXPIRED",
+        "TERMINATED",
+    ),
+}
+
+
+def upgrade() -> None:
+    """create crm_customers, crm_customer_contacts, crm_interactions, crm_opportunities, crm_contracts"""
+    crm_customer_type_enum_type = postgresql.ENUM(
+        "INDIVIDUAL",
+        "CORPORATE",
+        "GOVERNMENTAL",
+        name="crm_customer_type_enum",
+        create_type=True,
+    )
+    crm_customer_type_enum_type.create(op.get_bind(), checkfirst=True)
+    crm_customer_tier_enum_type = postgresql.ENUM(
+        "BRONZE",
+        "SILVER",
+        "GOLD",
+        "PLATINUM",
+        name="crm_customer_tier_enum",
+        create_type=True,
+    )
+    crm_customer_tier_enum_type.create(op.get_bind(), checkfirst=True)
+    crm_customer_status_enum_type = postgresql.ENUM(
+        "ACTIVE",
+        "INACTIVE",
+        "BLOCKED",
+        name="crm_customer_status_enum",
+        create_type=True,
+    )
+    crm_customer_status_enum_type.create(op.get_bind(), checkfirst=True)
+    op.create_table(
+        "crm_customers",
+        sa.Column(
+            sa.Integer(),
+            name="id",
+            primary_key=True,
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=50),
+            name="customer_code",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=255),
+            name="name",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=255),
+            name="company_name",
+        ),
+        sa.Column(
+            postgresql.ENUM(
+                "INDIVIDUAL",
+                "CORPORATE",
+                "GOVERNMENTAL",
+                name="crm_customer_type_enum",
+                create_type=False,
+            ),
+            name="customer_type",
+            nullable=False,
+        ),
+        sa.Column(
+            postgresql.ENUM(
+                "BRONZE",
+                "SILVER",
+                "GOLD",
+                "PLATINUM",
+                name="crm_customer_tier_enum",
+                create_type=False,
+            ),
+            name="tier",
+            nullable=False,
+        ),
+        sa.Column(
+            postgresql.ENUM(
+                "ACTIVE",
+                "INACTIVE",
+                "BLOCKED",
+                name="crm_customer_status_enum",
+                create_type=False,
+            ),
+            name="status",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=50),
+            name="national_id",
+        ),
+        sa.Column(
+            sa.String(length=32),
+            name="economic_code",
+        ),
+        sa.Column(
+            sa.String(length=50),
+            name="registration_number",
+        ),
+        sa.Column(
+            sa.String(length=50),
+            name="phone",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=32),
+            name="mobile",
+        ),
+        sa.Column(
+            sa.String(length=128),
+            name="email",
+        ),
+        sa.Column(
+            sa.String(length=128),
+            name="website",
+        ),
+        sa.Column(
+            sa.String(length=20),
+            name="postal_code",
+        ),
+        sa.Column(
+            sa.Text(),
+            name="address",
+        ),
+        sa.Column(
+            sa.String(length=64),
+            name="city",
+        ),
+        sa.Column(
+            sa.String(length=64),
+            name="province",
+        ),
+        sa.Column(
+            sa.Numeric(precision=18, scale=2),
+            name="credit_limit",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Numeric(precision=18, scale=2),
+            name="current_balance",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Text(),
+            name="notes",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="created_at",
+            nullable=False,
+            comment="Record creation timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="updated_at",
+            nullable=False,
+            comment="Record last update timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="created_by",
+            comment="Audit user ID of creator",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="updated_by",
+            comment="Audit user ID of modifier",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_active",
+            nullable=False,
+            comment="Record operational state flag",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_deleted",
+            nullable=False,
+            comment="Soft-delete audit flag (Hard delete strictly prohibited)",
+        ),
+    )
+    op.create_index(op.f("ix_crm_customers_customer_code"), "crm_customers", ["customer_code"], unique=True)
+    op.create_index(op.f("ix_crm_customers_name"), "crm_customers", ["name"])
+    op.create_index(op.f("ix_crm_customers_national_id"), "crm_customers", ["national_id"], unique=True)
+    op.create_index(op.f("ix_crm_customers_search"), "crm_customers", ["customer_code", "name", "national_id"])
+    op.create_table(
+        "crm_customer_contacts",
+        sa.Column(
+            sa.Integer(),
+            name="id",
+            primary_key=True,
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Integer(),
+            sa.ForeignKey("crm_customers.id", ondelete="CASCADE"),
+            name="customer_id",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=200),
+            name="name",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="first_name",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="last_name",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="role",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="email",
+        ),
+        sa.Column(
+            sa.String(length=50),
+            name="phone",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_primary",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="created_at",
+            nullable=False,
+            comment="Record creation timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="updated_at",
+            nullable=False,
+            comment="Record last update timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="created_by",
+            comment="Audit user ID of creator",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="updated_by",
+            comment="Audit user ID of modifier",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_active",
+            nullable=False,
+            comment="Record operational state flag",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_deleted",
+            nullable=False,
+            comment="Soft-delete audit flag (Hard delete strictly prohibited)",
+        ),
+    )
+    op.create_index(op.f("ix_crm_customer_contacts_customer_id"), "crm_customer_contacts", ["customer_id"])
+    crm_interaction_type_enum_type = postgresql.ENUM(
+        "CALL",
+        "MEETING",
+        "EMAIL",
+        "SUPPORT_TICKET",
+        "SITE_VISIT",
+        name="crm_interaction_type_enum",
+        create_type=True,
+    )
+    crm_interaction_type_enum_type.create(op.get_bind(), checkfirst=True)
+    op.create_table(
+        "crm_interactions",
+        sa.Column(
+            sa.Integer(),
+            name="id",
+            primary_key=True,
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Integer(),
+            sa.ForeignKey("crm_customers.id", ondelete="CASCADE"),
+            name="customer_id",
+            nullable=False,
+        ),
+        sa.Column(
+            postgresql.ENUM(
+                "CALL",
+                "MEETING",
+                "EMAIL",
+                "SUPPORT_TICKET",
+                "SITE_VISIT",
+                name="crm_interaction_type_enum",
+                create_type=False,
+            ),
+            name="interaction_type",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=255),
+            name="subject",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.DateTime(),
+            name="interaction_date",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Text(),
+            name="description",
+        ),
+        sa.Column(
+            sa.Date(),
+            name="follow_up_date",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_completed",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Text(),
+            name="notes",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="created_at",
+            nullable=False,
+            comment="Record creation timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="updated_at",
+            nullable=False,
+            comment="Record last update timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="created_by",
+            comment="Audit user ID of creator",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="updated_by",
+            comment="Audit user ID of modifier",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_active",
+            nullable=False,
+            comment="Record operational state flag",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_deleted",
+            nullable=False,
+            comment="Soft-delete audit flag (Hard delete strictly prohibited)",
+        ),
+    )
+    op.create_index(op.f("ix_crm_interactions_customer_id"), "crm_interactions", ["customer_id"])
+    crm_opportunity_stage_enum_type = postgresql.ENUM(
+        "LEAD",
+        "PROSPECT",
+        "PROPOSAL",
+        "NEGOTIATION",
+        "WON",
+        "LOST",
+        name="crm_opportunity_stage_enum",
+        create_type=True,
+    )
+    crm_opportunity_stage_enum_type.create(op.get_bind(), checkfirst=True)
+    op.create_table(
+        "crm_opportunities",
+        sa.Column(
+            sa.Integer(),
+            name="id",
+            primary_key=True,
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Integer(),
+            sa.ForeignKey("crm_customers.id", ondelete="CASCADE"),
+            name="customer_id",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=255),
+            name="title",
+            nullable=False,
+        ),
+        sa.Column(
+            postgresql.ENUM(
+                "LEAD",
+                "PROSPECT",
+                "PROPOSAL",
+                "NEGOTIATION",
+                "WON",
+                "LOST",
+                name="crm_opportunity_stage_enum",
+                create_type=False,
+            ),
+            name="stage",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Numeric(precision=18, scale=2),
+            name="estimated_amount",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Integer(),
+            name="probability",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Date(),
+            name="expected_closing_date",
+        ),
+        sa.Column(
+            sa.Text(),
+            name="notes",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="created_at",
+            nullable=False,
+            comment="Record creation timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="updated_at",
+            nullable=False,
+            comment="Record last update timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="created_by",
+            comment="Audit user ID of creator",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="updated_by",
+            comment="Audit user ID of modifier",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_active",
+            nullable=False,
+            comment="Record operational state flag",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_deleted",
+            nullable=False,
+            comment="Soft-delete audit flag (Hard delete strictly prohibited)",
+        ),
+    )
+    op.create_index(op.f("ix_crm_opportunities_customer_id"), "crm_opportunities", ["customer_id"])
+    crm_contract_status_enum_type = postgresql.ENUM(
+        "DRAFT",
+        "ACTIVE",
+        "EXPIRED",
+        "TERMINATED",
+        name="crm_contract_status_enum",
+        create_type=True,
+    )
+    crm_contract_status_enum_type.create(op.get_bind(), checkfirst=True)
+    op.create_table(
+        "crm_contracts",
+        sa.Column(
+            sa.Integer(),
+            name="id",
+            primary_key=True,
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Integer(),
+            sa.ForeignKey("crm_customers.id", ondelete="CASCADE"),
+            name="customer_id",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=64),
+            name="contract_number",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.String(length=255),
+            name="title",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Numeric(precision=18, scale=2),
+            name="total_value",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Date(),
+            name="start_date",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Date(),
+            name="end_date",
+        ),
+        sa.Column(
+            postgresql.ENUM(
+                "DRAFT",
+                "ACTIVE",
+                "EXPIRED",
+                "TERMINATED",
+                name="crm_contract_status_enum",
+                create_type=False,
+            ),
+            name="status",
+            nullable=False,
+        ),
+        sa.Column(
+            sa.Text(),
+            name="terms_and_conditions",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="created_at",
+            nullable=False,
+            comment="Record creation timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.DateTime(timezone=True),
+            name="updated_at",
+            nullable=False,
+            comment="Record last update timestamp (UTC)",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="created_by",
+            comment="Audit user ID of creator",
+        ),
+        sa.Column(
+            sa.String(length=100),
+            name="updated_by",
+            comment="Audit user ID of modifier",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_active",
+            nullable=False,
+            comment="Record operational state flag",
+        ),
+        sa.Column(
+            sa.Boolean(),
+            name="is_deleted",
+            nullable=False,
+            comment="Soft-delete audit flag (Hard delete strictly prohibited)",
+        ),
+    )
+    op.create_index(op.f("ix_crm_contracts_contract_number"), "crm_contracts", ["contract_number"], unique=True)
+    op.create_index(op.f("ix_crm_contracts_customer_id"), "crm_contracts", ["customer_id"])
+
+
+def downgrade() -> None:
+
+    """برگشت به وضعیت قبل."""
+    op.drop_table("crm_contracts")
+    op.drop_table("crm_opportunities")
+    op.drop_table("crm_interactions")
+    op.drop_table("crm_customer_contacts")
+    op.drop_table("crm_customers")
+    for _type_name in ENUM_TYPES:
+        op.execute(f"DROP TYPE IF EXISTS {_type_name}")
+
+
+
+### FILE: alembic\env.py
+### SHA256: F15D178CF9F3707A2292C4EF223D1AD1807B573CD4006BBA663A158474D51E02
+import sys
+from os.path import abspath, dirname, join
+from logging.config import fileConfig
+
+from sqlalchemy import engine_from_config
+from sqlalchemy import pool
+from alembic import context
+
+# 1. افزودن مسیر ریشه پروژه به PYTHONPATH
+sys.path.insert(0, abspath(join(dirname(__file__), '..')))
+
+# 2. ایمپورت تنظیمات مرکزی پایگاه داده برای حل تعارض DSN
+try:
+    from config.database import db_config
+except ImportError:
+    from DDV_ERP.config.database import db_config
+
+# 3. ایمپورت Base و رجیستری مدل‌ها
+from src.infrastructure.database.base import Base
+from src.infrastructure.database.registry import register_models
+
+# 4. رجیستر کردن تمام مدل‌های متادیتا
+register_models()
+
+config = context.config
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+# تزریق پویای آدرس دیتابیس از کانفیگ مرکزی (جلوگیری از خواندن مقدار پیش‌فرض dd_vala)
+config.set_main_option("sqlalchemy.url", db_config.sync_url)
+
+# 5. اتصال به متادیتای یکپارچه
+target_metadata = Base.metadata
+
+def include_object(object, name, type_, reflected, compare_to):
+    if type_ == "table" and name == "alembic_version":
+        return False
+    return True
+
+def run_migrations_offline() -> None:
+    url = config.get_main_option("sqlalchemy.url")
+    context.configure(
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "pyformat"},
+        include_schemas=True,
+        include_object=include_object,
+        version_table_schema="public",
+    )
+
+    with context.begin_transaction():
+        context.run_migrations()
+
+def run_migrations_online() -> None:
+    connectable = engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+
+    with connectable.connect() as connection:
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_schemas=True,
+            include_object=include_object,
+            version_table_schema="public",
+        )
+
+        with context.begin_transaction():
+            context.run_migrations()
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()
+
+
+### FILE: alembic.ini
+### SHA256: 5FFCB6A99BDE6873AC21D75617861CCE5C23D7E9E7D6FD232F11702288E5F05B
+[alembic]
+script_location = alembic
+prepend_sys_path = .
+version_path_separator = os
+
+sqlalchemy.url = postgresql+psycopg2://postgres:***REDACTED***@localhost:5432/ddvala_erp_prod
+[loggers]
+keys = root,sqlalchemy,alembic
+
+[handlers]
+keys = console
+
+[formatters]
+keys = generic
+
+[logger_root]
+level = WARN
+handlers = console
+qualname =
+
+[logger_sqlalchemy]
+level = WARN
+handlers =
+qualname = sqlalchemy.engine
+
+[logger_alembic]
+level = INFO
+handlers =
+qualname = alembic
+
+[handler_console]
+class = StreamHandler
+args = (sys.stderr,)
+level = NOTSET
+formatter = generic
+
+[formatter_generic]
+format = %(levelname)-5.5s [%(name)s] %(message)s
+datefmt = %H:%M:%S
+
+
+### FILE: src\infrastructure\database\registry.py
+### SHA256: 1FCB40E289246CC487EF0CF57F339FB7FCC91CD085AFEF9E6C5CDE6773FAEE7D
+"""Database model registry.
+
+The registry is the single place that knows which ORM modules belong to the
+application.  Every entry must point at a module that really exists and
+really declares ORM models; importing a broken module is a **hard error**,
+never a silently skipped entry.
+
+Two invariants are enforced on every call:
+
+1. every module of :data:`REGISTERED_MODULE_PATHS` imports successfully;
+2. every table declared in ``Base.metadata`` is covered by an Alembic
+   migration (see :mod:`src.infrastructure.database.schema_audit`).
+"""
+
+from __future__ import annotations
+
+import importlib
+import logging
+
+from src.infrastructure.database.base import Base
+from src.infrastructure.database.schema_audit import verify_migration_coverage
+
+logger = logging.getLogger("DDV_ERP.DatabaseRegistry")
+
+#: Every module that declares ORM models.  The list mirrors the real tree.
+REGISTERED_MODULE_PATHS: list[str] = [
+    # Infrastructure — canonical CRM ORM
+    "src.infrastructure.database.models.crm",
+    # Master data — reference tables of the ``masterdata`` schema
+    "src.masterdata.base.units",
+    "src.masterdata.finance.currencies",
+    "src.masterdata.geography.core_models",
+    "src.masterdata.logistics.core_models",
+    "src.masterdata.logistics.incoterms",
+    "src.masterdata.numbering.sequences",
+    "src.masterdata.organization.companies",
+    "src.masterdata.templates.document_templates",
+    # Operational aggregates
+    "src.domains.shipment.models",
+    "src.modules.dg01_shipment.models",
+]
+
+
+class ModelRegistrationError(RuntimeError):
+    """Raised when one or more ORM modules could not be registered."""
+
+
+class MissingMigrationError(RuntimeError):
+    """Raised when an ORM table has no corresponding Alembic migration."""
+
+
+def register_models(*, verify_migrations: bool = True) -> type[Base]:
+    """Import every registered ORM module and return the shared ``Base``.
+
+    Args:
+        verify_migrations: when ``True`` (default) the ORM tables are
+            compared against the Alembic revision files and a
+            :class:`MissingMigrationError` is raised on any gap.  The
+            ``alembic`` environment disables the check while generating a new
+            revision, because the pending revision does not exist yet.
+
+    Raises:
+        ModelRegistrationError: when at least one module fails to import.
+        MissingMigrationError: when an ORM table has no migration.
+    """
+    failures: list[str] = []
+    for module_path in REGISTERED_MODULE_PATHS:
+        try:
+            importlib.import_module(module_path)
+        except Exception as exc:  # noqa: BLE001 - collected and re-raised below
+            failures.append(f"{module_path}: {exc!r}")
+            logger.error("Failed to import model module '%s': %s", module_path, exc)
+
+    if failures:
+        message = "The following ORM modules could not be registered:\n - " + "\n - ".join(failures)
+        raise ModelRegistrationError(message)
+
+    tables = sorted(Base.metadata.tables)
+    logger.info(
+        "DatabaseRegistry: %d tables registered from %d modules.",
+        len(tables),
+        len(REGISTERED_MODULE_PATHS),
+    )
+
+    if verify_migrations:
+        missing = verify_migration_coverage(Base.metadata)
+        if missing:
+            message = "The following ORM tables have no Alembic migration:\n - " + "\n - ".join(missing)
+            raise MissingMigrationError(message)
+        logger.info(
+            "DatabaseRegistry: every one of the %d tables is covered by a migration.",
+            len(tables),
+        )
+
+    return Base
+
+
+__all__ = [
+    "MissingMigrationError",
+    "ModelRegistrationError",
+    "REGISTERED_MODULE_PATHS",
+    "register_models",
+]
+
+
+### FILE: src\infrastructure\database\lifecycle.py
+### SHA256: BA57410442F433B3280E18A853525B62AF396DB7C2E770EBC94658495BF740C2
+"""Database lifecycle management.
+
+Alembic is the **single** schema authority of DDV ERP (rule R1).  This module
+therefore never creates, alters or drops a table.  It only verifies that
+
+* the database server is reachable, and
+* the applied migration revision matches the revision files of the code base.
+
+Use ``alembic upgrade head`` to change the schema.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from src.infrastructure.database.engine import get_engine
+from src.infrastructure.database.schema_audit import project_root
+
+logger = logging.getLogger("DDV_ERP.Infrastructure")
+
+
+class DatabaseNotInitializedError(RuntimeError):
+    """Raised when the database schema is not migrated up to the code base."""
+
+
+class DatabaseManager:
+    """Verifies the state of the database connection and of the schema."""
+
+    def __init__(self, engine: Engine | None = None) -> None:
+        """Bind the manager to the application engine (the single engine)."""
+        self.engine = engine or get_engine()
+
+    # ------------------------------------------------------------------
+    # Connectivity
+    # ------------------------------------------------------------------
+    def check_connection(self) -> None:
+        """Verify that the database answers a trivial query."""
+        with self.engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        logger.info("Database connection verified.")
+
+    # ------------------------------------------------------------------
+    # Migration state
+    # ------------------------------------------------------------------
+    @staticmethod
+    def head_revision() -> str | None:
+        """Return the head revision declared by the Alembic revision files."""
+        config = Config()
+        config.set_main_option("script_location", str(project_root() / "alembic"))
+        script = ScriptDirectory.from_config(config)
+        return script.get_current_head()
+
+    def current_revision(self) -> str | None:
+        """Return the revision currently applied to the database."""
+        with self.engine.connect() as connection:
+            result = connection.execute(text("SELECT version_num FROM alembic_version")).first()
+        return result[0] if result else None
+
+    def check_migrations(self) -> str:
+        """Verify that the database schema matches the code base.
+
+        Returns:
+            The revision that is currently applied.
+
+        Raises:
+            DatabaseNotInitializedError: when the database has never been
+                migrated or is behind the revision files of the code base.
+        """
+        applied = self.current_revision()
+        head = self.head_revision()
+
+        if applied is None:
+            raise DatabaseNotInitializedError(
+                "پایگاه داده هنوز مهاجرت نشده است. دستور «alembic upgrade head» را اجرا کنید."
+            )
+        if head is not None and applied != head:
+            raise DatabaseNotInitializedError(
+                f"نسخهٔ اعمال‌شدهٔ پایگاه داده ({applied}) با نسخهٔ کد ({head}) "
+                "هم‌خوانی ندارد. دستور «alembic upgrade head» را اجرا کنید."
+            )
+        logger.info("Database schema is up to date (revision %s).", applied)
+        return applied
+
+    # ------------------------------------------------------------------
+    # Compatibility entry point
+    # ------------------------------------------------------------------
+    def init_database(self) -> None:
+        """Verify connectivity and migration state.
+
+        This method used to create the schema with ``metadata.create_all``,
+        which competed with Alembic.  It now performs a read-only check and
+        never modifies the database.
+        """
+        self.check_connection()
+        self.check_migrations()
+
+    def get_session(self) -> Session:
+        """Return a new database session bound to the application engine."""
+        return Session(self.engine)
+
+
+__all__ = [
+    "DatabaseManager",
+    "DatabaseNotInitializedError",
+]
+
+
+### FILE: src\domains\shipment\inquiry_service.py
+### SHA256: 78148DACD5A79994053B3643D38967AB74421BF50DD2443549CBDFE5B2A6DDA0
+"""Logistics shipment inquiry calculation and domain service.
+
+The service speaks the field vocabulary of :mod:`src.domains.shipment.models`:
+``inquiry_number``, ``cargo_dimensions``, ``quantity`` and ``service_type``.
+The business number is allocated from the real numbering sequence instead of
+a hard-coded literal, and every inquiry is committed to the database.
+"""
+
+from __future__ import annotations
+
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from src.core.enums import InquiryStatus
+from src.domains.shipment.models import (
+    InquiryCargoDimension,
+    InquiryCase,
+    InquiryQuoteLine,
+)
+from src.domains.shipment.repository import INQUIRY_DOCUMENT_TYPE, ShipmentRepository
+
+#: Divisor used for the air freight volumetric weight (IATA: 1 CBM = 166.67 kg).
+AIR_VOLUMETRIC_DIVISOR = Decimal("6000")
+#: Divisor used for the road freight volumetric weight (1 CBM = 333.33 kg).
+ROAD_VOLUMETRIC_DIVISOR = Decimal("3000")
+
+
+class InquiryValidationError(Exception):
+    """Raised when an inquiry payload violates a domain invariant."""
+
+
+class InquiryService:
+    """Calculates and persists logistics inquiries."""
+
+    def __init__(self, repo: ShipmentRepository) -> None:
+        """Bind the service to a shipment repository."""
+        self.repo = repo
+
+    # ------------------------------------------------------------------
+    # Pure calculations
+    # ------------------------------------------------------------------
+    @staticmethod
+    def calculate_cbm(length_cm: float, width_cm: float, height_cm: float, qty: int = 1) -> Decimal:
+        """Return the cubic volume of one package line in CBM."""
+        length = Decimal(str(length_cm))
+        width = Decimal(str(width_cm))
+        height = Decimal(str(height_cm))
+        quantity = Decimal(str(qty))
+        value = (length * width * height * quantity) / Decimal("1000000")
+        return value.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+
+    @staticmethod
+    def calculate_volumetric_weight(
+        dims_or_l: list[dict[str, Any]] | float,
+        width_cm_or_mode: float | str | None = None,
+        height_cm: float | None = None,
+        qty: int = 1,
+        mode: str = "AIR",
+    ) -> Decimal:
+        """Return the volumetric weight of a cargo description.
+
+        The air divisor is ``6000`` (1 CBM = 166.67 kg) and the road divisor is
+        ``3000`` (1 CBM = 333.33 kg).
+        """
+        if isinstance(dims_or_l, list):
+            if not dims_or_l:
+                raise InquiryValidationError("ابعاد نمی‌تواند خالی باشد.")
+            current_mode = width_cm_or_mode if isinstance(width_cm_or_mode, str) else mode
+            divisor = AIR_VOLUMETRIC_DIVISOR if str(current_mode).upper() == "AIR" else ROAD_VOLUMETRIC_DIVISOR
+            total = Decimal("0.0")
+            for dimension in dims_or_l:
+                length = Decimal(str(dimension["length_cm"]))
+                width = Decimal(str(dimension["width_cm"]))
+                height = Decimal(str(dimension["height_cm"]))
+                quantity = Decimal(str(dimension.get("qty", 1)))
+                total += (length * width * height * quantity) / divisor
+            return total.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+
+        divisor = AIR_VOLUMETRIC_DIVISOR if str(mode).upper() == "AIR" else ROAD_VOLUMETRIC_DIVISOR
+        length = Decimal(str(dims_or_l))
+        width = Decimal(str(width_cm_or_mode))
+        height = Decimal(str(height_cm))
+        quantity = Decimal(str(qty))
+        total = (length * width * height * quantity) / divisor
+        return total.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+
+    @staticmethod
+    def chargeable_weight(gross_weight: float, volumetric_weight: float) -> Decimal:
+        """Return the greater of the gross and the volumetric weight."""
+        return Decimal(str(max(float(gross_weight), float(volumetric_weight))))
+
+    # ------------------------------------------------------------------
+    # Persistence
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _to_status(value: Any) -> InquiryStatus:
+        """Coerce a payload value into a valid :class:`InquiryStatus`."""
+        if value is None:
+            return InquiryStatus.DRAFT
+        if isinstance(value, InquiryStatus):
+            return value
+        try:
+            return InquiryStatus(str(value).strip().upper())
+        except ValueError as exc:
+            raise InquiryValidationError(f"وضعیت استعلام «{value}» معتبر نیست.") from exc
+
+    def create_inquiry(self, payload: dict[str, Any]) -> InquiryCase:
+        """Create, calculate and persist an inquiry case."""
+        customer_name = payload.get("customer_name")
+        if not customer_name:
+            raise InquiryValidationError("نام مشتری الزامی است.")
+
+        dimensions = payload.get("dimensions", []) or []
+        cbm_total = Decimal("0.0")
+        for dimension in dimensions:
+            cbm_total += self.calculate_cbm(
+                dimension["length_cm"],
+                dimension["width_cm"],
+                dimension["height_cm"],
+                dimension.get("qty", 1),
+            )
+
+        transport_mode = payload.get("transport_mode", "air")
+        volumetric_weight = (
+            self.calculate_volumetric_weight(dimensions, transport_mode) if dimensions else Decimal("0.0")
+        )
+        gross_weight = Decimal(str(payload.get("gross_weight", 0.0)))
+        chargeable = max(gross_weight, volumetric_weight)
+
+        quotes = payload.get("quote_lines", []) or []
+        quote_total = Decimal(str(sum(Decimal(str(q.get("amount", 0))) for q in quotes)))
+
+        case = InquiryCase(
+            customer_id=payload.get("customer_id"),
+            customer_name=customer_name,
+            status=self._to_status(payload.get("status")),
+            transport_mode=transport_mode,
+            cargo_type=payload.get("cargo_type"),
+            origin_country=payload.get("origin_country"),
+            origin_city=payload.get("origin_city"),
+            destination_country=payload.get("destination_country"),
+            destination_city=payload.get("destination_city"),
+            incoterm=payload.get("incoterm"),
+            total_weight_kg=float(gross_weight),
+            total_volume_cbm=float(cbm_total),
+            volumetric_weight=float(volumetric_weight),
+            chargeable_weight=float(chargeable),
+            quote_total=float(quote_total),
+            target_price=payload.get("target_price"),
+            currency=payload.get("currency", "USD"),
+            notes=payload.get("notes"),
+        )
+
+        for dimension in dimensions:
+            case.cargo_dimensions.append(
+                InquiryCargoDimension(
+                    package_type=dimension.get("package_type"),
+                    quantity=dimension.get("qty", 1),
+                    length_cm=float(dimension["length_cm"]),
+                    width_cm=float(dimension["width_cm"]),
+                    height_cm=float(dimension["height_cm"]),
+                    gross_weight_kg=float(dimension.get("gross_weight", 0.0)),
+                    is_stackable=bool(dimension.get("is_stackable", False)),
+                )
+            )
+
+        for quote in quotes:
+            case.quote_lines.append(
+                InquiryQuoteLine(
+                    service_type=quote.get("charge_key", quote.get("service_type", "freight")),
+                    currency=quote.get("currency", case.currency),
+                    buy_rate=Decimal(str(quote.get("buy_rate", 0))),
+                    sell_rate=Decimal(str(quote.get("amount", quote.get("sell_rate", 0)))),
+                    carrier_agent=quote.get("carrier_agent"),
+                    remarks=quote.get("charge_name_fa", quote.get("remarks")),
+                )
+            )
+
+        return self.repo.create(case, document_type=INQUIRY_DOCUMENT_TYPE)
+
+
+__all__ = [
+    "AIR_VOLUMETRIC_DIVISOR",
+    "ROAD_VOLUMETRIC_DIVISOR",
+    "InquiryService",
+    "InquiryValidationError",
+]
+
+
+### FILE: src\domains\shipment\models.py
+### SHA256: C734ADBDF9DD6AC38F09524B5F0DBA474388998C373F4C398C99CB2535230FDF
+"""Shipment inquiry ORM models.
+
+These tables are the operational storage of the logistics inquiry aggregate.
+They are created exclusively by Alembic (``alembic/versions/``).
+
+Field naming contract used by the whole shipment slice:
+
+* ``inquiry_number`` -- the business number of an inquiry.
+* ``cargo_dimensions`` -- relationship to :class:`InquiryCargoDimension`.
+* ``quantity`` -- piece count of a cargo dimension row.
+* ``service_type`` -- the charge key of a quote line.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from src.core.enums import InquiryStatus
+from src.infrastructure.database.base import Base
+
+# Imported for its side effect: the ``crm_customers`` table must be present in
+# the shared metadata before the ``inquiry_cases.customer_id`` foreign key is
+# resolved by SQLAlchemy.
+from src.infrastructure.database.models import crm as _crm_models  # noqa: F401
+
+
+class InquiryCase(Base):
+    """A customer logistics inquiry (inquiry_cases)."""
+
+    __tablename__ = "inquiry_cases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    inquiry_number: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crm_customers.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    customer_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    status: Mapped[InquiryStatus] = mapped_column(
+        Enum(InquiryStatus, name="inquiry_status_enum"),
+        default=InquiryStatus.DRAFT,
+        nullable=False,
+        index=True,
+    )
+    transport_mode: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    cargo_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    origin_country: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    origin_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    destination_country: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    destination_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    incoterm: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    total_weight_kg: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    total_volume_cbm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    volumetric_weight: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    chargeable_weight: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    quote_total: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    target_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    currency: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC), nullable=False
+    )
+
+    cargo_dimensions: Mapped[list[InquiryCargoDimension]] = relationship(
+        "InquiryCargoDimension",
+        back_populates="inquiry_case",
+        cascade="all, delete-orphan",
+    )
+    quote_lines: Mapped[list[InquiryQuoteLine]] = relationship(
+        "InquiryQuoteLine",
+        back_populates="inquiry_case",
+        cascade="all, delete-orphan",
+    )
+    attachments: Mapped[list[InquiryAttachment]] = relationship(
+        "InquiryAttachment",
+        back_populates="inquiry_case",
+        cascade="all, delete-orphan",
+    )
+
+
+class InquiryCargoDimension(Base):
+    """A single cargo dimension line of an inquiry."""
+
+    __tablename__ = "inquiry_cargo_dimensions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    inquiry_case_id: Mapped[int] = mapped_column(
+        ForeignKey("inquiry_cases.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    package_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    length_cm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    width_cm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    height_cm: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    gross_weight_kg: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    is_stackable: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    inquiry_case: Mapped[InquiryCase] = relationship("InquiryCase", back_populates="cargo_dimensions")
+
+
+class InquiryQuoteLine(Base):
+    """A single priced service line of an inquiry."""
+
+    __tablename__ = "inquiry_quote_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    inquiry_case_id: Mapped[int] = mapped_column(
+        ForeignKey("inquiry_cases.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    service_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)
+    buy_rate: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0.0, nullable=False)
+    sell_rate: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0.0, nullable=False)
+    carrier_agent: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    validity_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    inquiry_case: Mapped[InquiryCase] = relationship("InquiryCase", back_populates="quote_lines")
+
+
+class InquiryAttachment(Base):
+    """A document attached to an inquiry."""
+
+    __tablename__ = "inquiry_attachments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    inquiry_case_id: Mapped[int] = mapped_column(
+        ForeignKey("inquiry_cases.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    file_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    file_size_kb: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+    inquiry_case: Mapped[InquiryCase] = relationship("InquiryCase", back_populates="attachments")
+
+
+__all__ = [
+    "InquiryAttachment",
+    "InquiryCargoDimension",
+    "InquiryCase",
+    "InquiryQuoteLine",
+]
+
+
+### FILE: src\domains\crm\customer\service.py
+### SHA256: 291ECB6DAC236E9782B9E41C8C4F202B273ACD16944AD18FD03859CDC8A30877
+"""Customer application service.
+
+The service depends exclusively on the
+:class:`src.domains.crm.customer.models.CustomerRepository` protocol.  There
+is no in-memory fallback, no seed data and no hidden state: every call either
+persists through the repository or raises.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from src.core.enums import CustomerStatus, CustomerTier, CustomerType
+from src.domains.crm.customer.models import CustomerEntity, CustomerRepository
+
+
+class CustomerValidationError(ValueError):
+    """Raised when a customer payload violates a domain invariant."""
+
+
+class CustomerService:
+    """Use cases around the customer aggregate."""
+
+    def __init__(self, repo: CustomerRepository) -> None:
+        """Bind the service to a repository implementation."""
+        self.repo = repo
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _require(payload: Mapping[str, Any], field: str) -> str:
+        """Return a mandatory string field or raise a validation error."""
+        value = payload.get(field)
+        if value is None or not str(value).strip():
+            raise CustomerValidationError(f"فیلد «{field}» الزامی است.")
+        return str(value).strip()
+
+    @staticmethod
+    def _to_decimal(value: Any, field: str) -> Decimal:
+        """Convert a value into a :class:`~decimal.Decimal` safely."""
+        if value is None:
+            return Decimal("0.00")
+        try:
+            return Decimal(str(value))
+        except (InvalidOperation, ValueError) as exc:
+            raise CustomerValidationError(f"مقدار «{field}» عددی معتبر نیست.") from exc
+
+    @staticmethod
+    def _to_enum(enum_cls: Any, value: Any, default: Any) -> Any:
+        """Coerce ``value`` into ``enum_cls``, falling back to ``default``."""
+        if value is None:
+            return default
+        if isinstance(value, enum_cls):
+            return value
+        try:
+            return enum_cls(str(value).strip().upper())
+        except ValueError:
+            return default
+
+    # ------------------------------------------------------------------
+    # Use cases
+    # ------------------------------------------------------------------
+    def create_customer(self, payload: Mapping[str, Any]) -> CustomerEntity:
+        """Create and persist a customer.
+
+        ``customer_code`` is mandatory unless it can be derived from the
+        caller supplied ``code`` alias.
+        """
+        name = self._require(payload, "name")
+        phone = self._require(payload, "phone")
+        customer_code = payload.get("customer_code") or payload.get("code")
+        if customer_code is None or not str(customer_code).strip():
+            raise CustomerValidationError("فیلد «customer_code» الزامی است.")
+        customer_code = str(customer_code).strip()
+
+        national_id = payload.get("national_id")
+        national_id = str(national_id).strip() if national_id else None
+        if national_id and self.repo.get_by_national_id(national_id) is not None:
+            raise CustomerValidationError(f"مشتری با شناسه ملی {national_id} قبلاً در سیستم ثبت شده است.")
+        if self.repo.get_by_code(customer_code) is not None:
+            raise CustomerValidationError(f"مشتری با کد {customer_code} قبلاً در سیستم ثبت شده است.")
+
+        entity = CustomerEntity(
+            customer_code=customer_code,
+            name=name,
+            company_name=payload.get("company_name"),
+            customer_type=self._to_enum(CustomerType, payload.get("customer_type"), CustomerType.CORPORATE),
+            tier=self._to_enum(CustomerTier, payload.get("tier"), CustomerTier.BRONZE),
+            status=self._to_enum(CustomerStatus, payload.get("status"), CustomerStatus.ACTIVE),
+            national_id=national_id,
+            economic_code=payload.get("economic_code"),
+            registration_number=payload.get("registration_number"),
+            phone=phone,
+            mobile=payload.get("mobile"),
+            email=payload.get("email"),
+            website=payload.get("website"),
+            postal_code=payload.get("postal_code"),
+            address=payload.get("address"),
+            city=payload.get("city"),
+            province=payload.get("province"),
+            credit_limit=self._to_decimal(payload.get("credit_limit"), "credit_limit"),
+            current_balance=self._to_decimal(payload.get("current_balance"), "current_balance"),
+            notes=payload.get("notes"),
+        )
+        return self.repo.create(entity)
+
+    def update_customer(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity:
+        """Apply ``updates`` to an existing customer and persist them."""
+        if self.repo.get_by_id(customer_id) is None:
+            raise LookupError(f"مشتری با شناسه {customer_id} یافت نشد.")
+
+        payload = dict(updates)
+        if "national_id" in payload:
+            national_id = payload["national_id"]
+            national_id = str(national_id).strip() if national_id else None
+            existing = self.repo.get_by_national_id(national_id) if national_id else None
+            if existing is not None and existing.id != customer_id:
+                raise CustomerValidationError(f"مشتری با شناسه ملی {national_id} قبلاً در سیستم ثبت شده است.")
+            payload["national_id"] = national_id
+        if "customer_type" in payload:
+            payload["customer_type"] = self._to_enum(CustomerType, payload["customer_type"], CustomerType.CORPORATE)
+        if "tier" in payload:
+            payload["tier"] = self._to_enum(CustomerTier, payload["tier"], CustomerTier.BRONZE)
+        if "status" in payload:
+            payload["status"] = self._to_enum(CustomerStatus, payload["status"], CustomerStatus.ACTIVE)
+        if "credit_limit" in payload:
+            payload["credit_limit"] = self._to_decimal(payload["credit_limit"], "credit_limit")
+        if "current_balance" in payload:
+            payload["current_balance"] = self._to_decimal(payload["current_balance"], "current_balance")
+
+        updated = self.repo.update(customer_id, payload)
+        if updated is None:
+            raise LookupError(f"مشتری با شناسه {customer_id} یافت نشد.")
+        return updated
+
+    def get_customer(self, customer_id: int) -> CustomerEntity | None:
+        """Return a customer by id, or ``None``."""
+        return self.repo.get_by_id(customer_id)
+
+    def list_customers(
+        self,
+        *,
+        search: str | None = None,
+        customer_type: CustomerType | None = None,
+        tier: CustomerTier | None = None,
+        status: CustomerStatus | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[CustomerEntity]:
+        """Return a filtered list of customers."""
+        return self.repo.list_customers(
+            search=search,
+            customer_type=customer_type,
+            tier=tier,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+
+    def deactivate_customer(self, customer_id: int) -> bool:
+        """Soft-delete a customer."""
+        return self.repo.soft_delete(customer_id)
+
+
+__all__ = ["CustomerService", "CustomerValidationError"]
+
+
+### FILE: tests\unit\crm\test_customer_service.py
+### SHA256: A86FB6A9F07A11BF12E2C0610D5219E9F57155CE99F6E339D3D3663509F98BA5
+"""Unit tests for the customer application service.
+
+The service performs real persistence through the repository protocol; there
+is no in-memory fallback and no seeded fixture data.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from src.core.enums import CustomerTier, CustomerType
+from src.domains.crm.customer.service import (
+    CustomerService,
+    CustomerValidationError,
+)
+
+
+@pytest.fixture
+def payload() -> dict:
+    """Return a valid customer payload."""
+    return {
+        "customer_code": "CUST-0001",
+        "company_name": "شرکت پتروشیمی زاگرس",
+        "name": "شرکت پتروشیمی زاگرس",
+        "national_id": "10109988112",
+        "customer_type": CustomerType.CORPORATE,
+        "tier": CustomerTier.GOLD,
+        "email": "zagros@petro.com",
+        "phone": "+982188009988",
+    }
+
+
+def test_service_create_customer(customer_service: CustomerService, payload: dict) -> None:
+    """A customer is created and persisted."""
+    result = customer_service.create_customer(payload)
+
+    assert result is not None
+    assert result.id is not None and result.id > 0
+    assert result.customer_code == "CUST-0001"
+    assert result.company_name == "شرکت پتروشیمی زاگرس"
+    assert result.customer_type == CustomerType.CORPORATE
+    assert result.tier == CustomerTier.GOLD
+
+    assert customer_service.get_customer(result.id) is not None
+
+
+def test_service_duplicate_national_id_raises_error(customer_service: CustomerService, payload: dict) -> None:
+    """A duplicate national identifier is rejected."""
+    customer_service.create_customer(payload)
+
+    duplicate = dict(payload, customer_code="CUST-0002")
+    with pytest.raises(CustomerValidationError) as excinfo:
+        customer_service.create_customer(duplicate)
+
+    assert "شناسه ملی" in str(excinfo.value)
+
+
+def test_service_duplicate_code_raises_error(customer_service: CustomerService, payload: dict) -> None:
+    """A duplicate business code is rejected."""
+    customer_service.create_customer(payload)
+
+    with pytest.raises(CustomerValidationError):
+        customer_service.create_customer(dict(payload, national_id="9999999999"))
+
+
+def test_service_update_customer(customer_service: CustomerService, payload: dict) -> None:
+    """Updates are applied to the persisted customer."""
+    created = customer_service.create_customer(payload)
+
+    updated = customer_service.update_customer(
+        created.id,
+        {
+            "phone": "+982199887766",
+            "tier": CustomerTier.PLATINUM,
+            "notes": "مشتری استراتژیک حوزه ترانزیت",
+        },
+    )
+
+    assert updated.phone == "+982199887766"
+    assert updated.tier == CustomerTier.PLATINUM
+    assert updated.notes == "مشتری استراتژیک حوزه ترانزیت"
+
+    stored = customer_service.get_customer(created.id)
+    assert stored is not None
+    assert stored.tier == CustomerTier.PLATINUM
+
+
+def test_service_update_unknown_customer_raises(customer_service: CustomerService) -> None:
+    """Updating a missing customer raises a lookup error."""
+    with pytest.raises(LookupError):
+        customer_service.update_customer(4242, {"phone": "02100000000"})
+
+
+def test_service_requires_name_and_phone(customer_service: CustomerService) -> None:
+    """Mandatory fields are validated before touching the database."""
+    with pytest.raises(CustomerValidationError):
+        customer_service.create_customer({"customer_code": "CUST-0003"})
+
+    with pytest.raises(CustomerValidationError):
+        customer_service.create_customer({"customer_code": "CUST-0004", "name": "بدون تلفن"})
+
+
+def test_service_deactivate_customer(customer_service: CustomerService, payload: dict) -> None:
+    """A deactivated customer disappears from the repository."""
+    created = customer_service.create_customer(payload)
+
+    assert customer_service.deactivate_customer(created.id) is True
+    assert customer_service.get_customer(created.id) is None
+
+
+### FILE: run_dg21.py
+### MISSING
+
+### FILE: src\modules\dg21_dashboard\presentation\views\dg21_dashboard_view.py
+### MISSING
+

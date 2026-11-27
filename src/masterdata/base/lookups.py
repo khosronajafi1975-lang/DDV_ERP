@@ -21,7 +21,7 @@ class LookupBase(Base):
 
     __abstract__ = True
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, init=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
     name_fa: Mapped[str] = mapped_column(String(200), nullable=False)
     name_en: Mapped[str | None] = mapped_column(String(200), nullable=True, default=None)
@@ -33,14 +33,12 @@ class LookupBase(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
-        init=False,
     )
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         onupdate=func.now(),
         nullable=True,
         default=None,
-        init=False,
     )
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)

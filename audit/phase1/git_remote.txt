@@ -1,0 +1,2 @@
+﻿origin	https://YOUR_TOKEN@github.com/YOUR_USERNAME/YOUR_REPO.git (fetch)
+origin	https://YOUR_TOKEN@github.com/YOUR_USERNAME/YOUR_REPO.git (push)

@@ -31,6 +31,8 @@ from PySide6.QtWidgets import (
     QDateEdit,
 )
 
+from src.presentation.styles.theme import resolve_ui_font, theme
+
 logger = logging.getLogger("DDV_ERP.Modules.DG02.Views.CustomerManagement")
 
 __all__ = ["CustomerManagementView"]
@@ -47,60 +49,62 @@ class CustomerManagementView(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        
-        # ذخیره داده‌های ردیف‌های جدول در حافظه داخلی برای پیشگیری از خطا در خواندن
+
         self._table_records: List[Dict[str, str]] = []
 
-        # استایل پایه صفحه
-        self.setStyleSheet("""
-            QWidget {
-                background-color: #F0F4F8;
-                color: #1E293B;
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-                font-size: 13px;
-            }
-            QLabel {
-                color: #334155;
-            }
+        p = theme.palette
+        s = theme.spacing
+        typo = theme.typography
+        family = resolve_ui_font(typo.body_large).family()
+        self.setStyleSheet(f"""
+            QWidget {{
+                background-color: {p.app_background};
+                color: {p.slate_800};
+                font-family: '{family}';
+                font-size: {typo.body_large}px;
+            }}
+            QLabel {{
+                color: {p.slate_700};
+            }}
         """)
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(16, 12, 16, 12)
+        main_layout.setContentsMargins(s.lg, s.md, s.lg, s.md)
         main_layout.setSpacing(10)
 
-        # ۱. هدر اصلی
         main_layout.addLayout(self._build_top_header())
-
-        # ۲. پنل فیلتر پیشرفته تاشو
         main_layout.addWidget(self._build_filter_panel())
-
-        # ۳. نوار ابزار عملیاتی
         main_layout.addLayout(self._build_action_toolbar())
-
-        # ۴. جدول ۱۲ ستونی داده‌ها
         main_layout.addWidget(self._build_data_table(), 1)
-
-        # ۵. نوار پاورقی و صفحه‌بندی
         main_layout.addLayout(self._build_footer_bar())
 
     def _build_top_header(self) -> QHBoxLayout:
         """ساخت هدر اصلی صفحه شامل مسیر راهنما، عنوان اصلی و دکمه بازگشت."""
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
         layout = QHBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
 
         title_layout = QVBoxLayout()
-        title_layout.setSpacing(2)
+        title_layout.setSpacing(theme.spacing.xxs)
 
         lbl_breadcrumb = QLabel("داشبورد  >  مدیریت ارتباط با مشتریان  >  مشتریان")
-        lbl_breadcrumb.setStyleSheet("color: #64748B; font-size: 11px; font-weight: 500;")
+        lbl_breadcrumb.setStyleSheet(
+            f"color: {p.text_secondary}; font-size: {typo.small}px; font-weight: 500;"
+        )
         title_layout.addWidget(lbl_breadcrumb)
 
         lbl_title = QLabel("مشتریان")
-        lbl_title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0F172A;")
+        lbl_title.setStyleSheet(
+            f"font-size: {typo.headline}px; font-weight: bold; color: {p.text_primary};"
+        )
         title_layout.addWidget(lbl_title)
 
         lbl_subtitle = QLabel("مدیریت اطلاعات مشتریان و کارفرمایان")
-        lbl_subtitle.setStyleSheet("color: #64748B; font-size: 11px;")
+        lbl_subtitle.setStyleSheet(
+            f"color: {p.text_secondary}; font-size: {typo.small}px;"
+        )
         title_layout.addWidget(lbl_subtitle)
 
         layout.addLayout(title_layout)
@@ -108,19 +112,19 @@ class CustomerManagementView(QWidget):
 
         self.btn_back = QPushButton("بازگشت به منو اصلی")
         self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_back.setStyleSheet("""
-            QPushButton {
-                background-color: #0EA5E9;
-                color: #FFFFFF;
+        self.btn_back.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.sky_500};
+                color: {p.text_inverse};
                 border: none;
-                border-radius: 6px;
+                border-radius: {r.sm}px;
                 padding: 6px 14px;
                 font-weight: bold;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                background-color: #0284C7;
-            }
+                font-size: {typo.body}px;
+            }}
+            QPushButton:hover {{
+                background-color: {p.sky_600};
+            }}
         """)
         self.btn_back.clicked.connect(self.back_to_crm_requested.emit)
         layout.addWidget(self.btn_back, alignment=Qt.AlignmentFlag.AlignTop)
@@ -129,53 +133,55 @@ class CustomerManagementView(QWidget):
 
     def _build_filter_panel(self) -> QFrame:
         """ساخت پنل فیلتر پیشرفته همراه با قابلیت تاشو (Collapsible)."""
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
         panel_card = QFrame()
-        panel_card.setStyleSheet("""
-            QFrame#filterPanel {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 8px;
-            }
+        panel_card.setStyleSheet(f"""
+            QFrame#filterPanel {{
+                background-color: {p.surface};
+                border: 1px solid {p.border};
+                border-radius: {r.md}px;
+            }}
         """)
         panel_card.setObjectName("filterPanel")
         card_layout = QVBoxLayout(panel_card)
         card_layout.setContentsMargins(14, 10, 14, 10)
-        card_layout.setSpacing(8)
+        card_layout.setSpacing(theme.spacing.sm)
 
-        # نوار سربرگ فیلتر
         filter_header_layout = QHBoxLayout()
         lbl_filter_title = QLabel("🔍 جستجوی پیشرفته")
-        lbl_filter_title.setStyleSheet("color: #1E293B; font-weight: bold; font-size: 12px;")
+        lbl_filter_title.setStyleSheet(
+            f"color: {p.slate_800}; font-weight: bold; font-size: {typo.body}px;"
+        )
         filter_header_layout.addWidget(lbl_filter_title)
         filter_header_layout.addStretch()
-        
+
         self.btn_toggle_filter = QPushButton("▲")
         self.btn_toggle_filter.setFixedSize(22, 22)
         self.btn_toggle_filter.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_toggle_filter.setStyleSheet("""
-            QPushButton {
-                background-color: #F1F5F9;
-                color: #475569;
-                border: 1px solid #CBD5E1;
-                border-radius: 4px;
-                font-size: 10px;
-            }
-            QPushButton:hover { background-color: #E2E8F0; }
+        self.btn_toggle_filter.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.slate_100};
+                color: {p.slate_600};
+                border: 1px solid {p.slate_300};
+                border-radius: {theme.spacing.xs}px;
+                font-size: {typo.caption}px;
+            }}
+            QPushButton:hover {{ background-color: {p.slate_200}; }}
         """)
         filter_header_layout.addWidget(self.btn_toggle_filter)
         card_layout.addLayout(filter_header_layout)
 
-        # ویجت دربرگیرنده بدنه فیلترها (برای قابلیت نمایش/مخفی‌سازی روان)
         self.filter_body_widget = QWidget()
         body_layout = QVBoxLayout(self.filter_body_widget)
         body_layout.setContentsMargins(0, 0, 0, 0)
-        body_layout.setSpacing(8)
+        body_layout.setSpacing(theme.spacing.sm)
 
         grid_layout = QGridLayout()
-        grid_layout.setHorizontalSpacing(12)
-        grid_layout.setVerticalSpacing(8)
+        grid_layout.setHorizontalSpacing(theme.spacing.md)
+        grid_layout.setVerticalSpacing(theme.spacing.sm)
 
-        # ستون ۱
         grid_layout.addWidget(self._create_field_label("نام مشتری:"), 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
         self.txt_name = QLineEdit()
         self.txt_name.setPlaceholderText("نام یا بخشی از نام...")
@@ -194,7 +200,6 @@ class CustomerManagementView(QWidget):
         self.combo_group.setStyleSheet(self._combo_style())
         grid_layout.addWidget(self.combo_group, 2, 1)
 
-        # ستون ۲
         grid_layout.addWidget(self._create_field_label("کد مشتری:"), 0, 2, alignment=Qt.AlignmentFlag.AlignLeft)
         self.txt_code = QLineEdit()
         self.txt_code.setPlaceholderText("کد مشتری...")
@@ -213,7 +218,6 @@ class CustomerManagementView(QWidget):
         self.combo_country.setStyleSheet(self._combo_style())
         grid_layout.addWidget(self.combo_country, 2, 3)
 
-        # ستون ۳
         grid_layout.addWidget(self._create_field_label("شهر:"), 0, 4, alignment=Qt.AlignmentFlag.AlignLeft)
         self.combo_city = QComboBox()
         self.combo_city.addItems(["همه شهرها", "تهران", "اصفهان", "شیراز", "مشهد", "تبریز"])
@@ -226,24 +230,25 @@ class CustomerManagementView(QWidget):
         self.txt_phone_filter.setStyleSheet(self._input_style())
         grid_layout.addWidget(self.txt_phone_filter, 1, 5)
 
-        # محدوده تاریخ (استفاده از تاریخ‌های معتبر استاندارد بدون کرش)
         date_layout = QHBoxLayout()
-        date_layout.setSpacing(4)
+        date_layout.setSpacing(theme.spacing.xs)
         self.date_from = QDateEdit()
         self.date_from.setCalendarPopup(True)
         self.date_from.setDate(QDate.currentDate().addYears(-1))
         self.date_from.setDisplayFormat("yyyy/MM/dd")
         self.date_from.setStyleSheet(self._input_style())
-        
+
         lbl_ta = QLabel("تا:")
-        lbl_ta.setStyleSheet("color: #475569; font-size: 11px; font-weight: bold;")
-        
+        lbl_ta.setStyleSheet(
+            f"color: {p.slate_600}; font-size: {typo.small}px; font-weight: bold;"
+        )
+
         self.date_to = QDateEdit()
         self.date_to.setCalendarPopup(True)
         self.date_to.setDate(QDate.currentDate())
         self.date_to.setDisplayFormat("yyyy/MM/dd")
         self.date_to.setStyleSheet(self._input_style())
-        
+
         date_layout.addWidget(self.date_from)
         date_layout.addWidget(lbl_ta)
         date_layout.addWidget(self.date_to)
@@ -253,40 +258,39 @@ class CustomerManagementView(QWidget):
 
         body_layout.addLayout(grid_layout)
 
-        # دکمه‌های انتهای پنل
         filter_actions_layout = QHBoxLayout()
         filter_actions_layout.addStretch()
 
         self.btn_clear = QPushButton("↺ پاک کردن")
         self.btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_clear.setStyleSheet("""
-            QPushButton {
-                background-color: #F1F5F9;
-                color: #475569;
-                border: 1px solid #CBD5E1;
-                border-radius: 6px;
+        self.btn_clear.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.slate_100};
+                color: {p.slate_600};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
                 padding: 5px 14px;
                 font-weight: bold;
-                font-size: 11px;
-            }
-            QPushButton:hover { background-color: #E2E8F0; }
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{ background-color: {p.slate_200}; }}
         """)
         self.btn_clear.clicked.connect(self._on_filter_reset)
         filter_actions_layout.addWidget(self.btn_clear)
 
         self.btn_search = QPushButton("🔍 جستجو")
         self.btn_search.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_search.setStyleSheet("""
-            QPushButton {
-                background-color: #2563EB;
-                color: #FFFFFF;
+        self.btn_search.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.blue_600};
+                color: {p.text_inverse};
                 border: none;
-                border-radius: 6px;
+                border-radius: {r.sm}px;
                 padding: 5px 18px;
                 font-weight: bold;
-                font-size: 11px;
-            }
-            QPushButton:hover { background-color: #1D4ED8; }
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{ background-color: {p.blue_700}; }}
         """)
         self.btn_search.clicked.connect(self._on_filter_apply)
         filter_actions_layout.addWidget(self.btn_search)
@@ -294,7 +298,6 @@ class CustomerManagementView(QWidget):
         body_layout.addLayout(filter_actions_layout)
         card_layout.addWidget(self.filter_body_widget)
 
-        # اتصال دکمه جمع‌شونده به متد مربوطه
         self.btn_toggle_filter.clicked.connect(self._toggle_filter_panel)
 
         return panel_card
@@ -306,28 +309,35 @@ class CustomerManagementView(QWidget):
         self.btn_toggle_filter.setText("▼" if is_visible else "▲")
 
     def _create_field_label(self, text: str) -> QLabel:
+        p = theme.palette
+        typo = theme.typography
         lbl = QLabel(text)
-        lbl.setStyleSheet("color: #475569; font-size: 11px; font-weight: bold;")
+        lbl.setStyleSheet(
+            f"color: {p.slate_600}; font-size: {typo.small}px; font-weight: bold;"
+        )
         return lbl
 
     def _build_action_toolbar(self) -> QHBoxLayout:
         """ساخت نوار ابزار اصلی بالای جدول."""
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
         layout = QHBoxLayout()
         layout.setSpacing(6)
 
         self.btn_new = QPushButton("+ افزودن")
         self.btn_new.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_new.setStyleSheet("""
-            QPushButton {
-                background-color: #2563EB;
-                color: #FFFFFF;
+        self.btn_new.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {p.blue_600};
+                color: {p.text_inverse};
                 border: none;
-                border-radius: 6px;
+                border-radius: {r.sm}px;
                 padding: 6px 14px;
                 font-weight: bold;
-                font-size: 11px;
-            }
-            QPushButton:hover { background-color: #1D4ED8; }
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{ background-color: {p.blue_700}; }}
         """)
         self.btn_new.clicked.connect(self.open_new_customer_dialog)
         layout.addWidget(self.btn_new)
@@ -380,10 +390,13 @@ class CustomerManagementView(QWidget):
 
     def _build_data_table(self) -> QTableWidget:
         """ساخت جدول با توزیع مهندسی‌شده پهنای ستون‌ها برای حذف کامل اسکرول افقی."""
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
         self.table = QTableWidget()
         self.table.setColumnCount(12)
         self.table.setHorizontalHeaderLabels([
-            "", "ردیف", "کد مشتری", "نام مشتری", "نوع مشتری", 
+            "", "ردیف", "کد مشتری", "نام مشتری", "نوع مشتری",
             "گروه مشتری", "شهر", "تلفن", "ایمیل", "وضعیت", "تاریخ ثبت", "عملیات"
         ])
 
@@ -397,49 +410,48 @@ class CustomerManagementView(QWidget):
 
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)  # نام مشتری کشیده شود
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
 
-        # عرض استاندارد و حساب‌شده ستون‌ها
-        self.table.setColumnWidth(0, 34)   # چک‌باکس
-        self.table.setColumnWidth(1, 40)   # ردیف
-        self.table.setColumnWidth(2, 70)   # کد
-        self.table.setColumnWidth(4, 65)   # نوع
-        self.table.setColumnWidth(5, 90)   # گروه
-        self.table.setColumnWidth(6, 65)   # شهر
-        self.table.setColumnWidth(7, 100)  # تلفن
-        self.table.setColumnWidth(8, 140)  # ایمیل
-        self.table.setColumnWidth(9, 65)   # وضعیت
-        self.table.setColumnWidth(10, 80)  # تاریخ
-        self.table.setColumnWidth(11, 85)  # عملیات
+        self.table.setColumnWidth(0, 34)
+        self.table.setColumnWidth(1, 40)
+        self.table.setColumnWidth(2, 70)
+        self.table.setColumnWidth(4, 65)
+        self.table.setColumnWidth(5, 90)
+        self.table.setColumnWidth(6, 65)
+        self.table.setColumnWidth(7, 100)
+        self.table.setColumnWidth(8, 140)
+        self.table.setColumnWidth(9, 65)
+        self.table.setColumnWidth(10, 80)
+        self.table.setColumnWidth(11, 85)
 
-        self.table.setStyleSheet("""
-            QTableWidget {
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-radius: 8px;
-                gridline-color: #F1F5F9;
-                color: #1E293B;
+        self.table.setStyleSheet(f"""
+            QTableWidget {{
+                background-color: {p.surface};
+                border: 1px solid {p.border};
+                border-radius: {r.md}px;
+                gridline-color: {p.slate_100};
+                color: {p.slate_800};
                 outline: none;
-            }
-            QHeaderView::section {
-                background-color: #F8FAFC;
-                color: #475569;
+            }}
+            QHeaderView::section {{
+                background-color: {p.slate_50};
+                color: {p.slate_600};
                 padding: 6px;
                 border: none;
-                border-bottom: 2px solid #E2E8F0;
+                border-bottom: 2px solid {p.border};
                 font-weight: bold;
-                font-size: 11px;
-            }
-            QTableWidget::item {
-                padding: 2px;
-                border-bottom: 1px solid #F1F5F9;
+                font-size: {typo.small}px;
+            }}
+            QTableWidget::item {{
+                padding: {theme.spacing.xxs}px;
+                border-bottom: 1px solid {p.slate_100};
                 outline: none;
-                font-size: 12px;
-            }
-            QTableWidget::item:selected {
-                background-color: #EFF6FF;
-                color: #1E293B;
-            }
+                font-size: {typo.body}px;
+            }}
+            QTableWidget::item:selected {{
+                background-color: {p.sky_50};
+                color: {p.slate_800};
+            }}
         """)
 
         self._populate_sample_data()
@@ -447,6 +459,8 @@ class CustomerManagementView(QWidget):
 
     def _populate_sample_data(self) -> None:
         """بارگذاری داده‌های نمونه در حافظه و ساخت امن ویجت‌های سطر."""
+        p = theme.palette
+        typo = theme.typography
         self._table_records = [
             {"row": "1", "code": "C-1001", "name": "شرکت بازرگانی پارس", "type": "حقوقی", "group": "VIP", "city": "تهران", "phone": "021-12345678", "email": "info@pars-co.ir", "status": "فعال", "date": "1404/06/01"},
             {"row": "2", "code": "C-1002", "name": "آقای محمد احمدی", "type": "حقیقی", "group": "مشتریان خاص", "city": "ایران", "phone": "051-98765432", "email": "ahmadi@mail.com", "status": "فعال", "date": "1404/05/28"},
@@ -459,7 +473,6 @@ class CustomerManagementView(QWidget):
         for row_idx, record in enumerate(self._table_records):
             self.table.setRowHeight(row_idx, 38)
 
-            # چک‌باکس
             cb_container = QWidget()
             cb_layout = QHBoxLayout(cb_container)
             cb_layout.setContentsMargins(0, 0, 0, 0)
@@ -469,7 +482,6 @@ class CustomerManagementView(QWidget):
             cb_layout.addWidget(cb)
             self.table.setCellWidget(row_idx, 0, cb_container)
 
-            # متون ستون‌ها
             text_keys = ["row", "code", "name", "type", "group", "city", "phone", "email"]
             for col_idx, key in enumerate(text_keys, start=1):
                 item = QTableWidgetItem(record.get(key, ""))
@@ -477,7 +489,6 @@ class CustomerManagementView(QWidget):
                 item.setTextAlignment(align)
                 self.table.setItem(row_idx, col_idx, item)
 
-            # وضعیت
             status_container = QWidget()
             status_layout = QHBoxLayout(status_container)
             status_layout.setContentsMargins(0, 0, 0, 0)
@@ -486,22 +497,26 @@ class CustomerManagementView(QWidget):
             lbl_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lbl_status.setFixedSize(50, 20)
             if record.get("status") == "فعال":
-                lbl_status.setStyleSheet("background-color: #DCFCE7; color: #166534; border-radius: 4px; font-weight: bold; font-size: 10px;")
+                lbl_status.setStyleSheet(
+                    f"background-color: {p.green_50}; color: {p.green_600}; "
+                    f"border-radius: {theme.spacing.xs}px; font-weight: bold; font-size: {typo.caption}px;"
+                )
             else:
-                lbl_status.setStyleSheet("background-color: #FEE2E2; color: #991B1B; border-radius: 4px; font-weight: bold; font-size: 10px;")
+                lbl_status.setStyleSheet(
+                    f"background-color: {p.red_50}; color: {p.red_700}; "
+                    f"border-radius: {theme.spacing.xs}px; font-weight: bold; font-size: {typo.caption}px;"
+                )
             status_layout.addWidget(lbl_status)
             self.table.setCellWidget(row_idx, 9, status_container)
 
-            # تاریخ
             item_date = QTableWidgetItem(record.get("date", ""))
             item_date.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(row_idx, 10, item_date)
 
-            # دکمه‌های سطر
             ops_container = QWidget()
             ops_layout = QHBoxLayout(ops_container)
             ops_layout.setContentsMargins(0, 0, 0, 0)
-            ops_layout.setSpacing(2)
+            ops_layout.setSpacing(theme.spacing.xxs)
             ops_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
             btn_row_view = QPushButton("👁️")
@@ -535,10 +550,14 @@ class CustomerManagementView(QWidget):
 
     def _build_footer_bar(self) -> QHBoxLayout:
         """ساخت نوار پاورقی شامل کنترل صفحه‌بندی."""
+        p = theme.palette
+        typo = theme.typography
         layout = QHBoxLayout()
 
         lbl_record_count = QLabel("نمایش ۱ تا ۵ از ۱۲۴ رکورد")
-        lbl_record_count.setStyleSheet("color: #64748B; font-size: 11px; font-weight: bold;")
+        lbl_record_count.setStyleSheet(
+            f"color: {p.text_secondary}; font-size: {typo.small}px; font-weight: bold;"
+        )
         layout.addWidget(lbl_record_count)
 
         layout.addStretch()
@@ -551,19 +570,19 @@ class CustomerManagementView(QWidget):
         btn_prev.setStyleSheet(self._toolbar_button_style())
         pagination_layout.addWidget(btn_prev)
 
-        for p in ["1", "2", "3", "4", "5", "›"]:
-            btn_p = QPushButton(p)
+        for page in ["1", "2", "3", "4", "5", "›"]:
+            btn_p = QPushButton(page)
             btn_p.setFixedSize(26, 26)
-            if p == "1":
-                btn_p.setStyleSheet("""
-                    QPushButton {
-                        background-color: #2563EB;
-                        color: #FFFFFF;
-                        border: 1px solid #2563EB;
-                        border-radius: 4px;
+            if page == "1":
+                btn_p.setStyleSheet(f"""
+                    QPushButton {{
+                        background-color: {p.blue_600};
+                        color: {p.text_inverse};
+                        border: 1px solid {p.blue_600};
+                        border-radius: {theme.spacing.xs}px;
                         font-weight: bold;
-                        font-size: 11px;
-                    }
+                        font-size: {typo.small}px;
+                    }}
                 """)
             else:
                 btn_p.setStyleSheet(self._toolbar_button_style())
@@ -572,7 +591,9 @@ class CustomerManagementView(QWidget):
         layout.addLayout(pagination_layout)
 
         lbl_page_size = QLabel("تعداد در صفحه:")
-        lbl_page_size.setStyleSheet("color: #64748B; font-size: 11px; margin-right: 10px;")
+        lbl_page_size.setStyleSheet(
+            f"color: {p.text_secondary}; font-size: {typo.small}px; margin-right: 10px;"
+        )
         layout.addWidget(lbl_page_size)
 
         combo_page_size = QComboBox()
@@ -583,93 +604,98 @@ class CustomerManagementView(QWidget):
 
         return layout
 
-    # =========================================================================
-    # استایل‌های کمکی
-    # =========================================================================
-
     def _toolbar_button_style(self) -> str:
-        return """
-            QPushButton {
-                background-color: #FFFFFF;
-                color: #475569;
-                border: 1px solid #CBD5E1;
-                border-radius: 6px;
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        return f"""
+            QPushButton {{
+                background-color: {p.surface};
+                color: {p.slate_600};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
                 padding: 5px 10px;
                 font-weight: bold;
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #F8FAFC;
-                color: #0F172A;
-                border-color: #94A3B8;
-            }
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{
+                background-color: {p.slate_50};
+                color: {p.text_primary};
+                border-color: {p.slate_400};
+            }}
         """
 
     def _input_style(self) -> str:
-        return """
-            QLineEdit, QDateEdit {
-                background-color: #FFFFFF;
-                color: #1E293B;
-                border: 1px solid #CBD5E1;
-                border-radius: 6px;
-                padding: 4px 6px;
-                font-size: 11px;
-            }
-            QLineEdit:focus, QDateEdit:focus {
-                border-color: #2563EB;
-            }
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        return f"""
+            QLineEdit, QDateEdit {{
+                background-color: {p.surface};
+                color: {p.slate_800};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
+                padding: {theme.spacing.xs}px 6px;
+                font-size: {typo.small}px;
+            }}
+            QLineEdit:focus, QDateEdit:focus {{
+                border-color: {p.blue_600};
+            }}
         """
 
     def _combo_style(self) -> str:
-        return """
-            QComboBox {
-                background-color: #FFFFFF;
-                color: #1E293B;
-                border: 1px solid #CBD5E1;
-                border-radius: 6px;
-                padding: 4px 6px;
-                font-size: 11px;
+        p = theme.palette
+        r = theme.radius
+        typo = theme.typography
+        return f"""
+            QComboBox {{
+                background-color: {p.surface};
+                color: {p.slate_800};
+                border: 1px solid {p.slate_300};
+                border-radius: {r.sm}px;
+                padding: {theme.spacing.xs}px 6px;
+                font-size: {typo.small}px;
                 min-width: 90px;
-            }
-            QComboBox:focus {
-                border-color: #2563EB;
-            }
+            }}
+            QComboBox:focus {{
+                border-color: {p.blue_600};
+            }}
         """
 
     def _action_icon_style(self) -> str:
-        return """
-            QPushButton {
-                background-color: #F8FAFC;
-                border: 1px solid #E2E8F0;
-                border-radius: 4px;
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #EFF6FF;
-                border-color: #2563EB;
-            }
+        p = theme.palette
+        typo = theme.typography
+        return f"""
+            QPushButton {{
+                background-color: {p.slate_50};
+                border: 1px solid {p.border};
+                border-radius: {theme.spacing.xs}px;
+                font-size: {typo.small}px;
+            }}
+            QPushButton:hover {{
+                background-color: {p.sky_50};
+                border-color: {p.blue_600};
+            }}
         """
-
-    # =========================================================================
-    # دیالوگ‌ها و عملیات (بدون باگ و متصل به سطرها)
-    # =========================================================================
 
     def open_new_customer_dialog(self) -> None:
         """دیالوگ ایجاد مشتری جدید."""
+        p = theme.palette
+        s = theme.spacing
         dialog = QDialog(self)
         dialog.setWindowTitle("ثبت پرونده مشتری جدید")
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.setFixedWidth(420)
-        dialog.setStyleSheet("background-color: #FFFFFF; color: #1E293B;")
+        dialog.setStyleSheet(f"background-color: {p.surface}; color: {p.slate_800};")
 
         form = QFormLayout(dialog)
-        form.setContentsMargins(16, 16, 16, 16)
+        form.setContentsMargins(s.lg, s.lg, s.lg, s.lg)
         form.setSpacing(10)
 
         next_idx = len(self._table_records) + 1
         txt_code = QLineEdit(f"C-100{next_idx}")
         txt_code.setStyleSheet(self._input_style())
-        
+
         txt_name = QLineEdit()
         txt_name.setPlaceholderText("نام شرکت یا شخص")
         txt_name.setStyleSheet(self._input_style())
@@ -680,7 +706,7 @@ class CustomerManagementView(QWidget):
 
         txt_phone = QLineEdit()
         txt_phone.setStyleSheet(self._input_style())
-        
+
         txt_email = QLineEdit()
         txt_email.setStyleSheet(self._input_style())
 
@@ -719,19 +745,21 @@ class CustomerManagementView(QWidget):
 
     def open_edit_customer_dialog(self, cust_data: Dict[str, str]) -> None:
         """دیالوگ ویرایش اطلاعات مشتری."""
+        p = theme.palette
+        s = theme.spacing
         dialog = QDialog(self)
         dialog.setWindowTitle(f"ویرایش اطلاعات — {cust_data.get('name')}")
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.setFixedWidth(420)
-        dialog.setStyleSheet("background-color: #FFFFFF; color: #1E293B;")
+        dialog.setStyleSheet(f"background-color: {p.surface}; color: {p.slate_800};")
 
         form = QFormLayout(dialog)
-        form.setContentsMargins(16, 16, 16, 16)
+        form.setContentsMargins(s.lg, s.lg, s.lg, s.lg)
         form.setSpacing(10)
 
         txt_code = QLineEdit(cust_data.get("code", ""))
         txt_code.setReadOnly(True)
-        txt_code.setStyleSheet(self._input_style() + "background-color: #F1F5F9;")
+        txt_code.setStyleSheet(self._input_style() + f"background-color: {p.slate_100};")
 
         txt_name = QLineEdit(cust_data.get("name", ""))
         txt_name.setStyleSheet(self._input_style())
@@ -814,7 +842,6 @@ class CustomerManagementView(QWidget):
                 continue
             filtered.append(r)
 
-        # رندر رکوردهای فیلترشده در جدول
         prev_records = self._table_records
         self._table_records = filtered
         self._populate_sample_data()

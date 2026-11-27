@@ -1,0 +1,13 @@
+# DDV_ERP agent contract
+
+Read the existing module for the same section before creating or editing any file. Follow that pattern. Do not invent a second style.
+
+- One SQLAlchemy model class per table.
+- Repeat the shared identity and audit columns already used in that area: created_at, updated_at, created_by, updated_by, is_active, is_deleted.
+- DG06 is only the identity and audit contract. Do not copy its commercial shape (status string, capacity_tons, gps_device_id, version, UUIDv7) into other sections.
+- Do not edit an applied Alembic revision, its down_revision, or live PostgreSQL columns.
+- Do not autogenerate a migration while two models point at the same table.
+- No foreign keys among customer, cargo, and fleet unless the user explicitly asks for that one relationship.
+- This project's shell is Windows PowerShell. Do not use &&.
+- Do not print or open .env, database URLs, or secrets.
+- Change one section at a time and stop after the diff.

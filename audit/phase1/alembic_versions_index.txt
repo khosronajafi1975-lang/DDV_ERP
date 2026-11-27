@@ -1,0 +1,9 @@
+﻿
+Name                                  Length LastWrite
+                                             Time     
+----                                  ------ ---------
+20261004_create_crm_tables.py          18479 10/21/...
+20261005_create_operational_tables.py  19046 10/21/...
+873e4d6b173b_initial_baseline.py       16847 10/21/...
+
+

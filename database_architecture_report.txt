@@ -1,0 +1,93 @@
+================================================================================
+      DDV_ERP CURRENT DATABASE ARCHITECTURE (LIVE AST EXTRACTION)
+================================================================================
+Total Discovered Tables: 22
+
+TABLE: branches
+  Class: Branch | Source: src\masterdata\geography\core_models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: countries
+  Class: Country | Source: src\masterdata\geography\core_models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: crm_contracts
+  Class: CustomerContract | Source: src\infrastructure\database\models\crm.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: crm_customer_contacts
+  Class: CustomerContact | Source: src\infrastructure\database\models\crm.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: crm_customers
+  Class: Customer | Source: src\infrastructure\database\models\crm.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: crm_interactions
+  Class: CustomerInteraction | Source: src\infrastructure\database\models\crm.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: crm_opportunities
+  Class: SalesOpportunity | Source: src\infrastructure\database\models\crm.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: dg01_shipment_cases
+  Class: ShipmentCase | Source: src\modules\dg01_shipment\models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: dg01_shipment_dimensions
+  Class: ShipmentDimensionItem | Source: src\modules\dg01_shipment\models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: dg01_shipment_documents
+  Class: ShipmentDocumentItem | Source: src\modules\dg01_shipment\models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: hs_codes
+  Class: HSCode | Source: src\masterdata\logistics\core_models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: inquiry_attachments
+  Class: InquiryAttachment | Source: src\domains\shipment\models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: inquiry_cargo_dimensions
+  Class: InquiryCargoDimension | Source: src\domains\shipment\models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: inquiry_cases
+  Class: InquiryCase | Source: src\domains\shipment\models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: inquiry_quote_lines
+  Class: InquiryQuoteLine | Source: src\domains\shipment\models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: locations
+  Class: Location | Source: src\masterdata\geography\core_models.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: md_companies
+  Class: Company | Source: src\masterdata\organization\companies.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: md_currencies
+  Class: Currency | Source: src\masterdata\finance\currencies.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: md_document_sequences
+  Class: DocumentSequence | Source: src\masterdata\numbering\sequences.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: md_document_templates
+  Class: DocumentTemplate | Source: src\masterdata\templates\document_templates.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: md_incoterms
+  Class: Incoterm | Source: src\masterdata\logistics\incoterms.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------
+TABLE: md_units
+  Class: MeasurementUnit | Source: src\masterdata\base\units.py
+  Columns / Relationships:
+--------------------------------------------------------------------------------

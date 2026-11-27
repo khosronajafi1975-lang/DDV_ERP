@@ -8,6 +8,7 @@ persists through the repository or raises.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -107,7 +108,7 @@ class CustomerService:
         )
         return self.repo.create(entity)
 
-    def update_customer(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity:
+    def update_customer(self, customer_id: uuid.UUID, updates: Mapping[str, Any]) -> CustomerEntity:
         """Apply ``updates`` to an existing customer and persist them."""
         if self.repo.get_by_id(customer_id) is None:
             raise LookupError(f"مشتری با شناسه {customer_id} یافت نشد.")
@@ -136,7 +137,7 @@ class CustomerService:
             raise LookupError(f"مشتری با شناسه {customer_id} یافت نشد.")
         return updated
 
-    def get_customer(self, customer_id: int) -> CustomerEntity | None:
+    def get_customer(self, customer_id: uuid.UUID) -> CustomerEntity | None:
         """Return a customer by id, or ``None``."""
         return self.repo.get_by_id(customer_id)
 
@@ -160,7 +161,7 @@ class CustomerService:
             offset=offset,
         )
 
-    def deactivate_customer(self, customer_id: int) -> bool:
+    def deactivate_customer(self, customer_id: uuid.UUID) -> bool:
         """Soft-delete a customer."""
         return self.repo.soft_delete(customer_id)
 

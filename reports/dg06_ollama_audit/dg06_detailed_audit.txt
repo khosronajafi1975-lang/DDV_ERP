@@ -1,0 +1,12 @@
+﻿DG06 FLEET MANAGEMENT - DETAILED OLLAMA AUDIT
+Generated: 2026-11-12 10:39:15
+Project:   D:\DDV_ERP
+Module:    D:\DDV_ERP\src\modules\dg06_fleet_management
+Model:     qwen2.5:1.5b
+
+IMPORTANT:
+- Source files were read only.
+- Files were split into overlapping line-numbered chunks.
+- Findings are model-assisted and must still be validated against runtime tests.
+- SHA-256 hashes are stored in dg06_inventory.csv.
+

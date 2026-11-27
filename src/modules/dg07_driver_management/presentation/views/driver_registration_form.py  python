@@ -1,0 +1,134 @@
+"""فرم ثبت راننده — DG07. فقط جمع‌آوری داده؛ نوشتن در پایگاه داده این‌جا نیست."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QIntValidator
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QVBoxLayout,
+)
+
+from src.presentation.styles.theme import theme
+
+
+class DriverRegistrationDialog(QDialog):
+    """ثبت اطلاعات هویتی و پایهٔ راننده، مطابق ستون‌های فهرست."""
+
+    driver_submitted = Signal(dict)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("ثبت راننده جدید")
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.setMinimumWidth(480)
+        self._build()
+        self._apply_style()
+
+    def _build(self) -> None:
+        palette = theme.palette
+        self._code = QLineEdit()
+        self._code.setPlaceholderText("D-001")
+        self._name = QLineEdit()
+        self._national_id = QLineEdit()
+        self._national_id.setMaxLength(10)
+        self._national_id.setValidator(QIntValidator(0, 9999999999, self))
+        self._license_no = QLineEdit()
+        self._license_type = QComboBox()
+        self._license_type.addItems(["سنگین", "سبک"])
+        self._license_expiry = QLineEdit()
+        self._license_expiry.setPlaceholderText("1402/11/01")
+        self._mobile = QLineEdit()
+        self._mobile.setPlaceholderText("09121234567")
+        self._residence = QLineEdit()
+        self._status = QComboBox()
+        self._status.addItems(["فعال", "در حال بررسی", "غیرفعال"])
+        self._hired_on = QLineEdit()
+        self._hired_on.setPlaceholderText("1402/11/01")
+
+        form = QFormLayout()
+        form.setSpacing(theme.spacing.sm)
+        form.addRow("کد راننده", self._code)
+        name_label = QLabel("نام و نام خانوادگی *")
+        name_label.setStyleSheet(f"color: {palette.text_primary};")
+        form.addRow(name_label, self._name)
+        form.addRow("کد ملی", self._national_id)
+        form.addRow("شماره گواهینامه", self._license_no)
+        form.addRow("نوع گواهینامه", self._license_type)
+        form.addRow("تاریخ انقضای گواهینامه", self._license_expiry)
+        form.addRow("تلفن همراه", self._mobile)
+        form.addRow("محل سکونت", self._residence)
+        form.addRow("وضعیت", self._status)
+        form.addRow("تاریخ استخدام", self._hired_on)
+
+        save_button = QPushButton("ثبت")
+        save_button.setDefault(True)
+        save_button.clicked.connect(self._submit)
+        cancel_button = QPushButton("انصراف")
+        cancel_button.clicked.connect(self.reject)
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        actions.addWidget(cancel_button)
+        actions.addWidget(save_button)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(theme.spacing.lg, theme.spacing.lg, theme.spacing.lg, theme.spacing.lg)
+        root.setSpacing(theme.spacing.md)
+        title = QLabel("ثبت راننده جدید")
+        title.setStyleSheet(
+            f"color: {palette.text_primary}; font-size: {theme.typography.title}px; font-weight: 700;"
+        )
+        root.addWidget(title)
+        root.addLayout(form)
+        root.addLayout(actions)
+
+    def _apply_style(self) -> None:
+        palette = theme.palette
+        self.setStyleSheet(
+            f"QDialog {{ background: {palette.surface}; }}"
+            f"QLineEdit, QComboBox {{"
+            f"background: {palette.surface}; color: {palette.text_primary};"
+            f"border: 1px solid {palette.border}; border-radius: {theme.radius.md}px;"
+            f"padding: {theme.spacing.sm}px; font-size: {theme.typography.body}px;"
+            f"}}"
+            f"QLineEdit:focus, QComboBox:focus {{ border-color: {palette.sky_500}; }}"
+            f"QPushButton {{"
+            f"background: {palette.surface}; color: {palette.text_primary};"
+            f"border: 1px solid {palette.border}; border-radius: {theme.radius.md}px;"
+            f"padding: {theme.spacing.sm}px {theme.spacing.lg}px;"
+            f"}}"
+            f"QPushButton:default {{ background: {palette.sky_700}; color: {palette.surface}; border: none; }}"
+        )
+
+    def payload(self) -> dict:
+        return {
+            "driver_code": self._code.text().strip(),
+            "full_name": self._name.text().strip(),
+            "national_id": self._national_id.text().strip(),
+            "license_number": self._license_no.text().strip(),
+            "license_type": self._license_type.currentText(),
+            "license_expires_on": self._license_expiry.text().strip(),
+            "mobile": self._mobile.text().strip(),
+            "residence": self._residence.text().strip(),
+            "status": self._status.currentText(),
+            "hired_on": self._hired_on.text().strip(),
+        }
+
+    def _submit(self) -> None:
+        data = self.payload()
+        if not data["full_name"]:
+            QMessageBox.warning(self, "ثبت راننده", "نام و نام خانوادگی الزامی است.")
+            return
+        national_id = data["national_id"]
+        if national_id and (len(national_id) != 10 or not national_id.isdigit()):
+            QMessageBox.warning(self, "ثبت راننده", "کد ملی باید ده رقم باشد.")
+            return
+        self.driver_submitted.emit(data)
+        self.accept()

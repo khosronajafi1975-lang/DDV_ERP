@@ -6,7 +6,8 @@
 * کارت‌ها از کتابخانهٔ مشترک :mod:`src.presentation.widgets` گرفته می‌شوند (R9)،
 * رنگ‌ها از :mod:`src.presentation.styles.theme` خوانده می‌شوند (R7)،
 * شاخص‌ها از ``DashboardQueryService`` می‌آیند و در نبود داده، ``EmptyState``
-  نمایش داده می‌شود (R5).
+  نمایش داده می‌شود (R5)،
+* کارت‌های عملیاتی به فرم‌های ثبت و مدیریت کالا متصل شده‌اند.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import logging
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -69,7 +71,9 @@ def _default_metrics_provider():
 def _section_title(text: str) -> QLabel:
     """عنوان یک بخش با رنگ و اندازهٔ استاندارد."""
     label = QLabel(text)
-    label.setStyleSheet(f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;")
+    label.setStyleSheet(
+        f"color: {theme.palette.text_primary};font-size: {theme.typography.title}px;font-weight: 700;"
+    )
     return label
 
 
@@ -150,14 +154,72 @@ class DG05CargoGoodsView(BaseDashboardView):
         self._content_layout.addWidget(_section_title("زیر مجموعه‌ها"))
         grid = QGridLayout()
         grid.setSpacing(theme.spacing.md)
+
         for index, (code, title, description, icon) in enumerate(_SUBMODULES):
+            card = SectionCard(title=title, description=description, icon=icon, badge=code)
+            card.setCursor(Qt.CursorShape.PointingHandCursor)
+            
+            # اتصال رویداد کلیک ماوس کارت به کنترلر ساب‌ماژول
+            card.mousePressEvent = lambda event, c=code: self._handle_card_click(event, c)
+
             grid.addWidget(
-                SectionCard(title=title, description=description, icon=icon, badge=code),
+                card,
                 index // 3,
                 index % 3,
             )
+
         self._content_layout.addLayout(grid)
         self._content_layout.addStretch(1)
+
+    # ------------------------------------------------------------------
+    # ناوبری و تعامل با کارت‌ها
+    # ------------------------------------------------------------------
+    def _handle_card_click(self, event, code: str) -> None:
+        """هدایت به نمای عملیاتی مربوط به کارت کلیک‌شده."""
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+
+        if code == "02":
+            # کارت 02: کالاهای جدید -> باز کردن دیالوگ ثبت کالای جدید
+            self._open_new_goods_dialog()
+        elif code == "01":
+            # کارت 01: لیست کالاها -> باز کردن دیالوگ یا نمای جامع مدیریت کالا
+            self._open_goods_management_view()
+        else:
+            logger.info("کارت ساب‌ماژول %s انتخاب شد.", code)
+
+    def _open_new_goods_dialog(self) -> None:
+        """باز کردن دیالوگ فرم ثبت کالای جدید."""
+        try:
+            from src.modules.dg05_cargo_goods.presentation.views.goods_management_view import (
+                GoodsEditDialog,
+            )
+            dialog = GoodsEditDialog(parent=self)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.refresh_metrics()
+        except ImportError:
+            logger.exception("ماژول فرم ثبت کالا (goods_management_view) یافت نشد.")
+
+    def _open_goods_management_view(self) -> None:
+        """باز کردن نمای کامل مدیریت و جدول کالاها."""
+        try:
+            from src.modules.dg05_cargo_goods.presentation.views.goods_management_view import (
+                GoodsManagementView,
+            )
+            dialog = QDialog(self)
+            dialog.setWindowTitle("مدیریت جامع کالاها - DG05")
+            dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            dialog.resize(1150, 720)
+            
+            layout = QVBoxLayout(dialog)
+            layout.setContentsMargins(10, 10, 10, 10)
+            view = GoodsManagementView(parent=dialog)
+            layout.addWidget(view)
+            
+            dialog.exec()
+            self.refresh_metrics()
+        except ImportError:
+            logger.exception("ماژول نمای مدیریت کالا یافت نشد.")
 
     # ------------------------------------------------------------------
     # چرخهٔ داده

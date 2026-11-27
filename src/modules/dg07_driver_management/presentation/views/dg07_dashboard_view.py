@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -111,6 +112,32 @@ def _button_style() -> str:
     )
 
 
+class ClickableSectionCard(SectionCard):
+    activated = Signal(str)
+
+    def __init__(self, code: str, title: str, description: str, icon: str, badge: str) -> None:
+        super().__init__(title=title, description=description, icon=icon, badge=badge)
+        self._code = code
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._pass_clicks_through()
+
+    def _pass_clicks_through(self) -> None:
+        """برچسب‌های داخل کارت کلیک را نبلعند."""
+        for child in self.findChildren(QWidget):
+            child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+    def showEvent(self, event) -> None:
+        self._pass_clicks_through()
+        super().showEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.activated.emit(self._code)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
 class DG07DriverManagementView(BaseDashboardView):
     """داشبورد مدیریت رانندگان — DG07."""
 
@@ -156,11 +183,11 @@ class DG07DriverManagementView(BaseDashboardView):
         grid = QGridLayout()
         grid.setSpacing(theme.spacing.md)
         for index, (code, title, description, icon) in enumerate(_SUBMODULES):
-            grid.addWidget(
-                SectionCard(title=title, description=description, icon=icon, badge=code),
-                index // 3,
-                index % 3,
+            card = ClickableSectionCard(
+                code=code, title=title, description=description, icon=icon, badge=code,
             )
+            card.activated.connect(self._open_submodule)
+            grid.addWidget(card, index // 3, index % 3)
         self._content_layout.addLayout(grid)
         self._content_layout.addStretch(1)
 
@@ -208,6 +235,28 @@ class DG07DriverManagementView(BaseDashboardView):
             if widget is not None:
                 widget.setParent(None)
                 widget.deleteLater()
+
+
+
+    def _open_submodule(self, code: str) -> None:
+        """فهرست و ثبت راننده همان پنل رانندگان را باز می‌کنند."""
+        if code not in {"01", "02"}:
+            QMessageBox.information(self, "مدیریت رانندگان", "این زیرماژول هنوز فعال نشده است.")
+            return
+        try:
+            try:
+                from .driver_list_view import DriverListDialog
+            except ImportError:
+                from src.modules.dg07_driver_management.presentation.views.driver_list_view import (
+                    DriverListDialog,
+                )
+            dialog = DriverListDialog(self)
+            if code == "02":
+                QTimer.singleShot(0, dialog._open)
+            dialog.exec()
+        except Exception as exc:
+            logger.exception("باز کردن پنل رانندگان ناموفق بود.")
+            QMessageBox.critical(self, "مدیریت رانندگان", str(exc))
 
 
 # نام‌گذاری‌های استاندارد برای یکپارچه‌سازی در MainWindow

@@ -12,6 +12,7 @@ Field naming contract used by the whole shipment slice:
 """
 
 from __future__ import annotations
+import uuid
 
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -30,7 +31,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.enums import InquiryStatus
-from src.infrastructure.database.base import Base
+from src.infrastructure.database.base import Base, GUID
 
 # Imported for its side effect: the ``crm_customers`` table must be present in
 # the shared metadata before the ``inquiry_cases.customer_id`` foreign key is
@@ -45,8 +46,8 @@ class InquiryCase(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     inquiry_number: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
-    customer_id: Mapped[int | None] = mapped_column(
-        ForeignKey("crm_customers.id", ondelete="SET NULL"), index=True, nullable=True
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("crm_customers.id", ondelete="SET NULL"), index=True, nullable=True
     )
     customer_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     status: Mapped[InquiryStatus] = mapped_column(

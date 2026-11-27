@@ -1,100 +1,14 @@
-# Environments
+﻿__pycache__/
+*.pyc
+*.pyo
 .venv/
 venv/
-ENV/
-env/
-
-# Python cache & artifacts
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.pytest_cache/
-.coverage
-htmlcov/
-
-# Environment secrets
 .env
 .env.*
-!.env.example
-
-# Database files
-*.db
-*.sqlite3
-*.db-journal
-
-# Logs & runtime artifacts
-logs/
 *.log
-
-# Build / distribution
-build/
-dist/
-*.egg-info/
-*.egg-info
-*.whl
-.eggs/
-
-# Editor / OS
+.idea/
+.vscode/
+secret-*.png
 *.bak
-*.tmp
-*.orig
-*.rej
-
-# Tooling caches
-.mypy_cache/
-.ruff_cache/
-htmlcov/
-coverage.xml
-.pytest_cache/
-.tox/
-.nox/
-.idea/
-.vscode/
-
-# Local tool / script caches
-tools/__pycache__/
-scripts/__pycache__/
-tools/*.egg-info/
-scripts/*.egg-info/
-
-# Coverage data
-.coverage
-.coverage.*
-coverage.json
-nosetests.xml
-
-# Runtime storage produced by the app (attachments, exports, backups, ...)
-storage/attachments/
-storage/backups/
-storage/exports/
-storage/imports/
-storage/inquiries/
-storage/reports/
-storage/templates/
-
-# AI context exporter output
-_ai_export/
-
-# IDEs & OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# Project temporary / dump files
-ai-context.txt
-ai-context.zip
-docs_bundle.txt
-Project_Structure_D_DDV_ERP.txt
-تست
-تست 1
-تست 2
-*تست*
-
-# Audit and Schema dumps
-audit_*.txt
-database_architecture_report.txt
-live_db_schema.txt
-audit/
-run_phase1.ps1
+*.bak2
+*.bak3

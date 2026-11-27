@@ -10,6 +10,7 @@ protocol.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -28,8 +29,8 @@ from src.core.enums import (
 class CustomerContactEntity:
     """A contact person attached to a customer."""
 
-    id: int | None = None
-    customer_id: int | None = None
+    id: uuid.UUID | None = None
+    customer_id: uuid.UUID | None = None
     name: str | None = None
     first_name: str | None = None
     last_name: str | None = None
@@ -43,8 +44,8 @@ class CustomerContactEntity:
 class CustomerInteractionEntity:
     """A logged interaction (call, meeting, e-mail, ...) with a customer."""
 
-    id: int | None = None
-    customer_id: int | None = None
+    id: uuid.UUID | None = None
+    customer_id: uuid.UUID | None = None
     interaction_type: InteractionType = InteractionType.CALL
     subject: str = ""
     interaction_date: datetime | None = None
@@ -58,7 +59,7 @@ class CustomerInteractionEntity:
 class CustomerEntity:
     """The customer aggregate root as the domain sees it."""
 
-    id: int | None = None
+    id: uuid.UUID | None = None
     customer_code: str = ""
     name: str = ""
     company_name: str | None = None
@@ -100,7 +101,7 @@ class CustomerRepository(Protocol):
         """Persist a new customer and return the stored entity."""
         ...
 
-    def get_by_id(self, customer_id: int) -> CustomerEntity | None:
+    def get_by_id(self, customer_id: uuid.UUID) -> CustomerEntity | None:
         """Return a customer by primary key, or ``None`` when not found."""
         ...
 
@@ -125,19 +126,19 @@ class CustomerRepository(Protocol):
         """Return a filtered, paginated list of active customers."""
         ...
 
-    def update(self, customer_id: int, updates: Mapping[str, Any]) -> CustomerEntity | None:
+    def update(self, customer_id: uuid.UUID, updates: Mapping[str, Any]) -> CustomerEntity | None:
         """Apply ``updates`` to a customer and return the new state."""
         ...
 
-    def soft_delete(self, customer_id: int) -> bool:
+    def soft_delete(self, customer_id: uuid.UUID) -> bool:
         """Deactivate a customer (soft delete). Returns ``True`` on success."""
         ...
 
-    def add_contact(self, customer_id: int, contact: CustomerContactEntity) -> CustomerContactEntity:
+    def add_contact(self, customer_id: uuid.UUID, contact: CustomerContactEntity) -> CustomerContactEntity:
         """Attach a contact person to a customer."""
         ...
 
-    def add_interaction(self, customer_id: int, interaction: CustomerInteractionEntity) -> CustomerInteractionEntity:
+    def add_interaction(self, customer_id: uuid.UUID, interaction: CustomerInteractionEntity) -> CustomerInteractionEntity:
         """Append an interaction to the customer history."""
         ...
 
