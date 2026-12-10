@@ -27,6 +27,8 @@ from src.modules.dg06_fleet_management.service import FleetService
 from src.modules.dg06_fleet_management.repository import FleetRepository
 from src.infrastructure.database.session import session_scope, DatabaseSessionManager
 from src.presentation.styles.theme import resolve_ui_font, theme
+from src.modules.dg06_fleet_management.presentation.views.fleet_list_view import FleetListView
+from src.modules.dg06_fleet_management.presentation.views.fleet_registration_form import FleetRegistrationForm
 
 
 class FleetManagementView(QWidget):
@@ -155,7 +157,7 @@ class FleetManagementView(QWidget):
         main_layout.addWidget(self.tbl_vehicles)
 
     def _bind_signals(self) -> None:
-        self.btn_submit.clicked.connect(self._on_submit_clicked)
+        self.btn_submit.clicked.connect(self._open_fleet_registration)
         self.btn_refresh.clicked.connect(self.viewmodel.load_vehicles)
         self.viewmodel.vehicles_loaded.connect(self._render_table_rows)
         self.viewmodel.vehicle_registered.connect(self._on_registration_success)
@@ -218,3 +220,7 @@ class FleetManagementView(QWidget):
 
     def _show_error_dialog(self, message: str) -> None:
         QMessageBox.critical(self, "خطای عملیاتی", message)
+
+    def _open_fleet_registration(self) -> None:
+        dialog = FleetRegistrationForm(self)
+        dialog.exec()
