@@ -18,6 +18,7 @@ from src.presentation.widgets.charts import (
     HorizontalBarChart,
     LineChart,
 )
+from src.presentation.widgets.date_picker import DateField
 from src.presentation.widgets.empty_state import EmptyState
 from src.presentation.widgets.error_view import ErrorView, ModuleLoadErrorView
 from src.presentation.widgets.icons import ChevronIcon
@@ -28,6 +29,7 @@ from src.presentation.widgets.section_card import SectionCard
 __all__ = [
     "ChartSeries",
     "ChevronIcon",
+    "DateField",
     "DonutChart",
     "EmptyState",
     "ErrorView",

@@ -40,6 +40,7 @@ class DriverModel(EntityBase):
     attachment_title: Mapped[Optional[str]] = mapped_column(sa.String(200), nullable=True)
     attachment_path: Mapped[Optional[str]] = mapped_column(sa.String(400), nullable=True)
     photo_path: Mapped[Optional[str]] = mapped_column(sa.String(400), nullable=True)
+    active_visas: Mapped[Optional[str]] = mapped_column(sa.Text(), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(sa.Text(), nullable=True)
 
 

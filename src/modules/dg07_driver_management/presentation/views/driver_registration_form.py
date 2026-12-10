@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QPixmap, QTextOption
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-    QScrollArea, QVBoxLayout, QWidget,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
+    QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from src.infrastructure.database.engine import get_engine
 from src.masterdata.logistics.equipment import EquipmentType
 from src.presentation.styles.theme import resolve_ui_font, theme
+from src.presentation.widgets.date_picker import DateField
 
 
 def equipment_choices() -> list[tuple[str, str]]:
@@ -297,8 +298,8 @@ class DriverRegistrationDialog(QDialog):
         self._record_id = (record or {}).get("id")
         self.setWindowTitle("ویرایش راننده" if self._record_id else "ثبت راننده جدید")
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        self.setMinimumWidth(460)
-        self.resize(520, 720)
+        self.setMinimumWidth(480)
+        self.resize(516, 720)
         self.setFont(resolve_ui_font(theme.typography.body))
         palette = theme.palette
         self.setStyleSheet(
@@ -306,18 +307,41 @@ class DriverRegistrationDialog(QDialog):
             f"QLineEdit, QComboBox, QListWidget, QCheckBox {{ background: {palette.surface}; color: {palette.text_primary}; "
             f"border: 1px solid {palette.border}; padding: 6px; border-radius: 6px; }}"
             "QCheckBox { border: none; padding: 2px; }"
+            "QPlainTextEdit { background: #ffffff; color: #0f172a; "
+            "border: 1px solid #cbd5e1; padding: 6px; border-radius: 6px; }"
         )
         root_layout = QVBoxLayout(self)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         host = QWidget()
+        host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         form_layout = QFormLayout(host)
-        form_layout.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        form_layout.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        form_layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        form_layout.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        form_layout.setContentsMargins(12, 8, 12, 8)
         self.driver_code = QLineEdit(); self.driver_code.setPlaceholderText("مثال: D-001 — بعداً از تنظیمات")
         self.full_name = QLineEdit()
         self.national_id = QLineEdit(); self.national_id.setMaxLength(10)
         self.passport_no = QLineEdit(); self.passport_no.setMaxLength(20)
-        self.passport_expires_on = QLineEdit(); self.passport_expires_on.setPlaceholderText("1404/01/01")
+        self.passport_expires_on = DateField()
+        self.active_visas = QPlainTextEdit()
+        self.active_visas.setPlaceholderText("نام کشور هر ویزا را دستی بنویسید؛ چند ویزا را با ویرگول یا خط جدید جدا کنید")
+        self.active_visas.setFixedHeight(72)
+        self.active_visas.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.active_visas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        visa_option = QTextOption()
+        visa_option.setTextDirection(Qt.LayoutDirection.RightToLeft)
+        visa_option.setAlignment(Qt.AlignmentFlag.AlignRight)
+        visa_option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.active_visas.document().setDefaultTextOption(visa_option)
+        self.active_visas.setStyleSheet(
+            "QPlainTextEdit { background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; "
+            "border-radius:6px; padding:6px; }"
+        )
         self.equipment_code = QComboBox()
         self.equipment_code.addItem("انتخاب کنید", "")
         try:
@@ -331,10 +355,10 @@ class DriverRegistrationDialog(QDialog):
             self.equipment_code.addItem(label, code)
         self.fleet = FleetSearch(lambda: self.full_name.text())
         self.intl_license_number = QLineEdit()
-        self.intl_license_expires_on = QLineEdit(); self.intl_license_expires_on.setPlaceholderText("1404/01/01")
+        self.intl_license_expires_on = DateField()
         self.license_number = QLineEdit()
         self.license_type = QComboBox(); self.license_type.addItems(["", "سنگین", "سبک"])
-        self.license_expires_on = QLineEdit(); self.license_expires_on.setPlaceholderText("1404/01/01")
+        self.license_expires_on = DateField()
         self.coverage = QComboBox(); self.coverage.addItems(["تحت پوشش", "خارج از پوشش"])
         self.coverage.currentTextChanged.connect(self._apply_coverage)
         self.coverage_company = QLineEdit()
@@ -354,9 +378,18 @@ class DriverRegistrationDialog(QDialog):
         permit_host = QWidget(); permit_host.setLayout(permits)
         self.permit_note = QLineEdit(); self.permit_note.setPlaceholderText("مجوز موردی")
         self.mobile = QLineEdit()
-        self.residence = QLineEdit()
+        self.residence = QPlainTextEdit()
+        self.residence.setPlaceholderText("آدرس محل سکونت؛ متن طولانی به خط بعد می‌رود")
+        self.residence.setFixedHeight(72)
+        self.residence.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.residence.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        residence_option = QTextOption()
+        residence_option.setTextDirection(Qt.LayoutDirection.RightToLeft)
+        residence_option.setAlignment(Qt.AlignmentFlag.AlignRight)
+        residence_option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.residence.document().setDefaultTextOption(residence_option)
         self.status = QComboBox(); self.status.addItems(["فعال", "در حال بررسی", "غیرفعال"])
-        self.hired_on = QLineEdit(); self.hired_on.setPlaceholderText("1404/01/01")
+        self.hired_on = DateField()
         self.attachment_title = QLineEdit(); self.attachment_title.setPlaceholderText("مثلاً عکس پاسپورت")
         self._attachment_source = ""
         self.attachment_name = QLineEdit(); self.attachment_name.setReadOnly(True)
@@ -385,7 +418,8 @@ class DriverRegistrationDialog(QDialog):
         for label, widget in (
             ("کد راننده", self.driver_code), ("نام و نام خانوادگی *", self.full_name),
             ("کد ملی", self.national_id), ("شماره پاسپورت", self.passport_no),
-            ("انقضای پاسپورت", self.passport_expires_on), ("نوع تجهیزات", self.equipment_code),
+            ("انقضای پاسپورت", self.passport_expires_on), ("ویزاهای فعال", self.active_visas),
+            ("نوع تجهیزات", self.equipment_code),
             ("اتصال به ناوگان", self.fleet), ("شماره گواهینامه بین‌المللی", self.intl_license_number),
             ("انقضای گواهینامه بین‌المللی", self.intl_license_expires_on),
             ("شماره گواهینامه داخلی", self.license_number), ("نوع گواهینامه داخلی", self.license_type),
@@ -398,6 +432,9 @@ class DriverRegistrationDialog(QDialog):
             ("تصویر راننده", photo_host),
             ("توضیحات تکمیلی", self.notes),
         ):
+            if isinstance(widget, (QLineEdit, QComboBox, QPlainTextEdit, DateField)):
+                widget.setMinimumWidth(0)
+                widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             form_layout.addRow(label, widget)
         record = record or {}
         self.driver_code.setText(record.get("driver_code") or "")
@@ -405,6 +442,7 @@ class DriverRegistrationDialog(QDialog):
         self.national_id.setText(record.get("national_id") or "")
         self.passport_no.setText(record.get("passport_no") or "")
         self.passport_expires_on.setText(record.get("passport_expires_on") or "")
+        self.active_visas.setPlainText(record.get("active_visas") or "")
         saved = record.get("equipment_code") or ""
         index = self.equipment_code.findData(saved)
         self.equipment_code.setCurrentIndex(index if index >= 0 else 0)
@@ -425,7 +463,7 @@ class DriverRegistrationDialog(QDialog):
         self.permit_idp.setChecked(bool(record.get("permit_idp")))
         self.permit_note.setText(record.get("permit_note") or "")
         self.mobile.setText(record.get("mobile") or "")
-        self.residence.setText(record.get("residence") or "")
+        self.residence.setPlainText(record.get("residence") or "")
         self.status.setCurrentText(record.get("status") or "فعال")
         self.hired_on.setText(record.get("hired_on") or "")
         self.attachment_title.setText(record.get("attachment_title") or "")
@@ -535,6 +573,7 @@ class DriverRegistrationDialog(QDialog):
             "national_id": national_id,
             "passport_no": self.passport_no.text().strip(),
             "passport_expires_on": self.passport_expires_on.text().strip(),
+            "active_visas": self.active_visas.toPlainText().strip(),
             "equipment_code": self.equipment_code.currentData() or "",
             "vehicle_ids": vehicle_ids,
             "primary_vehicle_id": primary,
@@ -553,7 +592,7 @@ class DriverRegistrationDialog(QDialog):
             "permit_idp": self.permit_idp.isChecked(),
             "permit_note": self.permit_note.text().strip(),
             "mobile": self.mobile.text().strip(),
-            "residence": self.residence.text().strip(),
+            "residence": self.residence.toPlainText().strip(),
             "status": self.status.currentText(),
             "hired_on": self.hired_on.text().strip(),
             "attachment_title": self.attachment_title.text().strip(),

@@ -1,6 +1,9 @@
+"""DG06 — مدل ناوگان. هم‌تراز با DriverModel در DG07."""
+
 from __future__ import annotations
 
 from typing import Optional
+
 import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -8,61 +11,60 @@ from src.infrastructure.database.base import EntityBase
 
 
 class FleetVehicleModel(EntityBase):
-    """
-    موجودیت پایگاه‌داده ناوگان حمل‌ونقل (DG06 Fleet Management)
-    دارای شناسه UUIDv7 (از EntityBase)، کنترل همروندی (version) و رهگیری کامل (AuditMixin).
-    """
+    """وسیلهٔ نقلیهٔ عملیاتی. شناسه، نسخه و ممیزی از EntityBase می‌آید."""
+
     __tablename__ = "dg06_fleet_vehicles"
 
     plate_number: Mapped[str] = mapped_column(
+        sa.String(32), nullable=False, unique=True, index=True
+    )
+    transit_plate_tractor: Mapped[Optional[str]] = mapped_column(
         sa.String(32),
-        unique=True,
+        nullable=True,
+        comment="پلاک ترانزیت کشنده؛ جدا از پلاک داخلی",
+    )
+    transit_plate_trailer: Mapped[Optional[str]] = mapped_column(
+        sa.String(32),
+        nullable=True,
+        comment="پلاک ترانزیت تریلر",
+    )
+    equipment_code: Mapped[Optional[str]] = mapped_column(
+        sa.String(8),
+        nullable=True,
         index=True,
-        nullable=False,
-        comment="شماره پلاک / شناسه یکتای ناوگان",
+        comment="کد نوع تجهیزات از masterdata.md_equipment_types.code؛ بدون کلید خارجی",
     )
-    vehicle_type: Mapped[str] = mapped_column(
-        sa.String(64),
-        nullable=False,
-        comment="نوع وسیله نقلیه (تریلی، کامیونت، یخچال‌دار و...)",
+    vehicle_type: Mapped[Optional[str]] = mapped_column(sa.String(64), nullable=True)
+    brand: Mapped[Optional[str]] = mapped_column(sa.String(64), nullable=True)
+    model: Mapped[Optional[str]] = mapped_column(sa.String(64), nullable=True)
+    model_year: Mapped[Optional[int]] = mapped_column(sa.Integer, nullable=True)
+    vin: Mapped[Optional[str]] = mapped_column(sa.String(17), nullable=True, unique=True)
+
+    capacity_tons: Mapped[Optional[float]] = mapped_column(sa.Float, nullable=True)
+    tare_weight_kg: Mapped[Optional[int]] = mapped_column(
+        sa.Integer, nullable=True, comment="وزن خالی، کیلوگرم"
     )
-    brand: Mapped[str] = mapped_column(
-        sa.String(64),
-        nullable=False,
-        comment="برند سازنده (مانند ولوو، اسکانیا، مرسدس بنز)",
+    gross_weight_kg: Mapped[Optional[int]] = mapped_column(
+        sa.Integer, nullable=True, comment="وزن ناخالص مجاز، کیلوگرم"
     )
-    model: Mapped[str] = mapped_column(
-        sa.String(64),
-        nullable=False,
-        comment="مدل یا تیپ خودرو",
+    axle_count: Mapped[Optional[int]] = mapped_column(sa.Integer, nullable=True)
+    wheelbase_mm: Mapped[Optional[int]] = mapped_column(
+        sa.Integer, nullable=True, comment="فاصلهٔ محوری، میلی‌متر"
     )
-    model_year: Mapped[int] = mapped_column(
-        sa.Integer,
-        nullable=False,
-        comment="سال ساخت خودرو",
-    )
-    capacity_tons: Mapped[float] = mapped_column(
-        sa.Float,
-        nullable=False,
-        comment="ظرفیت بارگیری به تن",
-    )
-    status: Mapped[str] = mapped_column(
-        sa.String(32),
-        default="AVAILABLE",
-        nullable=False,
-        comment="وضعیت فعلی ناوگان (AVAILABLE, IN_TRANSIT, MAINTENANCE, INACTIVE)",
-    )
-    gps_device_id: Mapped[Optional[str]] = mapped_column(
-        sa.String(64),
-        unique=True,
-        nullable=True,
-        comment="شناسه دستگاه ردیاب GPS متصل",
-    )
-    notes: Mapped[Optional[str]] = mapped_column(
-        sa.Text,
-        nullable=True,
-        comment="توضیحات تکمیلی یا وضعیت فنی",
+    cargo_length_mm: Mapped[Optional[int]] = mapped_column(sa.Integer, nullable=True)
+    cargo_width_mm: Mapped[Optional[int]] = mapped_column(sa.Integer, nullable=True)
+    cargo_height_mm: Mapped[Optional[int]] = mapped_column(sa.Integer, nullable=True)
+    has_temperature_sensor: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.false(), default=False
     )
 
+    status: Mapped[str] = mapped_column(
+        sa.String(32), nullable=False, server_default="AVAILABLE", default="AVAILABLE"
+    )
+    gps_device_id: Mapped[Optional[str]] = mapped_column(
+        sa.String(64), nullable=True, unique=True
+    )
+    notes: Mapped[Optional[str]] = mapped_column(sa.Text, nullable=True)
+
     def __repr__(self) -> str:
-        return f"<FleetVehicleModel(id={self.id}, plate='{self.plate_number}', type='{self.vehicle_type}', status='{self.status}')>"
+        return f"FleetVehicleModel(plate={self.plate_number!r})"
